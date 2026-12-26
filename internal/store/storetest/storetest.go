@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,6 +35,8 @@ const (
 
 // Database is an empty database for one test.
 type Database struct {
+	// Admin has all rights on the server.
+	Admin config.Database
 	// Owner runs migrations.
 	Owner config.Database
 	// App runs the portal.
@@ -65,6 +68,7 @@ func New(t *testing.T) Database {
 		}
 	}
 	return Database{
+		Admin: database(address, "postgres", adminPassword, name),
 		Owner: database(address, "gopura", ownerPassword, name),
 		App:   database(address, "gopura_app", appPassword, name),
 	}
@@ -78,6 +82,7 @@ func Installed(t *testing.T) Database {
 		t.Fatalf("start PostgreSQL, is Docker running? %v", err)
 	}
 	return Database{
+		Admin: database(address, "postgres", adminPassword, "gopura"),
 		Owner: database(address, "gopura", ownerPassword, "gopura"),
 		App:   database(address, "gopura_app", appPassword, "gopura"),
 	}
@@ -97,6 +102,27 @@ func Connect(t *testing.T, db config.Database) *pgx.Conn {
 	}
 	t.Cleanup(func() { _ = conn.Close(context.WithoutCancel(t.Context())) })
 	return conn
+}
+
+// Disconnect makes the database unreachable, as if the server had stopped. The result makes it reachable again.
+func (db Database) Disconnect(t *testing.T) (reconnect func()) {
+	t.Helper()
+	address, err := url.Parse(db.Admin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Trim(address.Path, "/")
+	address.Path = "/postgres"
+	admin := Connect(t, config.Database{URL: address.String(), Password: db.Admin.Password})
+	execute := func(statement string) {
+		t.Helper()
+		if _, err := admin.Exec(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	execute("alter database " + name + " allow_connections false")
+	execute("select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname = '" + name + "'")
+	return func() { execute("alter database " + name + " allow_connections true") }
 }
 
 func database(address, user, password, name string) config.Database {

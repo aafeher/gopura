@@ -43,7 +43,7 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 
 ## Everyday tasks
 
-`setup`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+`setup`, `gen`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, database code, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
@@ -80,6 +80,8 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 - Migrations are SQL, forward only, numbered in sequence, and never changed after release.
 - A migration must work while the previous version's data is in place. Removing a column takes two releases.
 - Long operations are split. Indexes on large tables are created concurrently.
+- Queries are SQL files in `internal/store/queries`. `mise run gen` turns them into Go code, which is committed. `mise run check` fails if it is outdated.
+- Only `internal/store` talks to the database. A linter enforces it.
 - Naming and types: see [data model](data-model.md#conventions).
 
 ## Interface conventions

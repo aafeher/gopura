@@ -1,0 +1,17 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema:
+      # The migration tool creates its own table, so no migration describes it.
+      - internal/store/goose.sql
+      - migrations
+    queries: internal/store/queries
+    strict_function_checks: true
+    gen:
+      go:
+        package: generated
+        out: internal/store/generated
+        sql_package: pgx/v5
+        # Otherwise every update of sqlc would change every file.
+        omit_sqlc_version: true
+        omit_unused_structs: true

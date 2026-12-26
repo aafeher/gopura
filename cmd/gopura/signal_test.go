@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/aafeher/gopura/internal/store/storetest"
 )
 
 // The test binary behaves like gopura itself if this variable is set.
@@ -24,11 +27,19 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// startProcess runs "gopura serve" as a process of its own and returns its public address and its log.
-func startProcess(t *testing.T) (*exec.Cmd, string, *bufio.Scanner) {
+// startProcess runs "gopura serve" as a process of its own and returns its log and its addresses.
+func startProcess(t *testing.T) (*exec.Cmd, *bufio.Scanner, addresses) {
+	t.Helper()
+	_, environ := installed(t)
+	return startProcessWith(t, environ)
+}
+
+type addresses struct{ Address, InternalAddress string }
+
+func startProcessWith(t *testing.T, environ []string) (*exec.Cmd, *bufio.Scanner, addresses) {
 	t.Helper()
 	command := exec.CommandContext(t.Context(), os.Args[0], "serve") //nolint:gosec // This is the test binary itself.
-	command.Env = []string{runMain + "=1", "GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0"}
+	command.Env = append([]string{runMain + "=1"}, environ...)
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -37,18 +48,18 @@ func startProcess(t *testing.T) (*exec.Cmd, string, *bufio.Scanner) {
 		t.Fatal(err)
 	}
 	log := bufio.NewScanner(stdout)
-	var started struct{ Address string }
+	var started addresses
 	if !log.Scan() {
 		t.Fatal("the process logged nothing")
 	}
 	if err := json.Unmarshal(log.Bytes(), &started); err != nil {
 		t.Fatal(err)
 	}
-	return command, started.Address, log
+	return command, log, started
 }
 
 func TestSignalStopsTheProcess(t *testing.T) {
-	command, _, log := startProcess(t)
+	command, log, _ := startProcess(t)
 	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -65,9 +76,9 @@ func TestSignalStopsTheProcess(t *testing.T) {
 }
 
 func TestSecondSignalEndsTheProcessAtOnce(t *testing.T) {
-	command, address, log := startProcess(t)
+	command, log, started := startProcess(t)
 	// A request without an end keeps the process from stopping.
-	connection, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
+	connection, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", started.Address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,5 +112,50 @@ func TestSecondSignalEndsTheProcessAtOnce(t *testing.T) {
 			return
 		case <-again.C:
 		}
+	}
+}
+
+func TestReadyFollowsTheDatabase(t *testing.T) {
+	db, environ := installed(t)
+	_, _, started := startProcessWith(t, environ)
+	address, err := net.ResolveTCPAddr("tcp", started.InternalAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(path string, status int) {
+		t.Helper()
+		if code, err := get(t, address, path); err != nil || code != status {
+			t.Errorf("%s = %d, %v, want %d", path, code, err, status)
+		}
+	}
+	want("/health/ready", http.StatusOK)
+	reconnect := db.Disconnect(t)
+	want("/health/ready", http.StatusServiceUnavailable)
+	want("/health/live", http.StatusOK)
+	reconnect()
+	want("/health/ready", http.StatusOK)
+}
+
+func TestAHangingDatabaseDoesNotDelayTheStop(t *testing.T) {
+	db, _ := installed(t)
+	proxy := storetest.NewProxy(t, db.App, "")
+	command, _, started := startProcessWith(t, settings(t, proxy.Database))
+	address, err := net.ResolveTCPAddr("tcp", started.InternalAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy.Hang()
+	if code, err := get(t, address, "/health/ready"); err != nil || code != http.StatusServiceUnavailable {
+		t.Errorf("/health/ready = %d, %v, want 503", code, err)
+	}
+	begin := time.Now()
+	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Wait(); err != nil {
+		t.Errorf("the process ended with %v, want exit code 0", err)
+	}
+	if took := time.Since(begin); took > 4*time.Second {
+		t.Errorf("the stop took %s", took)
 	}
 }

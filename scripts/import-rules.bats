@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Proves that .golangci.yaml keeps internal/access free of everything outside.
+# Proves that .golangci.yaml keeps internal/access free of everything outside, and the database inside internal/store.
 
 setup() {
   cp "$BATS_TEST_DIRNAME/../.golangci.yaml" "$BATS_TEST_TMPDIR/"
@@ -84,5 +84,51 @@ import() {
 @test "internal/store may import internal/access" {
   printf 'package access\n' >internal/access/access.go
   import internal/store github.com/aafeher/gopura/internal/access
+  [ "$status" -eq 0 ]
+}
+
+@test "only internal/store may talk to the database" {
+  mkdir -p internal/api internal/store/generated
+  printf 'package generated\n' >internal/store/generated/db.go
+  for package in database/sql github.com/aafeher/gopura/internal/store/generated; do
+    import internal/api "$package"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"depguard"* ]]
+    import internal/store "$package"
+    [ "$status" -eq 0 ]
+  done
+}
+
+@test "only internal/store may import the database driver" {
+  mkdir -p internal/api vendor/github.com/jackc/pgx/v5/pgxpool
+  printf 'package pgxpool\n' >vendor/github.com/jackc/pgx/v5/pgxpool/pool.go
+  printf 'require github.com/jackc/pgx/v5 v5.0.0\n' >>go.mod
+  printf '# github.com/jackc/pgx/v5 v5.0.0\n## explicit\ngithub.com/jackc/pgx/v5/pgxpool\n' >vendor/modules.txt
+  import internal/api github.com/jackc/pgx/v5/pgxpool
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"depguard"* ]]
+  import internal/store github.com/jackc/pgx/v5/pgxpool
+  [ "$status" -eq 0 ]
+}
+
+@test "only internal/store may use the migration tool" {
+  mkdir -p internal/api vendor/github.com/pressly/goose/v3
+  printf 'package goose\n' >vendor/github.com/pressly/goose/v3/goose.go
+  printf 'require github.com/pressly/goose/v3 v3.0.0\n' >>go.mod
+  printf '# github.com/pressly/goose/v3 v3.0.0\n## explicit\ngithub.com/pressly/goose/v3\n' >vendor/modules.txt
+  import internal/api github.com/pressly/goose/v3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"depguard"* ]]
+}
+
+@test "only tests may use the test database" {
+  mkdir -p internal/api internal/store/storetest
+  printf 'package storetest\n' >internal/store/storetest/storetest.go
+  import internal/api github.com/aafeher/gopura/internal/store/storetest
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"depguard"* ]]
+  mv internal/api/import.go internal/api/import_test.go
+  printf 'package api\n' >internal/api/api.go
+  run golangci-lint run --allow-parallel-runners --enable-only depguard ./internal/api/...
   [ "$status" -eq 0 ]
 }

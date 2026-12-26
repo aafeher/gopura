@@ -1,4 +1,3 @@
-// Package store holds the queries. No other package talks to the database.
 package store
 
 import (
@@ -16,9 +15,6 @@ import (
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/migrations"
 )
-
-// ErrNewerSchema means that a newer release has already changed the database.
-var ErrNewerSchema = errors.New("the database belongs to a newer release")
 
 // Migrate brings the database to the version of this program. If another process is doing that, it waits.
 func Migrate(ctx context.Context, db config.Database, logger *slog.Logger) error {
@@ -63,8 +59,8 @@ func migrate(ctx context.Context, db config.Database, files fs.FS, logger *slog.
 	if err != nil {
 		return fmt.Errorf("read the version of the database: %w", err)
 	}
-	if current > target {
-		return fmt.Errorf("%w: it has version %d, this program knows %d", ErrNewerSchema, current, target)
+	if err := compareVersions(current, target); err != nil {
+		return err
 	}
 	logger.Info("the database is current", "version", current)
 	return nil

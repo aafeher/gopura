@@ -41,6 +41,26 @@ linters:
               desc: internal/access starts no other program
             - pkg: database/sql
               desc: internal/access knows no SQL
+        database-only-in-store:
+          files:
+            - "!**/internal/store/**"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: only internal/store talks to the database
+            - pkg: database/sql
+              desc: only internal/store talks to the database
+            - pkg: github.com/aafeher/gopura/internal/store/generated
+              desc: queries are used inside internal/store only
+            - pkg: github.com/pressly/goose
+              desc: only internal/store changes the schema
+        test-database-only-in-tests:
+          files:
+            - $all
+            - "!$test"
+            - "!**/internal/store/storetest/**"
+          deny:
+            - pkg: github.com/aafeher/gopura/internal/store/storetest
+              desc: only for tests
     nolintlint:
       require-explanation: true
       require-specific: true

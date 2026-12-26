@@ -8,14 +8,42 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/store"
+	"github.com/aafeher/gopura/internal/store/storetest"
 )
 
 var anyPort = config.Config{Listen: "127.0.0.1:0", InternalListen: "127.0.0.1:0"}
+
+func reachable(context.Context) error { return nil }
+
+// installed returns a migrated database, and the settings of a portal that uses it on free ports.
+func installed(t *testing.T) (storetest.Database, []string) {
+	t.Helper()
+	db := storetest.New(t)
+	if err := store.Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	return db, settings(t, db.App)
+}
+
+func settings(t *testing.T, db config.Database) []string {
+	t.Helper()
+	password := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(password, []byte(db.Password.Reveal()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return []string{
+		"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0",
+		"GOPURA_DATABASE_URL=" + db.URL, "GOPURA_DATABASE_PASSWORD_FILE=" + password,
+	}
+}
 
 func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
@@ -44,7 +72,7 @@ func start(t *testing.T, s *servers) (stop context.CancelFunc, result <-chan err
 }
 
 func TestHealthIsNotOnThePublicAddress(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +98,7 @@ func TestStopFinishesRunningRequests(t *testing.T) {
 		<-release
 		w.WriteHeader(http.StatusTeapot)
 	})
-	s, err := listen(t.Context(), anyPort, quiet(), slow)
+	s, err := listen(t.Context(), anyPort, quiet(), slow, reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +151,7 @@ func TestStopGivesUpAfterTheTimeout(t *testing.T) {
 		<-r.Context().Done()
 		close(aborted)
 	})
-	s, err := listen(t.Context(), anyPort, quiet(), stuck)
+	s, err := listen(t.Context(), anyPort, quiet(), stuck, reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,21 +171,21 @@ func TestStopGivesUpAfterTheTimeout(t *testing.T) {
 }
 
 func TestListenRefusesAnAddressInUse(t *testing.T) {
-	first, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	first, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.close()
-	free, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	free, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	free.close()
 	taken := config.Config{Listen: free.public.Addr().String(), InternalListen: first.internal.Addr().String()}
-	if _, err := listen(t.Context(), taken, quiet(), publicHandler()); err == nil {
+	if _, err := listen(t.Context(), taken, quiet(), publicHandler(), reachable); err == nil {
 		t.Error("no error")
 	}
-	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler())
+	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler(), reachable)
 	if err != nil {
 		t.Fatalf("the public address was not released: %v", err)
 	}
@@ -165,7 +193,7 @@ func TestListenRefusesAnAddressInUse(t *testing.T) {
 }
 
 func TestRunEndsWhenOneServerFails(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +234,8 @@ func TestServeUsesTheLogLevel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var stdout, stderr bytes.Buffer
-	environ := []string{"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0", "GOPURA_LOG_LEVEL=error"}
+	_, environ := installed(t)
+	environ = append(environ, "GOPURA_LOG_LEVEL=error")
 	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
 	}
@@ -219,7 +248,7 @@ func TestServeLogsJSON(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var stdout, stderr bytes.Buffer
-	environ := []string{"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0"}
+	_, environ := installed(t)
 	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
 	}
@@ -232,5 +261,16 @@ func TestServeLogsJSON(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			t.Errorf("log line %q: %v", line, err)
 		}
+	}
+}
+
+func TestServeRefusesTheOwnerOfTheDatabase(t *testing.T) {
+	db, _ := installed(t)
+	var stdout, stderr bytes.Buffer
+	if code := run(t.Context(), []string{"serve"}, settings(t, db.Owner), &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stdout.String(), "it owns tables") {
+		t.Errorf("log = %q, want the reason", stdout.String())
 	}
 }

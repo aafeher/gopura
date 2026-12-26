@@ -20,6 +20,21 @@ func writeFile(t *testing.T, content string) string {
 	return path
 }
 
+const databaseURL = "postgres://gopura_app@db/gopura?sslmode=disable"
+
+// withDatabase adds the settings that every command needs.
+func withDatabase(t *testing.T, environ ...string) []string {
+	t.Helper()
+	return append(environ, "GOPURA_DATABASE_URL="+databaseURL, "GOPURA_DATABASE_PASSWORD_FILE="+writeFile(t, "hunter2\n"))
+}
+
+func checkDatabase(t *testing.T, got Database) {
+	t.Helper()
+	if got.URL != databaseURL || got.Password.Reveal() != "hunter2" {
+		t.Errorf("database = %+v", got)
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	existing := writeFile(t, ":80")
 	tests := map[string]struct {
@@ -38,7 +53,7 @@ func TestLoadRefuses(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := Load(test.environ)
+			_, err := Load(withDatabase(t, test.environ...))
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -62,26 +77,28 @@ func TestLoadNamesEveryProblem(t *testing.T) {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	got, err := Load([]string{"HOME=/root"})
+	got, err := Load(withDatabase(t, "HOME=/root"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
+	checkDatabase(t, got.Database)
+	want := Config{Database: got.Database, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
 func TestLoadValuesAndFiles(t *testing.T) {
-	got, err := Load([]string{
+	got, err := Load(withDatabase(t,
 		"GOPURA_LISTEN=[::]:80",
-		"GOPURA_INTERNAL_LISTEN_FILE=" + writeFile(t, ":81\n"),
+		"GOPURA_INTERNAL_LISTEN_FILE="+writeFile(t, ":81\n"),
 		"GOPURA_LOG_LEVEL=debug",
-	})
+	))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
+	checkDatabase(t, got.Database)
+	want := Config{Database: got.Database, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -198,14 +215,17 @@ func TestLoadMigrateRefuses(t *testing.T) {
 	}
 }
 
-func TestLoadMigrateNeedsTheDatabase(t *testing.T) {
-	_, err := LoadMigrate(nil)
-	if err == nil {
-		t.Fatal("no error")
-	}
-	for _, name := range []string{"GOPURA_DATABASE_URL", "GOPURA_DATABASE_PASSWORD_FILE"} {
-		if !strings.Contains(err.Error(), name) {
-			t.Errorf("error = %q, want it to name %s", err, name)
+func TestEveryCommandNeedsTheDatabase(t *testing.T) {
+	_, serveErr := Load(nil)
+	_, migrateErr := LoadMigrate(nil)
+	for command, err := range map[string]error{"serve": serveErr, "migrate": migrateErr} {
+		if err == nil {
+			t.Fatalf("%s: no error", command)
+		}
+		for _, name := range []string{"GOPURA_DATABASE_URL", "GOPURA_DATABASE_PASSWORD_FILE"} {
+			if !strings.Contains(err.Error(), name) {
+				t.Errorf("%s: error = %q, want it to name %s", command, err, name)
+			}
 		}
 	}
 }

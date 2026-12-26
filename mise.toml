@@ -16,6 +16,7 @@ shellcheck = "0.12.0"
 shfmt = "3.15.0"
 bats = "1.14.0"
 golangci-lint = "2.16.0"
+sqlc = "1.32.0"
 
 # Never download another Go than the pinned one.
 [env]
@@ -42,6 +43,10 @@ description = "Build the static binary into bin/"
 env = { CGO_ENABLED = "0" }
 run = "go build -trimpath -o bin/ ./cmd/gopura"
 
+[tasks.gen]
+description = "Generate the database code"
+run = ["sqlc compile", "rm -f internal/store/generated/*.go", "sqlc generate"]
+
 [tasks.deps]
 description = "Install the packages of the interface"
 run = "pnpm --dir web install --frozen-lockfile"
@@ -49,8 +54,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code and shell scripts"
-depends = ["check:tools", "check:format", "check:go", "check:shell"]
+description = "Check pinned tools, format, Go code, generated code and shell scripts"
+depends = ["check:tools", "check:format", "check:go", "check:generated", "check:shell"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -64,6 +69,10 @@ run = "web/node_modules/.bin/prettier --check ."
 [tasks."check:go"]
 description = "Check Go code and the direction of imports"
 run = ["go mod tidy -diff", "golangci-lint run"]
+
+[tasks."check:generated"]
+description = "Check that generated code is current"
+run = "scripts/check-generated.sh"
 
 [tasks."check:shell"]
 description = "Check shell scripts"
