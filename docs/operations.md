@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> This is the specification the scripts are built to. It becomes the manual as the roadmap items are finished. Until then the commands do not exist.
+> This is the specification the scripts are built to. It becomes the manual as the roadmap items are finished. Until then the commands do not exist, except for the program `gopura` with the settings listed below.
 
 ## Requirements
 
@@ -32,6 +32,25 @@
 | `backups/`              | Encrypted archives                                | Backup script                |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
+
+## Settings of the portal
+
+The `gopura` program reads its settings from environment variables. Instead of `NAME`, `NAME_FILE` can point to a file that contains the value. Secrets are accepted from files only. With a wrong or unknown setting the program does not start, and names every problem.
+
+| Variable                 | Default          | Meaning                                                        |
+| ------------------------ | ---------------- | -------------------------------------------------------------- |
+| `GOPURA_LISTEN`          | `127.0.0.1:8080` | Address for the proxy                                          |
+| `GOPURA_INTERNAL_LISTEN` | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside. |
+| `GOPURA_LOG_LEVEL`       | `info`           | `debug`, `info`, `warn` or `error`                             |
+
+Health checks on the internal address:
+
+| Path            | Answers 200 if                                    |
+| --------------- | ------------------------------------------------- |
+| `/health/live`  | The program responds                              |
+| `/health/ready` | It takes requests. While stopping it answers 503. |
+
+On `SIGTERM` the program waits up to 8 seconds for running requests and open connections. A second signal ends it at once.
 
 ## Certificates
 

@@ -46,7 +46,7 @@ Everything runs on one host name. The proxy normalizes the path first, then appl
 | `/resources/`                                           | `keycloak` |
 | Everything outside `/realms/`, `/admin/`, `/resources/` | `gopura`   |
 
-Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. The admin console can be opened from the server itself, for emergencies only.
+Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only.
 
 An automated test walks through every sign-in page to prove the list complete, and through encoded and `..` variants to prove it tight.
 
