@@ -9,14 +9,14 @@ People ask for access in one portal, the right person approves it, it ends on ti
 
 ## What it does
 
-| | |
-|---|---|
+|             |                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
 | **Request** | A catalog of applications and roles. Ask for yourself or for a colleague, with a reason and an end date. |
-| **Approve** | One or more approval steps, deputies, and roles that nobody may hold together. |
-| **Grant** | Approved access takes effect by itself through group membership and the sign-in token. |
-| **Expire** | Access ends on its date. When somebody leaves, one action ends everything. |
-| **Review** | Owners confirm or remove access on a schedule. |
-| **Prove** | An append-only log and a report show who had what, who approved it, and when it ended. |
+| **Approve** | One or more approval steps, deputies, and roles that nobody may hold together.                           |
+| **Grant**   | Approved access takes effect by itself through group membership and the sign-in token.                   |
+| **Expire**  | Access ends on its date. When somebody leaves, one action ends everything.                               |
+| **Review**  | Owners confirm or remove access on a schedule.                                                           |
+| **Prove**   | An append-only log and a report show who had what, who approved it, and when it ended.                   |
 
 Applications without OIDC or SAML are covered too: Gopura opens a task for their administrator and records the result.
 
@@ -34,17 +34,17 @@ Docker Compose first, native Linux packages later. The planned procedure is shor
 
 ## Documentation
 
-| | |
-|---|---|
-| [Architecture](docs/architecture.md) | Components, request paths, what happens when a part fails |
-| [Data model](docs/data-model.md) | Tables and the rules the code must keep |
-| [Security](docs/security.md) | Threats, sessions, cryptography, supply chain |
-| [Design](docs/design.md) | Look, layout, keyboard, accessibility |
-| [Languages](docs/i18n.md) | How translation works, language order |
-| [Applications](docs/applications/README.md) | How applications are connected |
-| [Operations](docs/operations.md) | Install, update, back up, restore |
-| [Development](docs/development.md) | Stack, conventions, tests |
-| [Decisions](docs/decisions.md) | What was decided, and why |
+|                                             |                                                           |
+| ------------------------------------------- | --------------------------------------------------------- |
+| [Architecture](docs/architecture.md)        | Components, request paths, what happens when a part fails |
+| [Data model](docs/data-model.md)            | Tables and the rules the code must keep                   |
+| [Security](docs/security.md)                | Threats, sessions, cryptography, supply chain             |
+| [Design](docs/design.md)                    | Look, layout, keyboard, accessibility                     |
+| [Languages](docs/i18n.md)                   | How translation works, language order                     |
+| [Applications](docs/applications/README.md) | How applications are connected                            |
+| [Operations](docs/operations.md)            | Install, update, back up, restore                         |
+| [Development](docs/development.md)          | Stack, conventions, tests                                 |
+| [Decisions](docs/decisions.md)              | What was decided, and why                                 |
 
 ## Free software, without an asterisk
 
@@ -58,6 +58,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as desc
 
 Copyright 2026 The Gopura authors. Licensed under the [Apache License 2.0](LICENSE).
 
-A *gopura* is the gate tower of a South Indian temple. It also happens to start with Go.
+A _gopura_ is the gate tower of a South Indian temple. It also happens to start with Go.
 
 Keycloak is a separate open source project. Gopura is not affiliated with it or endorsed by it.

@@ -3,79 +3,99 @@
 What was decided, and why. New decisions are added at the end with the next number. A decision that no longer holds stays here, marked with the number that replaced it.
 
 ### D-01 Keycloak as the built-in sign-in engine
+
 Sign-in, second factors, passkeys, OIDC and SAML are solved there, tested by many, and under Apache-2.0. Writing them again would be the largest risk of the project.
 **Consequence:** Gopura must hide, configure and update it. One package may talk to it.
 
 ### D-02 Users never see Keycloak
+
 A second product with its own look would confuse people and double the training.
 **Consequence:** own theme, closed admin console, automated test for the visible word. The address `/realms/…`, the names of cookies and the source of the pages remain as technical traces.
 
 ### D-03 No password form of our own
+
 Collecting passwords in the portal would bypass passkeys and second factors, and current OAuth security practice (RFC 9700) forbids it.
 **Consequence:** a redirect to our own-looking sign-in page.
 
 ### D-04 OIDC and SAML only
+
 A connector for every system is what makes such products large and expensive to maintain.
 **Consequence:** everything else is a tracked manual task.
 
 ### D-05 Go, one binary
+
 Simple to ship, small images, strong standard library for HTTP and cryptography, and possible to run without Docker later.
 **Consequence:** interface and migrations are embedded. One Go module, no microservices.
 
 ### D-06 Vue for the interface
+
 Mature, readable, small, with first-class TypeScript and an accessible component library that already speaks most European languages.
 **Consequence:** a single-page application served by the Go binary. No Node.js on the server.
 
 ### D-07 Nuxt UI in Vue mode with our own tokens
+
 Accessible components, command palette, shortcuts and translations under the MIT license. Tested: it builds with the chosen versions and runs under a strict content security policy if icons are bundled and its style block is allowed by hash.
 **Consequence:** the look comes from our tokens, so the library could be replaced.
 
 ### D-08 PostgreSQL only, version 18
+
 One database for data, jobs and Keycloak. Version 19 is out, but Keycloak does not support it yet.
 **Consequence:** features of PostgreSQL may be used freely. Move to 19 as soon as Keycloak allows.
 
 ### D-09 Always the newest Keycloak that passed our tests
+
 Taking the newest release blindly would break sign-in for every connected application at once.
 **Consequence:** each Gopura release pins one Keycloak by digest. New versions arrive as automated pull requests, and `update.sh` delivers them.
 
 ### D-10 Jobs in the database
+
 Approval and its execution must not come apart. A queue in the same database makes them one transaction.
 **Consequence:** no message broker, no cache server.
 
 ### D-11 Tokens stay on the server
+
 A browser that holds no token cannot lose one.
 **Consequence:** server-side sessions, cookie instead of a bearer token, origin check on changes.
 
 ### D-12 One host name
+
 One certificate, one address to remember, less to configure.
 **Consequence:** the proxy separates portal and sign-in by path with an allowlist.
 
 ### D-13 Caddy as the proxy
+
 Automatic certificates, TLS 1.3 and post-quantum key exchange without extra work, small configuration.
 **Consequence:** an existing reverse proxy in front stays supported.
 
 ### D-14 Install from a Git checkout with Docker Compose
+
 Operators see exactly what runs, and an update is a verified tag.
 **Consequence:** user files are never tracked. Scripts stay thin, so that Linux packages can use the same binary.
 
 ### D-15 Drift is reported, not repaired
+
 Automatic removal could lock people out because of a mistake in our own data.
 **Consequence:** a person decides. Automatic repair may come later, per role, off by default.
 
 ### D-16 The log is kept forever by default
+
 Audit duties differ, and deleting is easier than explaining a gap.
 **Consequence:** no personal data in the log, configurable limit, anonymization of people who left.
 
 ### D-17 Code-first OpenAPI
+
 The description cannot drift away from the code, and the interface gets a typed client for free.
 **Consequence:** the generated file is committed and reviewed like code.
 
 ### D-18 One main branch
+
 Short-lived branches, squash merge, tags as releases. Enough for a small team, and always releasable.
 
 ### D-19 Apache-2.0, sign-off, no contributor agreement
+
 Free for everyone, with a patent grant, and nobody can close it later.
 **Consequence:** no code from projects with incompatible licenses.
 
 ### D-20 English first
+
 Code, commits, issues and documentation are in English. Only translations are not.

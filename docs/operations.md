@@ -5,12 +5,12 @@
 
 ## Requirements
 
-| | |
-|---|---|
-| System | 64-bit Linux, amd64 or arm64 |
-| Docker | Current Docker Engine with the Compose plugin |
-| Size | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
-| Network | One host name, ports 80 and 443, an SMTP server |
+|         |                                                                         |
+| ------- | ----------------------------------------------------------------------- |
+| System  | 64-bit Linux, amd64 or arm64                                            |
+| Docker  | Current Docker Engine with the Compose plugin                           |
+| Size    | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
+| Network | One host name, ports 80 and 443, an SMTP server                         |
 
 ## Install
 
@@ -23,59 +23,59 @@
 
 ## Files
 
-| Path | Content | Changed by |
-|---|---|---|
-| `.env` | Settings that are not secret, each with a comment | You, `setup.sh`, `update.sh` |
-| `secrets/` | Keys and passwords, readable by the owner only | `setup.sh` |
-| `compose.override.yaml` | Your own additions to the services | You |
-| `data/` | Certificates and state of the scripts | Services |
-| `backups/` | Encrypted archives | Backup script |
+| Path                    | Content                                           | Changed by                   |
+| ----------------------- | ------------------------------------------------- | ---------------------------- |
+| `.env`                  | Settings that are not secret, each with a comment | You, `setup.sh`, `update.sh` |
+| `secrets/`              | Keys and passwords, readable by the owner only    | `setup.sh`                   |
+| `compose.override.yaml` | Your own additions to the services                | You                          |
+| `data/`                 | Certificates and state of the scripts             | Services                     |
+| `backups/`              | Encrypted archives                                | Backup script                |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
 
 ## Certificates
 
-| Type | When |
-|---|---|
-| Automatic | The server is reachable from the internet |
-| Own certificate | Internal networks with their own authority |
-| Behind a proxy | An existing reverse proxy handles TLS. Its address must be configured, otherwise forwarded headers are ignored. |
+| Type            | When                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| Automatic       | The server is reachable from the internet                                                                       |
+| Own certificate | Internal networks with their own authority                                                                      |
+| Behind a proxy  | An existing reverse proxy handles TLS. Its address must be configured, otherwise forwarded headers are ignored. |
 
 ## Update
 
 `./update.sh` brings the installation to the newest release: portal, sign-in engine, database and proxy together. They are tested as one set, so parts are never updated alone.
 
-| Step | What happens | If it fails |
-|---|---|---|
-| 1. Look | Find the newest release, show the notes and any manual step | Stop, nothing changed |
-| 2. Renew itself | If the script changed in the new release, verify it and continue with the new one | Stop |
-| 3. Preflight | Docker version, architecture, free disk space, local changes, health, running jobs, skipped releases that must be installed first | Stop |
-| 4. Verify | Signature of the release tag and of every image | Stop |
-| 5. Prefetch | Pull all images while the old version is still running | Stop |
-| 6. Back up | Full encrypted backup, checked by reading it back | Stop |
-| 7. Configure | Add new settings with their defaults. Existing values are never changed. | Restore the configuration |
-| 8. Switch | Stop portal and sign-in engine, run migrations, start the new version | Roll back |
-| 9. Check | Wait until every service is healthy, then run a test sign-in without an account | Roll back |
-| 10. Clean up | Remove images of older releases, keep the previous one | Warning only |
+| Step            | What happens                                                                                                                      | If it fails               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1. Look         | Find the newest release, show the notes and any manual step                                                                       | Stop, nothing changed     |
+| 2. Renew itself | If the script changed in the new release, verify it and continue with the new one                                                 | Stop                      |
+| 3. Preflight    | Docker version, architecture, free disk space, local changes, health, running jobs, skipped releases that must be installed first | Stop                      |
+| 4. Verify       | Signature of the release tag and of every image                                                                                   | Stop                      |
+| 5. Prefetch     | Pull all images while the old version is still running                                                                            | Stop                      |
+| 6. Back up      | Full encrypted backup, checked by reading it back                                                                                 | Stop                      |
+| 7. Configure    | Add new settings with their defaults. Existing values are never changed.                                                          | Restore the configuration |
+| 8. Switch       | Stop portal and sign-in engine, run migrations, start the new version                                                             | Roll back                 |
+| 9. Check        | Wait until every service is healthy, then run a test sign-in without an account                                                   | Roll back                 |
+| 10. Clean up    | Remove images of older releases, keep the previous one                                                                            | Warning only              |
 
 **Rollback** returns to the previous images and configuration, and restores the backup if a migration has already run.
 
-| Option | Effect |
-|---|---|
-| `--check` | Only tell whether an update exists |
-| `--prefetch` | Steps 1 to 5, for a short maintenance window later |
+| Option            | Effect                                                              |
+| ----------------- | ------------------------------------------------------------------- |
+| `--check`         | Only tell whether an update exists                                  |
+| `--prefetch`      | Steps 1 to 5, for a short maintenance window later                  |
 | `--version X.Y.Z` | A specific newer release. Going back is done by restoring a backup. |
-| `--yes` | No questions, for scheduled runs |
-| `--skip-backup` | Asks for confirmation. Cannot be combined with `--yes`. |
-| `--no-cleanup` | Keep old images |
+| `--yes`           | No questions, for scheduled runs                                    |
+| `--skip-backup`   | Asks for confirmation. Cannot be combined with `--yes`.             |
+| `--no-cleanup`    | Keep old images                                                     |
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Updated, or already current |
-| 1 | Stopped before any change |
-| 2 | Failed and rolled back |
-| 3 | Failed, needs a person. The message says what to do. |
-| 10 | With `--check`: an update is available |
+| Exit code | Meaning                                              |
+| --------- | ---------------------------------------------------- |
+| 0         | Updated, or already current                          |
+| 1         | Stopped before any change                            |
+| 2         | Failed and rolled back                               |
+| 3         | Failed, needs a person. The message says what to do. |
+| 10        | With `--check`: an update is available               |
 
 Target: sign-in is interrupted for less than two minutes. Applications with open sessions are not affected.
 
@@ -101,8 +101,8 @@ Worth an alert: a service is unhealthy, the last backup is older than two days, 
 
 ## Emergencies
 
-| Situation | Way out |
-|---|---|
-| No administrator can sign in | Emergency administrator, from the server only. Steps are printed by `gopura doctor --emergency`. |
-| An application cannot use single sign-on | Its guide lists a local way in |
-| Server lost | New server, same release, restore |
+| Situation                                | Way out                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| No administrator can sign in             | Emergency administrator, from the server only. Steps are printed by `gopura doctor --emergency`. |
+| An application cannot use single sign-on | Its guide lists a local way in                                                                   |
+| Server lost                              | New server, same release, restore                                                                |

@@ -7,6 +7,7 @@
 *.pdf binary
 
 go.sum linguist-generated
+mise.lock linguist-generated
 web/pnpm-lock.yaml linguist-generated
 web/src/api/generated/** linguist-generated
 internal/store/generated/** linguist-generated

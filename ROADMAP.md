@@ -2,24 +2,24 @@
 
 One milestone at a time, in order. An item is done when its tests pass in CI and the documentation matches. Dates are not promised.
 
-| Milestone | Release | Result |
-|---|---|---|
-| [M0 Foundation](#m0-foundation) | – | Empty application, all quality gates on |
-| [M1 One application, end to end](#m1-one-application-end-to-end) | 0.1.0 | Request, approval, access and expiry for one application |
-| [M2 Install and update](#m2-install-and-update) | 0.2.0 | Safe to run and update on a real server |
-| [M3 Governance](#m3-governance) | 0.3.0 | Reviews, exclusions, leavers, audit report |
-| [M4 Applications](#m4-applications) | 0.4.0 | SAML and guides for common applications |
-| [M5 Languages and accessibility](#m5-languages-and-accessibility) | 0.5.0 | All official EU languages, WCAG 2.2 AA |
-| [M6 Ready for 1.0](#m6-ready-for-10) | 1.0.0 | Reviewed, stable, documented |
+| Milestone                                                         | Release | Result                                                   |
+| ----------------------------------------------------------------- | ------- | -------------------------------------------------------- |
+| [M0 Foundation](#m0-foundation)                                   | –       | Empty application, all quality gates on                  |
+| [M1 One application, end to end](#m1-one-application-end-to-end)  | 0.1.0   | Request, approval, access and expiry for one application |
+| [M2 Install and update](#m2-install-and-update)                   | 0.2.0   | Safe to run and update on a real server                  |
+| [M3 Governance](#m3-governance)                                   | 0.3.0   | Reviews, exclusions, leavers, audit report               |
+| [M4 Applications](#m4-applications)                               | 0.4.0   | SAML and guides for common applications                  |
+| [M5 Languages and accessibility](#m5-languages-and-accessibility) | 0.5.0   | All official EU languages, WCAG 2.2 AA                   |
+| [M6 Ready for 1.0](#m6-ready-for-10)                              | 1.0.0   | Reviewed, stable, documented                             |
 
 ## M0 Foundation
 
 - [x] **M0.1 Repository.** Protected `main`, squash merge only with the pull request title as the message, private vulnerability reporting, automated dependency updates (Renovate).
-- [ ] **M0.2 Toolchain.** Pinned tools, project tasks, formatters, linters, commit message check. Tools are pinned by version and checksum.
-- [ ] **M0.3 Backend skeleton.** One binary with `serve`, `migrate` and `version`. Configuration from environment and files, structured logs, health endpoints, graceful shutdown.
+- [ ] **M0.2 Toolchain.** Pinned tools, project tasks, formatter, linter for shell scripts, commit message check. Tools are pinned by version and checksum.
+- [ ] **M0.3 Backend skeleton.** One binary with `serve`, `migrate` and `version`. Configuration from environment and files, structured logs, health endpoints, graceful shutdown. Linter for Go, including the direction of imports.
 - [ ] **M0.4 Database.** Embedded migrations, generated queries, separate database roles for migrating and running.
 - [ ] **M0.5 API skeleton.** OpenAPI 3.1 generated from the code, error format, permission declared on every route, generated TypeScript client.
-- [ ] **M0.6 Interface skeleton.** Application shell, design tokens, dark, light and system theme, English and Hungarian, command palette. Embedded in the binary.
+- [ ] **M0.6 Interface skeleton.** Application shell, design tokens, dark, light and system theme, English and Hungarian, command palette. Embedded in the binary. Linter and type check for the interface.
 - [ ] **M0.7 Development environment.** All four services start with one command, with hot reload for backend and interface.
 - [ ] **M0.8 CI.** Every gate listed in [development](docs/development.md#ci-gates).
 

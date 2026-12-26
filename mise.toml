@@ -1,0 +1,65 @@
+min_version = "2026.12.19"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
+
+# Refuse a tool that mise.lock does not know.
+[tool_config]
+locked = true
+
+[tools]
+go = "1.27.5"
+node = "26.15.1"
+pnpm = "12.31.0"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+bats = "1.14.0"
+
+[tasks.deps]
+description = "Install the packages of the interface"
+run = "pnpm --dir web install --frozen-lockfile"
+sources = ["web/package.json", "web/pnpm-lock.yaml"]
+outputs = ["web/node_modules/.modules.yaml"]
+
+[tasks.check]
+description = "Check pinned tools, format and shell scripts"
+depends = ["check:tools", "check:format", "check:shell"]
+
+[tasks."check:tools"]
+description = "Check that mise.lock matches mise.toml"
+run = '"{{mise_bin}}" lock --check'
+
+[tasks."check:format"]
+description = "Check the format of all files Prettier knows"
+depends = ["deps"]
+run = "web/node_modules/.bin/prettier --check ."
+
+[tasks."check:shell"]
+description = "Check shell scripts"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+files=()
+while IFS= read -r file; do
+  if [[ -f $file ]]; then files+=("$file"); fi
+done < <(git ls-files --cached --others --exclude-standard -- '*.sh' '*.bash' '*.bats')
+[[ -n ${files[*]:-} ]] || exit 0
+shellcheck "${files[@]}"
+shfmt --diff "${files[@]}"
+'''
+
+[tasks.fmt]
+description = "Format all files"
+depends = ["deps"]
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+web/node_modules/.bin/prettier --write --log-level warn .
+files=()
+while IFS= read -r file; do
+  if [[ -f $file ]]; then files+=("$file"); fi
+done < <(git ls-files --cached --others --exclude-standard -- '*.sh' '*.bash' '*.bats')
+[[ -n ${files[*]:-} ]] || exit 0
+shfmt --write "${files[@]}"
+'''

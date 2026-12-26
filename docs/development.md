@@ -4,45 +4,54 @@
 
 Always the newest stable version that works with the rest of the stack. Starting versions, current on 2026-12-26:
 
-| Area | Choice |
-|---|---|
-| Backend | Go 1.27.5, standard library first (`net/http`, `log/slog`, `crypto`, `uuid`) |
-| API | Huma 2.41.0 on `net/http`, OpenAPI 3.1 generated from code |
-| Database | PostgreSQL 18.7, pgx 5.14.0, sqlc 1.32.0, goose 3.30.2 |
-| Background jobs | River 0.51.3, in the same database and transaction |
-| Sign-in | Keycloak 26.8.4, go-oidc 3.22.0 |
-| Interface | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.7 |
-| Interface state | Pinia 4.1.1, Pinia Colada 2.0.4 for server data |
-| Components | Nuxt UI 4.13.3 in Vue mode, Tailwind CSS 4.3.5, bundled Lucide icons |
-| Translation | Vue I18n 11.6.0 |
-| Tests | Go `testing`, testcontainers-go 0.45.0, Vitest 5.1.2, Playwright 1.66.1, axe 4.14.1 |
-| Quality | golangci-lint 2.16.0, ESLint 10.17.0, Prettier 3.10.3, ShellCheck 0.12.0 |
-| Packages | pnpm 12.31.0, Node.js 26 for building only |
-| Proxy | Caddy 2.11.9 |
-| Tools and tasks | mise, which pins every tool and runs the project tasks |
+| Area            | Choice                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Backend         | Go 1.27.5, standard library first (`net/http`, `log/slog`, `crypto`, `uuid`)           |
+| API             | Huma 2.41.0 on `net/http`, OpenAPI 3.1 generated from code                             |
+| Database        | PostgreSQL 18.7, pgx 5.14.0, sqlc 1.32.0, goose 3.30.2                                 |
+| Background jobs | River 0.51.3, in the same database and transaction                                     |
+| Sign-in         | Keycloak 26.8.4, go-oidc 3.22.0                                                        |
+| Interface       | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.7                             |
+| Interface state | Pinia 4.1.1, Pinia Colada 2.0.4 for server data                                        |
+| Components      | Nuxt UI 4.13.3 in Vue mode, Tailwind CSS 4.3.5, bundled Lucide icons                   |
+| Translation     | Vue I18n 11.6.0                                                                        |
+| Tests           | Go `testing`, testcontainers-go 0.45.0, Vitest 5.1.2, Playwright 1.66.1, axe 4.14.1    |
+| Quality         | golangci-lint 2.16.0, ESLint 10.17.0, Prettier 3.10.3, ShellCheck 0.12.0, shfmt 3.15.0 |
+| Packages        | pnpm 12.31.0, Node.js 26 for building only                                             |
+| Proxy           | Caddy 2.11.9                                                                           |
+| Tools and tasks | mise, which pins every tool and runs the project tasks                                 |
 
 After the first commit of code the lockfiles and manifests are the truth. This table then lists choices, not patch versions.
 
 ### Held back on purpose
 
-| Held | Reason | Remove when |
-|---|---|---|
-| PostgreSQL 18 instead of 19 | Keycloak 26.8 supports 14 to 18 | Keycloak lists 19 as supported |
+| Held                        | Reason                                                 | Remove when                                 |
+| --------------------------- | ------------------------------------------------------ | ------------------------------------------- |
+| PostgreSQL 18 instead of 19 | Keycloak 26.8 supports 14 to 18                        | Keycloak lists 19 as supported              |
 | TypeScript 6.0 instead of 7 | The type checker for Vue files does not run with 7 yet | `vue-tsc` and `typescript-eslint` support 7 |
 
 Check both with every dependency update. The holds are also set in [`.github/renovate.json`](../.github/renovate.json): change both places together.
 
+## Set up
+
+1. Install [mise](https://mise.jdx.dev/installing-mise.html), at least the version named in `mise.toml`.
+2. Run `mise trust` and `mise install` in the checkout.
+3. Run `mise run check`.
+
+`mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
+
 ## Everyday tasks
 
-Provided by roadmap items M0.2 and M0.7.
+`check` and `fmt` exist. They cover the pinned tools, formatting and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task | Does |
-|---|---|
-| `mise run dev` | All services with hot reload, demo data and a mail catcher |
-| `mise run gen` | Database code, OpenAPI file and TypeScript client |
-| `mise run check` | Format, lint, types, licenses. Under a minute. |
-| `mise run test` | Unit and integration tests |
-| `mise run e2e` | Browser tests against the full set of services |
+| Task             | Does                                                       |
+| ---------------- | ---------------------------------------------------------- |
+| `mise run dev`   | All services with hot reload, demo data and a mail catcher |
+| `mise run gen`   | Database code, OpenAPI file and TypeScript client          |
+| `mise run check` | Format, lint, types, licenses. Under a minute.             |
+| `mise run fmt`   | Formats all files                                          |
+| `mise run test`  | Unit and integration tests                                 |
+| `mise run e2e`   | Browser tests against the full set of services             |
 
 ## Backend conventions
 
@@ -82,19 +91,19 @@ Provided by roadmap items M0.2 and M0.7.
 
 ## Shell scripts
 
-Bash with strict mode, checked by ShellCheck, tested with Bats. Safe to interrupt and to run again. Messages in English say what happens and what to do next. Logic that is not about Docker belongs in the binary.
+Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Bats. Safe to interrupt and to run again. Messages in English say what happens and what to do next. Logic that is not about Docker belongs in the binary.
 
 ## Tests
 
-| Level | Covers | Tools |
-|---|---|---|
-| Domain | Every rule, with the forbidden cases first | Go, no database |
-| Integration | Queries, transactions, jobs, migrations | Real PostgreSQL in a container |
-| Contract | Our Keycloak client, realm setup, reachable paths, theme | The pinned Keycloak image |
-| Interface | Logic and components | Vitest |
-| End to end | Main paths, in English and Hungarian, dark and light | Playwright |
-| Accessibility | Every screen | axe in Playwright |
-| Operations | Install, update, forced rollback, backup, restore | Bats on a clean machine |
+| Level         | Covers                                                   | Tools                          |
+| ------------- | -------------------------------------------------------- | ------------------------------ |
+| Domain        | Every rule, with the forbidden cases first               | Go, no database                |
+| Integration   | Queries, transactions, jobs, migrations                  | Real PostgreSQL in a container |
+| Contract      | Our Keycloak client, realm setup, reachable paths, theme | The pinned Keycloak image      |
+| Interface     | Logic and components                                     | Vitest                         |
+| End to end    | Main paths, in English and Hungarian, dark and light     | Playwright                     |
+| Accessibility | Every screen                                             | axe in Playwright              |
+| Operations    | Install, update, forced rollback, backup, restore        | Bats on a clean machine        |
 
 - A bug fix starts with a failing test.
 - Each permission has a test that it is refused without it.

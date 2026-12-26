@@ -13,12 +13,12 @@ Issues and pull requests are welcome. For anything larger than a fix, open an is
 
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), in English, in the imperative: `feat(access): expire requests without a decision`
 
-| Type | Use | Release |
-|---|---|---|
-| `feat` | New behavior for users or operators | minor |
-| `fix` | Bug fix | patch |
-| `perf` | Faster, same behavior | patch |
-| `refactor`, `test`, `docs`, `build`, `ci`, `chore` | No change in behavior | none |
+| Type                                               | Use                                 | Release |
+| -------------------------------------------------- | ----------------------------------- | ------- |
+| `feat`                                             | New behavior for users or operators | minor   |
+| `fix`                                              | Bug fix                             | patch   |
+| `perf`                                             | Faster, same behavior               | patch   |
+| `refactor`, `test`, `docs`, `build`, `ci`, `chore` | No change in behavior               | none    |
 
 - **Scopes:** `access`, `api`, `audit`, `auth`, `config`, `db`, `deploy`, `i18n`, `jobs`, `keycloak`, `mail`, `theme`, `ui`, `deps`.
 - **Subject:** at most 72 characters, no period at the end.

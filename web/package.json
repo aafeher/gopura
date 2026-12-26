@@ -1,0 +1,8 @@
+{
+  "name": "gopura-web",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}
