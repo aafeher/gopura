@@ -37,13 +37,13 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 1. Install [mise](https://mise.jdx.dev/installing-mise.html), at least the version named in `mise.toml`.
 2. Run `mise trust` and `mise install` in the checkout.
 3. Run `mise run setup`. It installs a Git hook that checks commit messages.
-4. Run `mise run check` and `mise run test`.
+4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does.
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
 ## Everyday tasks
 
-`setup`, `check`, `fmt` and `test` exist. So far they cover the pinned tools, formatting, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+`setup`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
@@ -53,11 +53,12 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 | `mise run check` | Format, lint, types, licenses. Under a minute.             |
 | `mise run fmt`   | Formats all files                                          |
 | `mise run test`  | Unit and integration tests                                 |
+| `mise run build` | Static binary in `bin/`                                    |
 | `mise run e2e`   | Browser tests against the full set of services             |
 
 ## Backend conventions
 
-- Packages and their direction: see [architecture](architecture.md#code-layout).
+- Packages and their direction: see [architecture](architecture.md#code-layout). `.golangci.yaml` enforces the direction, and `scripts/import-rules.bats` tests that it does.
 - `context.Context` first, errors wrapped with what was attempted, no panic outside start-up, no global state.
 - Time, randomness and IDs come through small interfaces, so tests control them.
 - Domain rules live in `internal/access` and are tested without a database.

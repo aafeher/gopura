@@ -1,0 +1,55 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - errorlint
+    - gosec
+    - noctx
+    - nolintlint
+  exclusions:
+    # The import rules hold for generated code too.
+    generated: disable
+  settings:
+    depguard:
+      rules:
+        # docs/architecture.md: dependencies point inward, to the domain rules.
+        access:
+          list-mode: strict
+          files:
+            - "**/internal/access/**"
+          allow:
+            - $gostd
+            # These are prefixes. "$" ends one, so that internal/accesslog is not included.
+            - github.com/aafeher/gopura/internal/access$
+            - github.com/aafeher/gopura/internal/access/
+        # A rule of its own: next to "allow: $gostd" these would have no effect.
+        access-no-network-no-database:
+          files:
+            - "**/internal/access/**"
+          deny:
+            - pkg: net
+              desc: internal/access knows no HTTP and no other network
+            - pkg: crypto/tls
+              desc: internal/access knows no network
+            - pkg: expvar
+              desc: internal/access knows no HTTP
+            - pkg: log/syslog
+              desc: internal/access knows no network
+            - pkg: os/exec
+              desc: internal/access starts no other program
+            - pkg: database/sql
+              desc: internal/access knows no SQL
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/aafeher/gopura

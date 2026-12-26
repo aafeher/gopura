@@ -16,8 +16,8 @@ One milestone at a time, in order. An item is done when its tests pass in CI and
 
 - [x] **M0.1 Repository.** Protected `main`, squash merge only with the pull request title as the message, private vulnerability reporting, automated dependency updates (Renovate).
 - [x] **M0.2 Toolchain.** Pinned tools, project tasks, formatter, linter for shell scripts, commit message check. Tools are pinned by version and checksum.
-- [ ] **M0.3 Backend skeleton.** One binary with `serve`, `migrate` and `version`. Configuration from environment and files, structured logs, health endpoints, graceful shutdown. Linter for Go, including the direction of imports.
-- [ ] **M0.4 Database.** Embedded migrations, generated queries, separate database roles for migrating and running.
+- [ ] **M0.3 Backend skeleton.** One binary with `serve` and `version`. Configuration from environment and files, structured logs, health endpoints, graceful shutdown. Linter for Go, including the direction of imports.
+- [ ] **M0.4 Database.** Command `migrate` with embedded migrations, generated queries, separate database roles for migrating and running.
 - [ ] **M0.5 API skeleton.** OpenAPI 3.1 generated from the code, error format, permission declared on every route, generated TypeScript client.
 - [ ] **M0.6 Interface skeleton.** Application shell, design tokens, dark, light and system theme, English and Hungarian, command palette. Embedded in the binary. Linter and type check for the interface.
 - [ ] **M0.7 Development environment.** All four services start with one command, with hot reload for backend and interface.

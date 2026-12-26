@@ -15,6 +15,11 @@ pnpm = "12.31.0"
 shellcheck = "0.12.0"
 shfmt = "3.15.0"
 bats = "1.14.0"
+golangci-lint = "2.16.0"
+
+# Never download another Go than the pinned one.
+[env]
+GOTOOLCHAIN = "local"
 
 [tasks.setup]
 description = "Install the Git hook that checks commit messages"
@@ -22,7 +27,20 @@ run = "scripts/install-hook.sh"
 
 [tasks.test]
 description = "Run the tests"
+depends = ["test:go", "test:scripts"]
+
+[tasks."test:go"]
+description = "Run the Go tests with the race detector"
+run = "go test -race ./..."
+
+[tasks."test:scripts"]
+description = "Run the tests of the scripts"
 run = "bats scripts"
+
+[tasks.build]
+description = "Build the static binary into bin/"
+env = { CGO_ENABLED = "0" }
+run = "go build -trimpath -o bin/ ./cmd/gopura"
 
 [tasks.deps]
 description = "Install the packages of the interface"
@@ -31,8 +49,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format and shell scripts"
-depends = ["check:tools", "check:format", "check:shell"]
+description = "Check pinned tools, format, Go code and shell scripts"
+depends = ["check:tools", "check:format", "check:go", "check:shell"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -42,6 +60,10 @@ run = '"{{mise_bin}}" lock --check'
 description = "Check the format of all files Prettier knows"
 depends = ["deps"]
 run = "web/node_modules/.bin/prettier --check ."
+
+[tasks."check:go"]
+description = "Check Go code and the direction of imports"
+run = ["go mod tidy -diff", "golangci-lint run"]
 
 [tasks."check:shell"]
 description = "Check shell scripts"
@@ -64,6 +86,7 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 web/node_modules/.bin/prettier --write --log-level warn .
+golangci-lint fmt
 files=()
 while IFS= read -r file; do
   if [[ -f $file ]]; then files+=("$file"); fi
