@@ -60,7 +60,7 @@ Breaking one of these is a bug, however good the reason looks:
 
 ## Commands
 
-Defined by roadmap items M0.2 and M0.7: `mise run dev`, `gen`, `setup`, `check`, `fmt`, `test`, `e2e`. Until they exist, creating them is part of the work. Afterwards use them instead of calling tools directly.
+Defined by roadmap items M0.2 and M0.7: `mise run dev`, `gen`, `setup`, `check`, `fmt`, `test`, `build`, `e2e`. Until they exist, creating them is part of the work. Afterwards use them instead of calling tools directly.
 
 Before saying "done": `mise run check` and the tests of what changed. Before a pull request: everything.
 
