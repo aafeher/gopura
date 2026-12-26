@@ -36,16 +36,18 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 
 1. Install [mise](https://mise.jdx.dev/installing-mise.html), at least the version named in `mise.toml`.
 2. Run `mise trust` and `mise install` in the checkout.
-3. Run `mise run check`.
+3. Run `mise run setup`. It installs a Git hook that checks commit messages.
+4. Run `mise run check` and `mise run test`.
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
 ## Everyday tasks
 
-`check` and `fmt` exist. They cover the pinned tools, formatting and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+`setup`, `check`, `fmt` and `test` exist. So far they cover the pinned tools, formatting, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
+| `mise run setup` | Installs the Git hook for commit messages                  |
 | `mise run dev`   | All services with hot reload, demo data and a mail catcher |
 | `mise run gen`   | Database code, OpenAPI file and TypeScript client          |
 | `mise run check` | Format, lint, types, licenses. Under a minute.             |

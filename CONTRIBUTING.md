@@ -21,13 +21,15 @@ Issues and pull requests are welcome. For anything larger than a fix, open an is
 | `refactor`, `test`, `docs`, `build`, `ci`, `chore` | No change in behavior               | none    |
 
 - **Scopes:** `access`, `api`, `audit`, `auth`, `config`, `db`, `deploy`, `i18n`, `jobs`, `keycloak`, `mail`, `theme`, `ui`, `deps`.
-- **Subject:** at most 72 characters, no period at the end.
+- **Subject:** at most 72 characters, no period at the end. The number that GitHub adds when merging, such as `(#12)`, does not count.
 - **Body:** only if the reason is not obvious. Explain why, not what.
 - **Breaking change:** `!` after the scope and a `BREAKING CHANGE:` footer that tells operators what to do.
 - **Footers:** only `Signed-off-by`, `Fixes`, `Refs` and `BREAKING CHANGE`. The check rejects everything else.
 - **Author:** the person who submits the change and answers for it. Author and sign-off are the same.
 
 Sign off every commit with `git commit -s`. It certifies the [Developer Certificate of Origin](https://developercertificate.org/). There is no contributor license agreement.
+
+`mise run setup` installs a Git hook that checks these rules when you commit. Git skips the hook for some commands, such as `git revert`. Before a push, `scripts/check-commit.sh range main..HEAD` checks the whole branch.
 
 ## Pull requests
 

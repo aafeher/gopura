@@ -96,6 +96,7 @@ An automated test walks through every sign-in page to prove the list complete, a
 | `keycloak/`                             | Image definition and theme                                                             |
 | `deploy/`                               | Proxy and database configuration, backup and restore scripts                           |
 | `examples/app/`                         | Small OIDC application for tests, and a starting point for in-house applications       |
+| `scripts/`                              | Checks and helpers for development, not needed by operators                            |
 | `compose.yaml`, `setup.sh`, `update.sh` | All an operator needs at the top level                                                 |
 
 Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `access`, never the other way round. A linter enforces it.
