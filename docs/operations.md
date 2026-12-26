@@ -37,29 +37,32 @@ Everything else belongs to the release. Local changes to it stop the update. Non
 
 The `gopura` program reads its settings from environment variables. Instead of `NAME`, `NAME_FILE` can point to a file that contains the value. Secrets are accepted from files only. With a wrong or unknown setting the program does not start, and names every problem.
 
-| Variable                 | Default          | Meaning                                                        |
-| ------------------------ | ---------------- | -------------------------------------------------------------- |
-| `GOPURA_LISTEN`          | `127.0.0.1:8080` | Address for the proxy                                          |
-| `GOPURA_INTERNAL_LISTEN` | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside. |
-| `GOPURA_LOG_LEVEL`       | `info`           | `debug`, `info`, `warn` or `error`                             |
+| Variable                        | Default          | Meaning                                                            |
+| ------------------------------- | ---------------- | ------------------------------------------------------------------ |
+| `GOPURA_DATABASE_URL`           | required         | `postgres://user@host:5432/database?sslmode=…`, without a password |
+| `GOPURA_DATABASE_PASSWORD_FILE` | required         | File with the password of that user                                |
+| `GOPURA_LISTEN`                 | `127.0.0.1:8080` | Address for the proxy                                              |
+| `GOPURA_INTERNAL_LISTEN`        | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.     |
+| `GOPURA_LOG_LEVEL`              | `info`           | `debug`, `info`, `warn` or `error`                                 |
 
-The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It reads `GOPURA_LOG_LEVEL` and these settings:
+The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 
-| Variable                        | Meaning                                                            |
-| ------------------------------- | ------------------------------------------------------------------ |
-| `GOPURA_DATABASE_URL`           | `postgres://user@host:5432/database?sslmode=…`, without a password |
-| `GOPURA_DATABASE_PASSWORD_FILE` | File with the password of that user                                |
+`gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
+
+The database:
 
 - `sslmode` is `verify-full`, or `disable` if the database runs on the same server. Other modes are refused, and so are the variables of PostgreSQL clients, such as `PGPORT`. `sslrootcert` can name a file with the certificate authority.
-- `migrate` signs in as the owner of the database, `gopura`. The portal uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both. If it fails, a restart does not repair the database. Its message says how to continue.
+- `migrate` signs in as the owner of the database, `gopura`. `serve` uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both. If it fails, a restart does not repair the database. Its message says how to continue.
 - On a database server of your own, create the database and both roles in the same way. The name `gopura_app` is fixed, because migrations grant rights to it.
 
 Health checks on the internal address:
 
-| Path            | Answers 200 if                                    |
-| --------------- | ------------------------------------------------- |
-| `/health/live`  | The program responds                              |
-| `/health/ready` | It takes requests. While stopping it answers 503. |
+| Path            | Answers 200 if                                                                  |
+| --------------- | ------------------------------------------------------------------------------- |
+| `/health/live`  | The program responds                                                            |
+| `/health/ready` | It takes requests and reaches the database. Otherwise, and while stopping, 503. |
+
+The log names the reason once when the program stops being ready, and says when it is ready again.
 
 On `SIGTERM` the program waits up to 8 seconds for running requests and open connections. A second signal ends it at once.
 

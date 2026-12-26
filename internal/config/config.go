@@ -64,6 +64,7 @@ type Config struct {
 	Listen string
 	// InternalListen is the address for health checks. It must not be reachable from outside.
 	InternalListen string
+	Database       Database
 	LogLevel       slog.Level
 }
 
@@ -74,6 +75,7 @@ func Load(environ []string) (Config, error) {
 	c := Config{
 		Listen:         r.address("GOPURA_LISTEN", "127.0.0.1:8080"),
 		InternalListen: r.address("GOPURA_INTERNAL_LISTEN", "127.0.0.1:8081"),
+		Database:       r.database(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
 	if c.Listen == c.InternalListen && !strings.HasSuffix(c.Listen, ":0") {

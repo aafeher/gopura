@@ -11,6 +11,7 @@ import (
 
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/store"
 )
 
 // Docker kills a container 10 seconds after asking it to stop.
@@ -21,7 +22,13 @@ func publicHandler() http.Handler { return http.NotFoundHandler() }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// A stop request while starting is handled by run.
-	s, err := listen(context.WithoutCancel(ctx), cfg, logger, publicHandler())
+	starting := context.WithoutCancel(ctx)
+	db, err := store.Open(starting, cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	s, err := listen(starting, cfg, logger, publicHandler(), db.Ping)
 	if err != nil {
 		return err
 	}
@@ -39,7 +46,9 @@ type servers struct {
 }
 
 // listen opens both addresses, so that a wrong one is noticed before anything is served.
-func listen(ctx context.Context, cfg config.Config, logger *slog.Logger, handler http.Handler) (*servers, error) {
+func listen(
+	ctx context.Context, cfg config.Config, logger *slog.Logger, handler http.Handler, ready func(context.Context) error,
+) (*servers, error) {
 	var lc net.ListenConfig
 	public, err := lc.Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {
@@ -52,7 +61,7 @@ func listen(ctx context.Context, cfg config.Config, logger *slog.Logger, handler
 	}
 	return &servers{
 		logger:        logger,
-		health:        &api.Health{},
+		health:        api.NewHealth(logger, ready),
 		public:        public,
 		internal:      internal,
 		publicHandler: handler,

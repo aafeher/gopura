@@ -108,4 +108,4 @@ The proxy forwards nearly every path to the portal, so one mistake in its config
 ### D-22 Two database roles
 
 A mistake in the portal must not be able to change tables or the log.
-**Consequence:** `gopura` owns the database and only migrates. `gopura_app` runs the portal. Each migration grants the rights that its tables need.
+**Consequence:** `gopura` owns the database and only migrates. `gopura_app` runs the portal. Each migration grants the rights that its tables need. The portal refuses to start with a role that belongs to another role, owns or creates something, or can empty tables.
