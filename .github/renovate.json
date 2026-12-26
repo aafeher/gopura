@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
+    ":gitSignOff"
+  ],
+  "branchPrefix": "chore/",
+  "timezone": "Europe/Budapest",
+  "schedule": ["* * * * 1"],
+  "prHourlyLimit": 0,
+  "postUpdateOptions": ["gomodTidy"],
+  "lockFileMaintenance": {
+    "schedule": ["* * * * 1"]
+  },
+  "vulnerabilityAlerts": {
+    "commitMessageSuffix": ""
+  },
+  "packageRules": [
+    {
+      "description": "Short titles: they become the commit on main, at most 72 characters.",
+      "matchPackageNames": ["*"],
+      "commitMessageTopic": "{{{replace '^github\\.com/' '' depName}}}"
+    },
+    {
+      "description": "One weekly pull request for small updates. Major versions come separately.",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "minor and patch versions"
+    },
+    {
+      "description": "No security alerts exist for these, so every update comes alone and at once.",
+      "matchPackageNames": ["/(^|/)(keycloak|postgres|caddy|golang|go)$/"],
+      "groupName": null,
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Held back, see docs/development.md: Keycloak does not support PostgreSQL 19 yet.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/(^|/)postgres$/"],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Held back, see docs/development.md: vue-tsc and typescript-eslint do not support TypeScript 7 yet.",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
+  ]
+}
