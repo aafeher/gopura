@@ -104,3 +104,8 @@ Code, commits, issues and documentation are in English. Only translations are no
 
 The proxy forwards nearly every path to the portal, so one mistake in its configuration could publish them.
 **Consequence:** the portal listens on two addresses. The proxy knows only one.
+
+### D-22 Two database roles
+
+A mistake in the portal must not be able to change tables or the log.
+**Consequence:** `gopura` owns the database and only migrates. `gopura_app` runs the portal. Each migration grants the rights that its tables need.

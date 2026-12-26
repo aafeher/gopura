@@ -43,6 +43,17 @@ The `gopura` program reads its settings from environment variables. Instead of `
 | `GOPURA_INTERNAL_LISTEN` | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside. |
 | `GOPURA_LOG_LEVEL`       | `info`           | `debug`, `info`, `warn` or `error`                             |
 
+The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It reads `GOPURA_LOG_LEVEL` and these settings:
+
+| Variable                        | Meaning                                                            |
+| ------------------------------- | ------------------------------------------------------------------ |
+| `GOPURA_DATABASE_URL`           | `postgres://user@host:5432/database?sslmode=…`, without a password |
+| `GOPURA_DATABASE_PASSWORD_FILE` | File with the password of that user                                |
+
+- `sslmode` is `verify-full`, or `disable` if the database runs on the same server. Other modes are refused, and so are the variables of PostgreSQL clients, such as `PGPORT`. `sslrootcert` can name a file with the certificate authority.
+- `migrate` signs in as the owner of the database, `gopura`. The portal uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both. If it fails, a restart does not repair the database. Its message says how to continue.
+- On a database server of your own, create the database and both roles in the same way. The name `gopura_app` is fixed, because migrations grant rights to it.
+
 Health checks on the internal address:
 
 | Path            | Answers 200 if                                    |

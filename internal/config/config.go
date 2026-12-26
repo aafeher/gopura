@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +20,45 @@ const (
 	fileSuffix = "_FILE"
 )
 
-// Config holds all settings of the portal.
+// Every setting of every command. A variable that is not listed is usually a typing error and is refused.
+var settings = []string{
+	"GOPURA_DATABASE_PASSWORD",
+	"GOPURA_DATABASE_URL",
+	"GOPURA_INTERNAL_LISTEN",
+	"GOPURA_LISTEN",
+	"GOPURA_LOG_LEVEL",
+}
+
+// These are accepted from files only.
+var secrets = []string{"GOPURA_DATABASE_PASSWORD"}
+
+// Database says how to reach PostgreSQL.
+type Database struct {
+	// URL contains the user, but never the password.
+	URL      string
+	Password Secret
+}
+
+// Migrate holds the settings of the command migrate.
+type Migrate struct {
+	Database Database
+	LogLevel slog.Level
+}
+
+// LoadMigrate reads the settings of the command migrate, in the same way as Load.
+func LoadMigrate(environ []string) (Migrate, error) {
+	r := newReader(environ)
+	c := Migrate{
+		Database: r.database(),
+		LogLevel: r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
+	}
+	if err := r.err(); err != nil {
+		return Migrate{}, err
+	}
+	return c, nil
+}
+
+// Config holds the settings of the portal.
 type Config struct {
 	// Listen is the address for the proxy.
 	Listen string
@@ -46,9 +86,12 @@ func Load(environ []string) (Config, error) {
 }
 
 // reader looks settings up and collects the problems.
+// PGPORT, PGOPTIONS and others. The driver reads them itself wherever the address says nothing.
+var driverVariable = regexp.MustCompile(`^PG[A-Z]+$`)
+
 type reader struct {
 	values   map[string]string
-	known    []string
+	driver   []string // Variables that would change how the PostgreSQL driver connects.
 	problems []error
 }
 
@@ -59,6 +102,9 @@ func newReader(environ []string) *reader {
 		if strings.HasPrefix(name, prefix) {
 			r.values[name] = value
 		}
+		if driverVariable.MatchString(name) {
+			r.driver = append(r.driver, name)
+		}
 	}
 	return r
 }
@@ -67,22 +113,24 @@ func (r *reader) fail(format string, args ...any) {
 	r.problems = append(r.problems, fmt.Errorf(format, args...))
 }
 
-// err returns all problems, including variables that no setting asked for. They are usually typing errors.
+// err returns all problems, including unknown variables and secrets that are not in a file.
 func (r *reader) err() error {
-	var unknown []error
+	var wrong []error
 	for name := range r.values {
-		if !slices.Contains(r.known, name) {
-			unknown = append(unknown, fmt.Errorf("%s: unknown setting", name))
+		if slices.Contains(secrets, name) {
+			wrong = append(wrong, fmt.Errorf("%s: secrets are read from files only, set %s", name, name+fileSuffix))
+		}
+		if !slices.Contains(settings, strings.TrimSuffix(name, fileSuffix)) {
+			wrong = append(wrong, fmt.Errorf("%s: unknown setting", name))
 		}
 	}
-	slices.SortFunc(unknown, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
-	return errors.Join(append(r.problems, unknown...)...)
+	slices.SortFunc(wrong, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+	return errors.Join(append(r.problems, wrong...)...)
 }
 
 // text returns a setting from its variable, or from the file that NAME_FILE points to.
 // The second result is false if there is none, or if it cannot be used.
 func (r *reader) text(name string) (string, bool) {
-	r.known = append(r.known, name, name+fileSuffix)
 	value, direct := r.values[name]
 	path, inFile := r.values[name+fileSuffix]
 	switch {
@@ -118,10 +166,8 @@ func (r *reader) file(name, path, description string) (string, bool) {
 
 // secret returns a required setting that is accepted from a file only.
 func (r *reader) secret(name string) Secret {
-	r.known = append(r.known, name, name+fileSuffix)
 	if _, direct := r.values[name]; direct {
-		r.fail("%s: secrets are read from files only, set %s", name, name+fileSuffix)
-		return Secret{}
+		return Secret{} // err reports it.
 	}
 	path, inFile := r.values[name+fileSuffix]
 	if !inFile {
@@ -130,7 +176,61 @@ func (r *reader) secret(name string) Secret {
 	}
 	// The path stays out of errors: somebody may have put the secret itself there.
 	value, _ := r.file(name+fileSuffix, path, "the file it points to")
-	return newSecret(value)
+	return NewSecret(value)
+}
+
+func (r *reader) database() Database {
+	const name = "GOPURA_DATABASE_URL"
+	db := Database{Password: r.secret("GOPURA_DATABASE_PASSWORD")}
+	for _, variable := range r.driver {
+		r.fail("%s: not supported, use %s", variable, name)
+	}
+	value, ok := r.text(name)
+	if !ok {
+		if _, given := r.values[name]; !given && r.values[name+fileSuffix] == "" {
+			r.fail("%s: not set", name)
+		}
+		return db
+	}
+	if err := checkDatabaseURL(value); err != nil {
+		r.fail("%s: %w", name, err)
+		return db
+	}
+	db.URL = value
+	return db
+}
+
+// checkDatabaseURL refuses what is unsafe or would be changed silently by defaults of the driver.
+// Errors do not contain the address, because somebody may have put the password there.
+func checkDatabaseURL(value string) error {
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return errors.New("not an address like postgres://user@host:5432/database?sslmode=verify-full")
+	}
+	if _, set := u.User.Password(); set {
+		return errors.New("contains a password, use GOPURA_DATABASE_PASSWORD_FILE")
+	}
+	switch {
+	case u.User.Username() == "":
+		return errors.New("the user is missing")
+	case u.Hostname() == "":
+		return errors.New("the host is missing")
+	case strings.Trim(u.Path, "/") == "":
+		return errors.New("the name of the database is missing")
+	}
+	options, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return errors.New("the options after \"?\" cannot be read")
+	}
+	for option := range options {
+		if option != "sslmode" && option != "sslrootcert" {
+			return fmt.Errorf("the option %q is not supported", option)
+		}
+	}
+	if mode := options["sslmode"]; len(mode) != 1 || (mode[0] != "disable" && mode[0] != "verify-full") {
+		return errors.New("sslmode must be verify-full, or disable if the database is on the same server")
+	}
+	return nil
 }
 
 func (r *reader) address(name, fallback string) string {

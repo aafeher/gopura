@@ -88,11 +88,11 @@ func TestLoadValuesAndFiles(t *testing.T) {
 }
 
 func TestSecretIsRefusedInTheEnvironment(t *testing.T) {
-	r := newReader([]string{"GOPURA_KEY=hunter2"})
-	r.secret("GOPURA_KEY")
+	r := newReader([]string{"GOPURA_DATABASE_PASSWORD=hunter2"})
+	r.secret("GOPURA_DATABASE_PASSWORD")
 	err := r.err()
-	if err == nil || !strings.Contains(err.Error(), "GOPURA_KEY_FILE") {
-		t.Fatalf("error = %v, want it to name GOPURA_KEY_FILE", err)
+	if err == nil || !strings.Contains(err.Error(), "GOPURA_DATABASE_PASSWORD_FILE") {
+		t.Fatalf("error = %v, want it to name GOPURA_DATABASE_PASSWORD_FILE", err)
 	}
 	if strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("error %q contains the secret", err)
@@ -100,11 +100,11 @@ func TestSecretIsRefusedInTheEnvironment(t *testing.T) {
 }
 
 func TestSecretInPlaceOfItsFileIsNotPrinted(t *testing.T) {
-	r := newReader([]string{"GOPURA_KEY_FILE=hunter2"})
-	r.secret("GOPURA_KEY")
+	r := newReader([]string{"GOPURA_DATABASE_PASSWORD_FILE=hunter2"})
+	r.secret("GOPURA_DATABASE_PASSWORD")
 	err := r.err()
-	if err == nil || !strings.Contains(err.Error(), "GOPURA_KEY_FILE") {
-		t.Fatalf("error = %v, want it to name GOPURA_KEY_FILE", err)
+	if err == nil || !strings.Contains(err.Error(), "GOPURA_DATABASE_PASSWORD_FILE") {
+		t.Fatalf("error = %v, want it to name GOPURA_DATABASE_PASSWORD_FILE", err)
 	}
 	if strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("error %q contains the secret", err)
@@ -114,11 +114,11 @@ func TestSecretInPlaceOfItsFileIsNotPrinted(t *testing.T) {
 func TestSecretMustExist(t *testing.T) {
 	for name, environ := range map[string][]string{
 		"not set":    nil,
-		"empty file": {"GOPURA_KEY_FILE=" + writeFile(t, "\n")},
+		"empty file": {"GOPURA_DATABASE_PASSWORD_FILE=" + writeFile(t, "\n")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newReader(environ)
-			r.secret("GOPURA_KEY")
+			r.secret("GOPURA_DATABASE_PASSWORD")
 			if r.err() == nil {
 				t.Error("no error")
 			}
@@ -127,8 +127,8 @@ func TestSecretMustExist(t *testing.T) {
 }
 
 func TestSecretIsNeverPrinted(t *testing.T) {
-	r := newReader([]string{"GOPURA_KEY_FILE=" + writeFile(t, "hunter2\n")})
-	secret := r.secret("GOPURA_KEY")
+	r := newReader([]string{"GOPURA_DATABASE_PASSWORD_FILE=" + writeFile(t, "hunter2\n")})
+	secret := r.secret("GOPURA_DATABASE_PASSWORD")
 	if err := r.err(); err != nil {
 		t.Fatal(err)
 	}
@@ -159,5 +159,92 @@ func TestSecretIsNeverPrinted(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "[redacted]") {
 		t.Errorf("output does not contain [redacted]:\n%s", out.String())
+	}
+}
+
+func TestLoadMigrateRefuses(t *testing.T) {
+	password := "GOPURA_DATABASE_PASSWORD_FILE=" + writeFile(t, "hunter2")
+	tests := map[string]struct {
+		url  string
+		want string
+	}{
+		"password in the address":  {"postgres://gopura:hunter3@db/gopura?sslmode=disable", "GOPURA_DATABASE_PASSWORD_FILE"},
+		"password as an option":    {"postgres://gopura@db/gopura?sslmode=disable&password=hunter3", "password"},
+		"broken address":           {"postgres://gopura:hunter3@db:x/gopura?sslmode=disable", "GOPURA_DATABASE_URL"},
+		"other scheme":             {"mysql://gopura@db/gopura?sslmode=disable", "postgres://"},
+		"no user":                  {"postgres://db/gopura?sslmode=disable", "user"},
+		"no host":                  {"postgres://gopura@/gopura?sslmode=disable", "host"},
+		"no database":              {"postgres://gopura@db?sslmode=disable", "database"},
+		"no encryption mode":       {"postgres://gopura@db/gopura", "sslmode"},
+		"optional encryption":      {"postgres://gopura@db/gopura?sslmode=prefer", "sslmode"},
+		"encryption without name":  {"postgres://gopura@db/gopura?sslmode=verify-ca", "sslmode"},
+		"encryption without check": {"postgres://gopura@db/gopura?sslmode=require", "sslmode"},
+		"mode given twice":         {"postgres://gopura@db/gopura?sslmode=verify-full&sslmode=disable", "sslmode"},
+		"unknown option":           {"postgres://gopura@db/gopura?sslmode=disable&host=other", "host"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := LoadMigrate([]string{"GOPURA_DATABASE_URL=" + test.url, password})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Errorf("error = %q, want it to contain %q", err, test.want)
+			}
+			if strings.Contains(err.Error(), "hunter") {
+				t.Errorf("error %q contains a password", err)
+			}
+		})
+	}
+}
+
+func TestLoadMigrateNeedsTheDatabase(t *testing.T) {
+	_, err := LoadMigrate(nil)
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, name := range []string{"GOPURA_DATABASE_URL", "GOPURA_DATABASE_PASSWORD_FILE"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error = %q, want it to name %s", err, name)
+		}
+	}
+}
+
+func TestLoadMigrate(t *testing.T) {
+	for _, url := range []string{
+		"postgres://gopura@db/gopura?sslmode=disable",
+		"postgres://gopura@db.example.com:5433/gopura?sslmode=verify-full&sslrootcert=/ca.pem",
+	} {
+		// Settings of other commands are not a mistake.
+		got, err := LoadMigrate([]string{
+			"GOPURA_DATABASE_URL=" + url, "GOPURA_DATABASE_PASSWORD_FILE=" + writeFile(t, "hunter2\n"), "GOPURA_LISTEN=:80",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Database.URL != url || got.Database.Password.Reveal() != "hunter2" || got.LogLevel != slog.LevelInfo {
+			t.Errorf("LoadMigrate() = %+v", got)
+		}
+	}
+}
+
+func TestEveryCommandRefusesASecretInTheEnvironment(t *testing.T) {
+	_, err := Load([]string{"GOPURA_DATABASE_PASSWORD=hunter2"})
+	if err == nil || !strings.Contains(err.Error(), "GOPURA_DATABASE_PASSWORD_FILE") {
+		t.Fatalf("error = %v, want it to name GOPURA_DATABASE_PASSWORD_FILE", err)
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error %q contains the secret", err)
+	}
+}
+
+func TestLoadMigrateRefusesVariablesOfTheDriver(t *testing.T) {
+	_, err := LoadMigrate([]string{
+		"GOPURA_DATABASE_URL=postgres://gopura@db/gopura?sslmode=disable",
+		"GOPURA_DATABASE_PASSWORD_FILE=" + writeFile(t, "hunter2"),
+		"PGPORT=5433",
+	})
+	if err == nil || !strings.Contains(err.Error(), "PGPORT") {
+		t.Errorf("error = %v, want it to name PGPORT", err)
 	}
 }
