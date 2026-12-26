@@ -8,7 +8,7 @@ Always the newest stable version that works with the rest of the stack. Starting
 | --------------- | -------------------------------------------------------------------------------------- |
 | Backend         | Go 1.27.5, standard library first (`net/http`, `log/slog`, `crypto`, `uuid`)           |
 | API             | Huma 2.41.0 on `net/http`, OpenAPI 3.1 generated from code                             |
-| Database        | PostgreSQL 18.7, pgx 5.14.0, sqlc 1.32.0, goose 3.30.2                                 |
+| Database        | PostgreSQL 18.7, pgx 5.14.1, sqlc 1.32.0, goose 3.30.2                                 |
 | Background jobs | River 0.51.3, in the same database and transaction                                     |
 | Sign-in         | Keycloak 26.8.4, go-oidc 3.22.0                                                        |
 | Interface       | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.7                             |
@@ -37,7 +37,7 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 1. Install [mise](https://mise.jdx.dev/installing-mise.html), at least the version named in `mise.toml`.
 2. Run `mise trust` and `mise install` in the checkout.
 3. Run `mise run setup`. It installs a Git hook that checks commit messages.
-4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does.
+4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL.
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 

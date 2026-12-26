@@ -13,12 +13,14 @@ import (
 	"syscall"
 
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/store"
 )
 
 const usage = `Usage: gopura COMMAND
 
 Commands:
   serve     Run the portal
+  migrate   Create or update the database
   version   Print the version
   help      Print this text
 `
@@ -50,6 +52,8 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	switch command {
 	case "serve":
 		return runServe(ctx, environ, stdout, stderr)
+	case "migrate":
+		return runMigrate(ctx, environ, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintf(stdout, "gopura %s %s\n", version(), runtime.Version())
 	case "help", "-h", "--help":
@@ -64,11 +68,33 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 func runServe(ctx context.Context, environ []string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(environ)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "gopura: the settings are wrong:\n%v\n", err)
-		return exitFailure
+		return refuseSettings(stderr, err)
 	}
-	logger := slog.New(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	if err := serve(ctx, cfg, logger); err != nil {
+	logger := newLogger(stdout, cfg.LogLevel)
+	return finish(logger, serve(ctx, cfg, logger))
+}
+
+func runMigrate(ctx context.Context, environ []string, stdout, stderr io.Writer) int {
+	cfg, err := config.LoadMigrate(environ)
+	if err != nil {
+		return refuseSettings(stderr, err)
+	}
+	logger := newLogger(stdout, cfg.LogLevel)
+	return finish(logger, store.Migrate(ctx, cfg.Database, logger))
+}
+
+func newLogger(w io.Writer, level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+}
+
+func refuseSettings(stderr io.Writer, err error) int {
+	_, _ = fmt.Fprintf(stderr, "gopura: the settings are wrong:\n%v\n", err)
+	return exitFailure
+}
+
+// finish logs how a command ended and returns the exit code.
+func finish(logger *slog.Logger, err error) int {
+	if err != nil {
 		logger.Error("ended with an error", "error", err)
 		return exitFailure
 	}

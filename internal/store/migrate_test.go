@@ -1,0 +1,228 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/store/storetest"
+	"github.com/aafeher/gopura/migrations"
+)
+
+func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+func migrated(t *testing.T) storetest.Database {
+	t.Helper()
+	db := storetest.New(t)
+	if err := Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// with returns the real migrations and further ones.
+func with(t *testing.T, more map[string]string) fs.FS {
+	t.Helper()
+	files := fstest.MapFS{}
+	names, err := fs.Glob(migrations.FS, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		content, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = &fstest.MapFile{Data: content}
+	}
+	for name, content := range more {
+		files[name] = &fstest.MapFile{Data: []byte("-- +goose Up\n" + content)}
+	}
+	return files
+}
+
+func tableExists(t *testing.T, conn *pgx.Conn, name string) bool {
+	t.Helper()
+	var exists bool
+	if err := conn.QueryRow(t.Context(), "select to_regclass($1) is not null", name).Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	return exists
+}
+
+func version(t *testing.T, conn *pgx.Conn) int64 {
+	t.Helper()
+	var version int64
+	if err := conn.QueryRow(t.Context(), "select max(version_id) from goose_db_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	return version
+}
+
+func TestTheRunningRoleMustNotChangeTheSchema(t *testing.T) {
+	db := storetest.New(t)
+	more := with(t, map[string]string{"90001_example.sql": "create table example (id int);"})
+	if err := migrate(t.Context(), db.Owner, more, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	app := storetest.Connect(t, db.App)
+	for _, statement := range []string{
+		"create table other (id int)",
+		"create temporary table other (id int)",
+		"create schema other",
+		"alter table example add column name text",
+		"drop table example",
+		"truncate example",
+		// No migration granted rights on this table.
+		"select * from example",
+		"insert into example values (1)",
+		"update goose_db_version set version_id = 0",
+		"delete from goose_db_version",
+		"set role gopura",
+	} {
+		_, err := app.Exec(t.Context(), statement)
+		if denied, ok := errors.AsType[*pgconn.PgError](err); !ok || denied.Code != "42501" {
+			t.Errorf("%s: %v, want permission denied", statement, err)
+		}
+	}
+}
+
+func TestTheRunningRoleCannotMigrate(t *testing.T) {
+	db := storetest.New(t)
+	if err := Migrate(t.Context(), db.App, quiet()); err == nil {
+		t.Error("no error")
+	}
+}
+
+func TestAFailedMigrationLeavesNothingBehind(t *testing.T) {
+	db := migrated(t)
+	owner := storetest.Connect(t, db.Owner)
+	before := version(t, owner)
+
+	broken := with(t, map[string]string{"90001_broken.sql": "create table half (id int);\nselect 1 / 0;"})
+	if err := migrate(t.Context(), db.Owner, broken, quiet()); err == nil {
+		t.Fatal("no error")
+	} else if !strings.Contains(err.Error(), "90001_broken.sql") {
+		t.Errorf("error = %q, want it to name the file", err)
+	}
+	if tableExists(t, owner, "half") {
+		t.Error("the table of the failed migration exists")
+	}
+	if after := version(t, owner); after != before {
+		t.Errorf("version = %d, want %d", after, before)
+	}
+
+	fixed := with(t, map[string]string{"90001_broken.sql": "create table half (id int);"})
+	if err := migrate(t.Context(), db.Owner, fixed, quiet()); err != nil {
+		t.Errorf("a corrected migration fails: %v", err)
+	}
+}
+
+func TestMigrateRefusesANewerDatabase(t *testing.T) {
+	db := storetest.New(t)
+	newer := with(t, map[string]string{"90001_later.sql": "create table later (id int);"})
+	if err := migrate(t.Context(), db.Owner, newer, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(t.Context(), db.Owner, quiet()); !errors.Is(err, ErrNewerSchema) {
+		t.Errorf("error = %v, want ErrNewerSchema", err)
+	}
+}
+
+func TestMigrateCanBeRepeated(t *testing.T) {
+	db := migrated(t)
+	owner := storetest.Connect(t, db.Owner)
+	before := version(t, owner)
+	if before == 0 {
+		t.Fatal("no migration ran")
+	}
+	if err := Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	if after := version(t, owner); after != before {
+		t.Errorf("version = %d, want %d", after, before)
+	}
+}
+
+func TestTwoMigrationsAtTheSameTime(t *testing.T) {
+	// The version table exists already. While it is missing, goose retries after a pause, and the runs may not overlap.
+	db := migrated(t)
+	files := with(t, map[string]string{"90001_slow.sql": "create table slow (id int);\nselect pg_sleep(0.2);"})
+	var group sync.WaitGroup
+	for range 3 {
+		group.Go(func() {
+			if err := migrate(t.Context(), db.Owner, files, quiet()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+}
+
+func TestMigrateStopsWhenAsked(t *testing.T) {
+	db := storetest.New(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := Migrate(ctx, db.Owner, quiet()); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+}
+
+func TestErrorsDoNotContainThePassword(t *testing.T) {
+	db := storetest.New(t).Owner
+	db.Password = config.NewSecret("hunter2")
+	err := Migrate(t.Context(), db, quiet())
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("error %q contains the password", err)
+	}
+}
+
+func TestTheInitScriptPreparesTheDatabase(t *testing.T) {
+	db := storetest.Installed(t)
+	if err := Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	app := storetest.Connect(t, db.App)
+	if version(t, app) == 0 {
+		t.Error("no migration ran")
+	}
+	if _, err := app.Exec(t.Context(), "create temporary table other (id int)"); err == nil {
+		t.Error("the running role may create temporary tables")
+	}
+	var reachable []string
+	rows, err := app.Query(t.Context(), `select datname from pg_database
+		where datname in ('postgres', 'template1') and has_database_privilege(datname, 'connect')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reachable, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		t.Fatal(err)
+	}
+	if len(reachable) != 0 {
+		t.Errorf("the running role may enter other databases: %v", reachable)
+	}
+	var powerful []string
+	rows, err = app.Query(t.Context(), `select rolname from pg_roles where rolname like 'gopura%'
+		and (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if powerful, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		t.Fatal(err)
+	}
+	if len(powerful) != 0 {
+		t.Errorf("roles with rights over the whole server: %v", powerful)
+	}
+}

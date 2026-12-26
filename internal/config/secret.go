@@ -15,7 +15,8 @@ type Secret struct {
 	value *string
 }
 
-func newSecret(value string) Secret { return Secret{&value} }
+// NewSecret wraps a value.
+func NewSecret(value string) Secret { return Secret{&value} }
 
 // Reveal returns the value itself.
 func (s Secret) Reveal() string {
