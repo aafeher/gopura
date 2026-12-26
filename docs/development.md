@@ -30,7 +30,7 @@ After the first commit of code the lockfiles and manifests are the truth. This t
 | PostgreSQL 18 instead of 19 | Keycloak 26.8 supports 14 to 18 | Keycloak lists 19 as supported |
 | TypeScript 6.0 instead of 7 | The type checker for Vue files does not run with 7 yet | `vue-tsc` and `typescript-eslint` support 7 |
 
-Check both with every dependency update.
+Check both with every dependency update. The holds are also set in [`.github/renovate.json`](../.github/renovate.json): change both places together.
 
 ## Everyday tasks
 
@@ -120,7 +120,7 @@ A pull request can be merged only if all pass:
 
 - **Allowed in the product:** Apache-2.0, MIT, BSD, ISC, MPL-2.0, PostgreSQL, Unicode, and OFL for fonts. Anything else needs a decision.
 - **Tools** that only build or test may have any open source license.
-- Updates arrive as automated pull requests, grouped weekly. Security updates come alone and at once.
+- Updates arrive as pull requests from Renovate: minor, patch and digest updates grouped weekly, major versions and lock file maintenance separately. Security updates come alone and at once. Keycloak, PostgreSQL, Caddy and Go have no automatic security alerts here, so each of their updates comes alone and at once.
 - **Keycloak** updates run the full contract, theme and end-to-end tests, with a comparison of every sign-in page before and after. Its release and upgrade notes are read each time.
 
 ## Versions and releases
