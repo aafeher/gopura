@@ -1,0 +1,137 @@
+# Development
+
+## Stack
+
+Always the newest stable version that works with the rest of the stack. Starting versions, current on 2026-12-26:
+
+| Area | Choice |
+|---|---|
+| Backend | Go 1.27.5, standard library first (`net/http`, `log/slog`, `crypto`, `uuid`) |
+| API | Huma 2.41.0 on `net/http`, OpenAPI 3.1 generated from code |
+| Database | PostgreSQL 18.7, pgx 5.14.0, sqlc 1.32.0, goose 3.30.2 |
+| Background jobs | River 0.51.3, in the same database and transaction |
+| Sign-in | Keycloak 26.8.4, go-oidc 3.22.0 |
+| Interface | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.7 |
+| Interface state | Pinia 4.1.1, Pinia Colada 2.0.4 for server data |
+| Components | Nuxt UI 4.13.3 in Vue mode, Tailwind CSS 4.3.5, bundled Lucide icons |
+| Translation | Vue I18n 11.6.0 |
+| Tests | Go `testing`, testcontainers-go 0.45.0, Vitest 5.1.2, Playwright 1.66.1, axe 4.14.1 |
+| Quality | golangci-lint 2.16.0, ESLint 10.17.0, Prettier 3.10.3, ShellCheck 0.12.0 |
+| Packages | pnpm 12.31.0, Node.js 26 for building only |
+| Proxy | Caddy 2.11.9 |
+| Tools and tasks | mise, which pins every tool and runs the project tasks |
+
+After the first commit of code the lockfiles and manifests are the truth. This table then lists choices, not patch versions.
+
+### Held back on purpose
+
+| Held | Reason | Remove when |
+|---|---|---|
+| PostgreSQL 18 instead of 19 | Keycloak 26.8 supports 14 to 18 | Keycloak lists 19 as supported |
+| TypeScript 6.0 instead of 7 | The type checker for Vue files does not run with 7 yet | `vue-tsc` and `typescript-eslint` support 7 |
+
+Check both with every dependency update.
+
+## Everyday tasks
+
+Provided by roadmap items M0.2 and M0.7.
+
+| Task | Does |
+|---|---|
+| `mise run dev` | All services with hot reload, demo data and a mail catcher |
+| `mise run gen` | Database code, OpenAPI file and TypeScript client |
+| `mise run check` | Format, lint, types, licenses. Under a minute. |
+| `mise run test` | Unit and integration tests |
+| `mise run e2e` | Browser tests against the full set of services |
+
+## Backend conventions
+
+- Packages and their direction: see [architecture](architecture.md#code-layout).
+- `context.Context` first, errors wrapped with what was attempted, no panic outside start-up, no global state.
+- Time, randomness and IDs come through small interfaces, so tests control them.
+- Domain rules live in `internal/access` and are tested without a database.
+- One transaction per use case, opened in one place. No call to another service while it is open.
+- A new dependency needs a reason the standard library does not cover.
+
+## API conventions
+
+- Under `/api/v1`. Plural nouns, `kebab-case` paths, `camelCase` fields.
+- Errors follow RFC 9457 with a stable `code`, for example `access.self_approval`. Texts belong to the interface.
+- Lists use cursors, not page numbers. Filters are explicit parameters.
+- Changing an object requires its `version`. A conflict answers 409.
+- Creating can be repeated safely with an `Idempotency-Key`.
+- Every operation declares its permission.
+- The OpenAPI file and the client are generated and committed. CI fails if they are outdated.
+
+## Database conventions
+
+- Migrations are SQL, forward only, numbered in sequence, and never changed after release.
+- A migration must work while the previous version's data is in place. Removing a column takes two releases.
+- Long operations are split. Indexes on large tables are created concurrently.
+- Naming and types: see [data model](data-model.md#conventions).
+
+## Interface conventions
+
+- `<script setup lang="ts">`, strict types, no `any`.
+- Server data only through Pinia Colada. Pinia only for state of the interface.
+- Folders by feature: `web/src/features/approvals/`. Shared parts in `web/src/components/`.
+- Colors, sizes and fonts only through tokens, texts only through translation, addresses only through named routes.
+- Filters and selection live in the address, so that every view can be linked.
+- Only the generated client talks to the API.
+- Icons must be found at build time. A name put together at run time is not bundled and will be missing.
+
+## Shell scripts
+
+Bash with strict mode, checked by ShellCheck, tested with Bats. Safe to interrupt and to run again. Messages in English say what happens and what to do next. Logic that is not about Docker belongs in the binary.
+
+## Tests
+
+| Level | Covers | Tools |
+|---|---|---|
+| Domain | Every rule, with the forbidden cases first | Go, no database |
+| Integration | Queries, transactions, jobs, migrations | Real PostgreSQL in a container |
+| Contract | Our Keycloak client, realm setup, reachable paths, theme | The pinned Keycloak image |
+| Interface | Logic and components | Vitest |
+| End to end | Main paths, in English and Hungarian, dark and light | Playwright |
+| Accessibility | Every screen | axe in Playwright |
+| Operations | Install, update, forced rollback, backup, restore | Bats on a clean machine |
+
+- A bug fix starts with a failing test.
+- Each permission has a test that it is refused without it.
+- No sleeping in tests, no dependence on order, no outside network.
+- Coverage is a hint, not a goal. In `internal/access` every branch is covered.
+
+## CI gates
+
+A pull request can be merged only if all pass:
+
+1. Format, lint, types
+2. Generated code is current
+3. Unit, integration and contract tests, with the race detector
+4. End-to-end and accessibility tests
+5. Migrations from the previous release
+6. Known vulnerabilities, secrets in the diff, licenses of dependencies
+7. Images build for both architectures
+8. Title and commits follow [the rules](../CONTRIBUTING.md#commits): type, footers, sign-off, and an author who matches the sign-off
+9. No untranslated English or Hungarian text, no unused text
+10. Links in the documentation work
+
+## Dependencies
+
+- **Allowed in the product:** Apache-2.0, MIT, BSD, ISC, MPL-2.0, PostgreSQL, Unicode, and OFL for fonts. Anything else needs a decision.
+- **Tools** that only build or test may have any open source license.
+- Updates arrive as automated pull requests, grouped weekly. Security updates come alone and at once.
+- **Keycloak** updates run the full contract, theme and end-to-end tests, with a comparison of every sign-in page before and after. Its release and upgrade notes are read each time.
+
+## Versions and releases
+
+- [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break things, with instructions in the changelog.
+- One `main` branch, always releasable. A release is a signed tag on `main`. There are no release branches.
+- The changelog is generated from the commits, then edited for readers.
+- A release contains the source, images for both architectures, SBOM, signatures and provenance.
+- Images: `ghcr.io/aafeher/gopura` and `ghcr.io/aafeher/gopura-keycloak`, with the same version number.
+- A security release of Keycloak, PostgreSQL or the proxy is followed by a Gopura release. Target: 3 working days for critical, 14 days for other vulnerabilities.
+
+## Documentation
+
+English, short sentences, present tense. Write only what the reader needs to act or decide. Say a thing in one place and link to it. Tables for facts, lists for steps, prose for reasons. A change in behavior and its documentation are in the same pull request.

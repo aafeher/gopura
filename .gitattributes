@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+*.pdf binary
+
+go.sum linguist-generated
+web/pnpm-lock.yaml linguist-generated
+web/src/api/generated/** linguist-generated
+internal/store/generated/** linguist-generated
+api/openapi.yaml linguist-generated

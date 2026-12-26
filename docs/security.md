@@ -1,0 +1,100 @@
+# Security
+
+Gopura decides who gets into other systems. Its own compromise is the worst case, so security has priority over convenience and features.
+
+## Threats
+
+| Threat | Main protection |
+|---|---|
+| Stolen password | Passkey or second factor, brute force protection, no password ever reaches the portal |
+| Stolen session cookie | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
+| Approving one's own access | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested |
+| Somebody grants access directly in Keycloak | Admin console closed from outside, daily drift check, admin events in the log |
+| Administrator covers tracks | Insert-only table, hash chain, signed checkpoints sent to the log stream |
+| Stolen backup or database copy | Secrets encrypted with a key that is not in the database, encrypted backups |
+| Cross-site scripting or request forgery | Strict content security policy, no HTML from data, origin check on every change |
+| Tampered release or dependency | Signed tags and images, pinned versions, provenance |
+
+## Sign-in and sessions
+
+- **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly.
+- **No password form in the portal.** Password change and second factor setup open the sign-in engine and return.
+- **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret.
+- **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.
+- **Cookie:** `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`.
+- **Lifetime:** 30 minutes idle, 10 hours in total. Both can be shortened.
+- **Sign-out** ends the portal session and the sign-in session. Back-channel logout is honored.
+- **Second factor:** a passkey, or a password with a one-time code. Mandatory for administrators and approvers, and for everyone by default.
+
+## Authorization
+
+- Denied unless allowed. Every route declares the permission it needs. A route without one fails the build.
+- Checks happen on the server, in the domain code, for the specific object. The interface only hides what would be refused anyway.
+- Missing permission to see an object answers 404, not 403.
+- Portal roles: everyone, approver (through an approval step), application owner, auditor (read only), administrator. An administrator cannot approve in place of an approver without a log entry that says so.
+- The service account may manage only the `gopura` realm, with the smallest set of rights that works.
+
+## Cryptography
+
+Only the Go standard library and Keycloak. No own algorithms, no own protocols.
+
+| Purpose | Choice |
+|---|---|
+| Public traffic | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. |
+| Traffic to an external database | TLS with full certificate check |
+| Secrets at rest | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated. |
+| Encryption keys | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256. |
+| Passwords | Argon2id, in Keycloak |
+| Portal tokens | ES256 |
+| Tokens for applications | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback. |
+| SAML | Signed assertions, RSA-SHA-256 or better, never SHA-1 |
+| Log chain | SHA-256, checkpoint every hour signed with Ed25519 |
+| Backups | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server. |
+| Random values | `crypto/rand` |
+
+Algorithms are chosen in one place per purpose, so that they can be replaced. AES-256-GCM is preferred over ChaCha20 because it also works in FIPS mode.
+
+## Browser
+
+- **Content security policy:** everything from our own origin, no inline script, no `unsafe-inline`, no `unsafe-eval`, no framing, `object-src 'none'`, `base-uri 'none'`.
+- The interface library writes one generated style block. It is allowed by its exact hash, computed at build time.
+- Icons, fonts and all other files are bundled. **The interface never contacts another host.** Icons that are not bundled would be fetched from a public service, so a test fails on any outside request.
+- The theme is set before the first paint by a small separate script file, not by inline script.
+- HSTS, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and an empty `Permissions-Policy` except for passkeys.
+- State-changing requests must come from our own origin. `GET` never changes anything.
+
+Trusted Types cannot be enforced yet, because the interface library does not support them. Check again with each major version.
+
+## Input and output
+
+- Every request is checked against its schema. Unknown fields are refused. Sizes are limited.
+- SQL only through generated, parameterized queries.
+- Texts from users are always escaped. No Markdown and no HTML in version 1.
+- Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter.
+- Rate limits per session and per address.
+
+## Containers and network
+
+- Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
+- `gopura` image without shell or package manager.
+- Separate networks: the proxy cannot reach the database. Only ports 80 and 443 are published.
+- Traffic between services on one server stays on internal networks. Between servers it is always TLS.
+- Secrets are mounted as files, not passed as environment variables. The sign-in engine reads them from its configuration file.
+
+## Logging
+
+- Never logged: passwords, tokens, cookies, keys, personal data beyond an ID.
+- Secret values have their own type that prints as `[redacted]`.
+- The operational log and the audit log are separate.
+
+## Supply chain
+
+- Dependencies pinned by lockfile, CI actions by commit, base images by digest.
+- New versions wait 3 days before they are accepted. Security fixes do not wait.
+- Install scripts of packages are blocked unless listed.
+- Every release has an SBOM, a signature and provenance.
+- Vulnerability scan on every pull request and every night. A known, reachable, fixable vulnerability of high severity blocks the release.
+
+## Emergency access
+
+Setup creates one emergency administrator in the sign-in engine. Its credentials are shown once and belong in a safe. It can sign in only from the server itself, and its use appears in the log.

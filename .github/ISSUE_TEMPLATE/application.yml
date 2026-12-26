@@ -1,0 +1,31 @@
+name: Connect an application
+description: Ask for a guide or a template for an application.
+labels: [application]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Application and version
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - OIDC
+        - SAML
+        - Neither
+        - I do not know
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Link to its single sign-on documentation
+  - type: textarea
+    id: roles
+    attributes:
+      label: Which roles or groups should Gopura manage?
+    validations:
+      required: true

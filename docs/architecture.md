@@ -1,0 +1,119 @@
+# Architecture
+
+## Components
+
+```mermaid
+flowchart LR
+  user([Browser]) --> proxy
+  app([Connected application]) --> proxy
+  subgraph server[One installation]
+    proxy[proxy<br/>TLS, path filter] --> gopura
+    proxy --> keycloak
+    gopura[gopura<br/>portal, API, jobs] --> keycloak[keycloak<br/>sign-in engine]
+    gopura --> db[(postgres)]
+    keycloak --> db
+  end
+  gopura --> mail([Mail server])
+  keycloak --> mail
+```
+
+| Service | Task | Data on disk |
+|---|---|---|
+| `proxy` | Only entry point. TLS, certificates, path filter. | Certificates |
+| `gopura` | One Go binary: interface, API, migrations and background jobs. | None |
+| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release plus our theme. | None |
+| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`. | All data |
+
+## Who owns what
+
+| Data | Owner |
+|---|---|
+| Password, passkey, second factor, sign-in session | Keycloak |
+| Access in effect: group membership and token content | Keycloak |
+| People, applications, roles, requests, decisions, approved access, log | Gopura |
+
+Gopura is the source of what **should** be true, Keycloak of what **is** true. A daily job compares the two.
+
+## Reachable paths
+
+Everything runs on one host name. The proxy normalizes the path first, then applies an allowlist. Everything else is answered with 404.
+
+| Path | Goes to |
+|---|---|
+| `/realms/gopura/protocol/` | `keycloak` |
+| `/realms/gopura/login-actions/` | `keycloak` |
+| `/realms/gopura/.well-known/` | `keycloak` |
+| `/resources/` | `keycloak` |
+| Everything outside `/realms/`, `/admin/`, `/resources/` | `gopura` |
+
+Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. The admin console can be opened from the server itself, for emergencies only.
+
+An automated test walks through every sign-in page to prove the list complete, and through encoded and `..` variants to prove it tight.
+
+## Main flows
+
+**Sign in.** The portal redirects to the sign-in engine (code flow, PKCE), gets the tokens on the server side and sets an opaque session cookie. The browser never holds a token. Language and theme are passed along, so the pages look like one product.
+
+**Change the password or set up a second factor.** A button in the portal starts the same redirect with the parameter `kc_action`, which opens exactly that page and returns to the portal afterwards. The account console is not needed.
+
+**Request to access**
+
+1. The person picks a role, a reason and an end date.
+2. Gopura checks the rules: requestable, longest duration, exclusions.
+3. Each approval step notifies its approver. Reminders follow.
+4. The final approval writes the assignment, the work item, the log entry and the job **in one transaction**.
+5. The job adds the person to the role's group. It is repeatable and retries until it succeeds.
+6. At the next sign-in the application finds the role in the token.
+
+**Expiry and leaving** use the same path in reverse, and also close the person's sessions. An application may keep its own session a little longer, so every application guide states how long.
+
+## When something fails
+
+| Down | Effect |
+|---|---|
+| `gopura` | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart. |
+| `keycloak` | Nobody can sign in anew. Open sessions keep working. Approvals are kept and carried out later. |
+| `postgres` | Everything stops except sessions that applications hold themselves. |
+| Mail server | Messages wait in the queue. Pending approvals are visible in the portal. |
+
+## Code layout
+
+| Path | Content |
+|---|---|
+| `cmd/gopura/` | Entry point and subcommands |
+| `internal/access/` | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
+| `internal/api/` | Routes, input and output types, sessions, permissions |
+| `internal/audit/` | Log and hash chain |
+| `internal/config/` | Settings from environment and files |
+| `internal/jobs/` | Background jobs |
+| `internal/keycloak/` | The **only** package that talks to Keycloak |
+| `internal/mail/` | E-mail |
+| `internal/secret/` | Encryption at rest |
+| `internal/store/` | Queries and generated database code |
+| `migrations/` | Database migrations, embedded in the binary |
+| `locales/` | Texts of the portal and the e-mails, one folder per language |
+| `web/` | Vue interface, embedded in the binary |
+| `keycloak/` | Image definition and theme |
+| `deploy/` | Proxy and database configuration, backup and restore scripts |
+| `examples/app/` | Small OIDC application for tests, and a starting point for in-house applications |
+| `compose.yaml`, `setup.sh`, `update.sh` | All an operator needs at the top level |
+
+Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `access`, never the other way round. A linter enforces it.
+
+## The Keycloak boundary
+
+- `internal/keycloak` offers a small interface in our own terms: ensure realm, manage people, groups, membership and clients, end sessions, read events. About ten operations.
+- Realm settings are applied by code at every start. They are compared and corrected, never imported from an export file.
+- The display name of the realm is "Gopura". It appears in page titles and e-mails.
+- The theme extends the bundled one with styles, images and texts. **Page templates are not copied or edited**, because they change between releases.
+- The supported version is the one pinned in this repository. Contract tests run against exactly that image.
+
+## Ready for Linux packages
+
+Packages come after 1.0, but these rules keep them possible from the start:
+
+- `gopura` is a static binary that runs without Docker.
+- All settings come from environment variables or files. No path, host name or port is fixed in code.
+- Every service address is configurable, including an existing PostgreSQL server.
+- Install and update logic that is not about containers lives in the binary, not in shell scripts.
+- Services log to standard output.

@@ -1,0 +1,34 @@
+# Build output
+/bin/
+/dist/
+/web/dist/
+/web/node_modules/
+*.test
+*.out
+coverage/
+
+# Installation data and secrets
+.env
+.env.*
+!.env.example
+/secrets/
+/data/
+/backups/
+/compose.override.yaml
+*.key
+*.pem
+*.age
+
+# Tests
+/web/playwright-report/
+/web/test-results/
+
+# Personal settings
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Editors and systems
+.idea/
+.vscode/
+*.swp
+.DS_Store

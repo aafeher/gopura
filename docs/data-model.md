@@ -1,0 +1,81 @@
+# Data model
+
+PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed starting point. Once migrations exist, they are the source of truth for columns, and this page keeps the meaning and the rules.
+
+## Conventions
+
+- Primary keys are UUIDv7. Times are `timestamptz` in UTC. Dates chosen by people are stored with the meaning "until the end of this day" in the organization's time zone.
+- Fixed values are `text` with a `check` constraint, not database enums.
+- Every table has `created_at`. Tables that can be edited have `updated_at` and `version` for optimistic locking.
+- Texts entered by administrators in several languages are `jsonb`, keyed by language tag. The default language is required.
+- Foreign keys always exist. Rules that the database can enforce are enforced there too.
+
+## Tables
+
+### Directory
+
+| Table | Main columns |
+|---|---|
+| `person` | `keycloak_user_id`, `username`, `email`, `display_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
+| `application` | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`) |
+| `role` | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical` |
+| `approval_step` | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id` |
+| `deputy` | `person_id`, `deputy_id`, `valid_from`, `valid_until` |
+| `role_exclusion` | `role_a_id`, `role_b_id`, `reason` |
+| `portal_role` | `person_id`, `role` (`administrator`, `auditor`) |
+
+Empty fields have a meaning:
+
+- `keycloak_client_id`, `keycloak_group_id`: the application is `manual`, or it is not set up yet.
+- `max_days`: no limit. `ends_on`: no planned leaving date.
+- `approver_id`: filled only if `approver_kind` is `person`.
+- `on_behalf_of_id`: filled only if a deputy decided.
+
+### Process
+
+| Table | Main columns |
+|---|---|
+| `access_request` | `requester_id`, `subject_id`, `role_id`, `action` (`grant`, `extend`, `revoke`), `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at` |
+| `decision` | `request_id`, `position`, `approver_id`, `on_behalf_of_id`, `result` (`approve`, `reject`), `comment`, `decided_at` |
+| `assignment` | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`) |
+| `work_item` | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`, `manual_add`, `manual_remove`), `status` (`open`, `done`, `failed`), `attempts`, `last_error`, `assignee_id`, `done_by_id`, `done_at` |
+
+### Control
+
+| Table | Main columns |
+|---|---|
+| `drift` | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
+| `review` | `name`, `starts_on`, `due_on`, `closed_at` |
+| `review_item` | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at` |
+| `audit_event` | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`, `previous_hash`, `hash` |
+| `audit_checkpoint` | `sequence`, `hash`, `signature`, `key_id`, `at` |
+
+### Technical
+
+| Table | Main columns |
+|---|---|
+| `session` | `token_hash`, `person_id`, `tokens_encrypted`, `signed_in_at`, `last_seen_at`, `expires_at` |
+| `setting` | `key`, `value`, `value_encrypted`, `updated_by_id` |
+
+The job queue and the migration tool add their own tables.
+
+## Rules the code must keep
+
+1. **Nobody decides about their own access.** Neither the requester nor the person who would get the role may approve, not even as a deputy.
+2. **No step is skipped.** If a step has no valid approver, it goes to the application owner, then to the administrators.
+3. **Exclusions are checked twice:** when requesting and at the final approval.
+4. **Approval is one transaction.** Assignment, work item, log entry and job are written together or not at all. Keycloak is called only afterwards, by the job.
+5. **Calls to Keycloak can be repeated.** "Already a member" is success.
+6. **Nothing is deleted.** Things end: they get an end time and a reason.
+7. **The log only grows.** The database role of the running application may read and insert in `audit_event`, nothing else.
+8. **The log holds no secrets and no personal data.** It refers to people by ID. A person who left can be anonymized after the retention period without breaking the chain.
+9. **One active assignment** per person and role, guaranteed by a unique index.
+10. **Every change of access has a log entry**, written in the same transaction.
+
+## Retention
+
+| Data | Default |
+|---|---|
+| Log, requests, decisions, assignments | Kept forever. Administrators may set a limit. |
+| People who left | Kept. Anonymization can be switched on with a waiting period. |
+| Ended portal sessions | 30 days, without tokens |
