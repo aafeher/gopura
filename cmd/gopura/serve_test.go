@@ -1,0 +1,236 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aafeher/gopura/internal/config"
+)
+
+var anyPort = config.Config{Listen: "127.0.0.1:0", InternalListen: "127.0.0.1:0"}
+
+func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
+func get(t *testing.T, addr net.Addr, path string) (int, error) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr.String()+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	return response.StatusCode, response.Body.Close()
+}
+
+// start runs the servers and returns a function that stops them and gives the result.
+func start(t *testing.T, s *servers) (stop context.CancelFunc, result <-chan error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- s.run(ctx) }()
+	return cancel, done
+}
+
+func TestHealthIsNotOnThePublicAddress(t *testing.T) {
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, result := start(t, s)
+	for _, path := range []string{"/health/live", "/health/ready"} {
+		if code, err := get(t, s.public.Addr(), path); err != nil || code != http.StatusNotFound {
+			t.Errorf("public %s = %d, %v, want 404", path, code, err)
+		}
+		if code, err := get(t, s.internal.Addr(), path); err != nil || code != http.StatusOK {
+			t.Errorf("internal %s = %d, %v, want 200", path, code, err)
+		}
+	}
+	stop()
+	if err := <-result; err != nil {
+		t.Errorf("run() = %v", err)
+	}
+}
+
+func TestStopFinishesRunningRequests(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	slow := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(entered)
+		<-release
+		w.WriteHeader(http.StatusTeapot)
+	})
+	s, err := listen(t.Context(), anyPort, quiet(), slow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, result := start(t, s)
+
+	type answer struct {
+		code int
+		err  error
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		code, err := get(t, s.public.Addr(), "/")
+		answers <- answer{code, err}
+	}()
+	<-entered
+	stop()
+
+	// The internal address answers until the end, and says that no more work is welcome.
+	for {
+		code, err := get(t, s.internal.Addr(), "/health/ready")
+		if err != nil {
+			t.Fatalf("internal address while stopping: %v", err)
+		}
+		if code == http.StatusServiceUnavailable {
+			break
+		}
+	}
+	select {
+	case err := <-result:
+		t.Fatalf("run() ended with %v while a request was running", err)
+	default:
+	}
+
+	close(release)
+	if got := <-answers; got.err != nil || got.code != http.StatusTeapot {
+		t.Errorf("running request = %d, %v, want it finished", got.code, got.err)
+	}
+	if err := <-result; err != nil {
+		t.Errorf("run() = %v", err)
+	}
+	if _, err := get(t, s.public.Addr(), "/"); err == nil {
+		t.Error("the public address still answers after the end")
+	}
+}
+
+func TestStopGivesUpAfterTheTimeout(t *testing.T) {
+	entered, aborted := make(chan struct{}), make(chan struct{})
+	stuck := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-r.Context().Done()
+		close(aborted)
+	})
+	s, err := listen(t.Context(), anyPort, quiet(), stuck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.stopTimeout = 10 * time.Millisecond
+	stop, result := start(t, s)
+	go func() { _, _ = get(t, s.public.Addr(), "/") }()
+	<-entered
+	stop()
+	if err := <-result; err == nil {
+		t.Error("run() = nil, want an error about the aborted request")
+	}
+	select {
+	case <-aborted:
+	case <-time.After(5 * time.Second):
+		t.Error("the request was not aborted")
+	}
+}
+
+func TestListenRefusesAnAddressInUse(t *testing.T) {
+	first, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.close()
+	free, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	free.close()
+	taken := config.Config{Listen: free.public.Addr().String(), InternalListen: first.internal.Addr().String()}
+	if _, err := listen(t.Context(), taken, quiet(), publicHandler()); err == nil {
+		t.Error("no error")
+	}
+	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler())
+	if err != nil {
+		t.Fatalf("the public address was not released: %v", err)
+	}
+	again.close()
+}
+
+func TestRunEndsWhenOneServerFails(t *testing.T) {
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.internal.Close()
+	if err := s.run(t.Context()); err == nil {
+		t.Error("run() = nil, want an error")
+	}
+	if _, err := get(t, s.public.Addr(), "/"); err == nil {
+		t.Error("the public address still answers")
+	}
+}
+
+func TestServersHaveTimeouts(t *testing.T) {
+	server := (&servers{logger: quiet()}).newServer(publicHandler())
+	for name, timeout := range map[string]time.Duration{
+		"ReadHeaderTimeout": server.ReadHeaderTimeout,
+		"ReadTimeout":       server.ReadTimeout,
+		"WriteTimeout":      server.WriteTimeout,
+		"IdleTimeout":       server.IdleTimeout,
+	} {
+		if timeout <= 0 {
+			t.Errorf("%s is not set", name)
+		}
+	}
+}
+
+func TestServeRefusesWrongSettings(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run(t.Context(), []string{"serve"}, []string{"GOPURA_LOG_LEVEL=loud"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "GOPURA_LOG_LEVEL") {
+		t.Errorf("standard error = %q, want it to name the setting", stderr.String())
+	}
+}
+
+func TestServeUsesTheLogLevel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	environ := []string{"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0", "GOPURA_LOG_LEVEL=error"}
+	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("log = %q, want nothing below the level error", stdout.String())
+	}
+}
+
+func TestServeLogsJSON(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	environ := []string{"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0"}
+	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) < 2 {
+		t.Errorf("log = %q, want start and end", stdout.String())
+	}
+	for _, line := range lines {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Errorf("log line %q: %v", line, err)
+		}
+	}
+}

@@ -99,3 +99,8 @@ Free for everyone, with a patent grant, and nobody can close it later.
 ### D-20 English first
 
 Code, commits, issues and documentation are in English. Only translations are not.
+
+### D-21 Health checks and metrics on an address of their own
+
+The proxy forwards nearly every path to the portal, so one mistake in its configuration could publish them.
+**Consequence:** the portal listens on two addresses. The proxy knows only one.
