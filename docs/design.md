@@ -1,6 +1,6 @@
 # Design
 
-A calm, precise tool. Dark graphite or clean light surfaces, one teal accent, thin lines instead of shadows, numbers that line up. Every screen answers one question first: *what do I have to do?*
+A calm, precise tool. Dark graphite or clean light surfaces, one teal accent, thin lines instead of shadows, numbers that line up. Every screen answers one question first: _what do I have to do?_
 
 ## Principles
 
@@ -15,42 +15,42 @@ A calm, precise tool. Dark graphite or clean light surfaces, one teal accent, th
 
 Defined once as CSS variables. Components use names, never color values.
 
-| Token | Dark | Light | Use |
-|---|---|---|---|
-| `canvas` | `#0A0C0F` | `#F4F6F8` | Page |
-| `rail` | `#0D1013` | `#EEF1F4` | Navigation, side lists |
-| `surface` | `#111418` | `#FFFFFF` | Cards, panels |
-| `raised` | `#161A20` | `#E6EAEE` | Tiles, selected rows, chips |
-| `raised-hover` | `#1D232B` | `#E3E7EC` | Hover |
-| `field` | `#0D1013` | `#FFFFFF` | Form fields |
-| `line` | `#222831` | `#DDE2E8` | Card borders, dividers |
-| `line-strong` | `#2A313B` | `#CFD6DE` | Emphasized borders |
-| `line-control` | `#5F666F` | `#888F97` | Borders of form fields |
-| `fg` | `#E7EBF0` | `#0F172A` | Text |
-| `fg-secondary` | `#C6CDD6` | `#334155` | Secondary text |
-| `muted` | `#A9B2BE` | `#475569` | Labels |
-| `subtle` | `#8C96A4` | `#5B6675` | Captions, IDs |
-| `faint` | `#798391` | `#68727F` | Placeholders, on `surface` and `canvas` only |
-| `accent` | `#2DD4BF` | `#0F766E` | Primary action, selection, focus |
-| `accent-hover` | `#5EEAD4` | `#115E59` | Hover on accent |
-| `on-accent` | `#0A0C0F` | `#FFFFFF` | Text on accent |
-| `success` | `#4ADE80` | `#14793A` | Active, approved |
-| `warning` | `#FBBF24` | `#AB4F09` | Waiting, expires soon |
-| `danger` | `#F87171` | `#CC2323` | Rejected, failed, destructive |
-| `info` | `#38BDF8` | `#0369A1` | Neutral notice |
+| Token          | Dark      | Light     | Use                                          |
+| -------------- | --------- | --------- | -------------------------------------------- |
+| `canvas`       | `#0A0C0F` | `#F4F6F8` | Page                                         |
+| `rail`         | `#0D1013` | `#EEF1F4` | Navigation, side lists                       |
+| `surface`      | `#111418` | `#FFFFFF` | Cards, panels                                |
+| `raised`       | `#161A20` | `#E6EAEE` | Tiles, selected rows, chips                  |
+| `raised-hover` | `#1D232B` | `#E3E7EC` | Hover                                        |
+| `field`        | `#0D1013` | `#FFFFFF` | Form fields                                  |
+| `line`         | `#222831` | `#DDE2E8` | Card borders, dividers                       |
+| `line-strong`  | `#2A313B` | `#CFD6DE` | Emphasized borders                           |
+| `line-control` | `#5F666F` | `#888F97` | Borders of form fields                       |
+| `fg`           | `#E7EBF0` | `#0F172A` | Text                                         |
+| `fg-secondary` | `#C6CDD6` | `#334155` | Secondary text                               |
+| `muted`        | `#A9B2BE` | `#475569` | Labels                                       |
+| `subtle`       | `#8C96A4` | `#5B6675` | Captions, IDs                                |
+| `faint`        | `#798391` | `#68727F` | Placeholders, on `surface` and `canvas` only |
+| `accent`       | `#2DD4BF` | `#0F766E` | Primary action, selection, focus             |
+| `accent-hover` | `#5EEAD4` | `#115E59` | Hover on accent                              |
+| `on-accent`    | `#0A0C0F` | `#FFFFFF` | Text on accent                               |
+| `success`      | `#4ADE80` | `#14793A` | Active, approved                             |
+| `warning`      | `#FBBF24` | `#AB4F09` | Waiting, expires soon                        |
+| `danger`       | `#F87171` | `#CC2323` | Rejected, failed, destructive                |
+| `info`         | `#38BDF8` | `#0369A1` | Neutral notice                               |
 
 Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used on. A test keeps it that way.
 
-| | Value |
-|---|---|
-| Fonts | Inter for text, JetBrains Mono for numbers, dates, IDs and shortcuts. Both bundled. |
-| Sizes | 11, 12, 13, **14**, 16, 18, 22, 26 px. Line height 1.4. |
-| Corners | 3 px chips, 4 px controls, 6 px cards |
-| Spacing | Multiples of 4 px |
-| Targets | 40 px buttons and fields, 44 px navigation and touch |
-| Shadows | Only for dialogs and menus |
-| Motion | 75–160 ms, opacity only. None if the system asks for reduced motion. |
-| Icons | Lucide, 16 and 20 px, 1.75 px line. Bundled. |
+|         | Value                                                                               |
+| ------- | ----------------------------------------------------------------------------------- |
+| Fonts   | Inter for text, JetBrains Mono for numbers, dates, IDs and shortcuts. Both bundled. |
+| Sizes   | 11, 12, 13, **14**, 16, 18, 22, 26 px. Line height 1.4.                             |
+| Corners | 3 px chips, 4 px controls, 6 px cards                                               |
+| Spacing | Multiples of 4 px                                                                   |
+| Targets | 40 px buttons and fields, 44 px navigation and touch                                |
+| Shadows | Only for dialogs and menus                                                          |
+| Motion  | 75–160 ms, opacity only. None if the system asks for reduced motion.                |
+| Icons   | Lucide, 16 and 20 px, 1.75 px line. Bundled.                                        |
 
 ## Layout
 
@@ -62,18 +62,18 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 
 ## Screens
 
-| Screen | First thing to see |
-|---|---|
-| Home | What waits for me, what expires soon, what I have |
-| Request | Catalog with search. The form opens beside it. |
-| My access | Each role with a bar for the remaining time |
-| Approvals | Oldest first: who, what, why, until when, and any conflict |
-| Reviews | Progress, then row by row: keep or remove |
-| People, Applications | List and detail. Every right with its source and approver. |
-| Tasks | Manual work for administrators |
-| Audit log | Timeline with filters, detail beside it |
-| Settings | My profile, sign-in security, language, theme. Administrators also see the installation. |
-| Sign-in | Split screen: short introduction on the left, form on the right. Same tokens and fonts as the portal. |
+| Screen               | First thing to see                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Home                 | What waits for me, what expires soon, what I have                                                     |
+| Request              | Catalog with search. The form opens beside it.                                                        |
+| My access            | Each role with a bar for the remaining time                                                           |
+| Approvals            | Oldest first: who, what, why, until when, and any conflict                                            |
+| Reviews              | Progress, then row by row: keep or remove                                                             |
+| People, Applications | List and detail. Every right with its source and approver.                                            |
+| Tasks                | Manual work for administrators                                                                        |
+| Audit log            | Timeline with filters, detail beside it                                                               |
+| Settings             | My profile, sign-in security, language, theme. Administrators also see the installation.              |
+| Sign-in              | Split screen: short introduction on the left, form on the right. Same tokens and fonts as the portal. |
 
 **Characteristic element:** wherever an access appears, a thin bar shows its life: granted, now, end. Teal, amber in the last 14 days, gray after the end. It appears the same way in lists, details, approvals and reports.
 
@@ -94,17 +94,17 @@ Every view has all of these: loading (skeleton in the final layout), empty (what
 
 ## Keyboard
 
-| Keys | Action |
-|---|---|
-| `Ctrl K` / `⌘ K` | Command palette: go anywhere, find people, applications and requests, run actions |
-| `?` | List of shortcuts for this screen |
-| `/` | Search on this screen |
-| `G` then `H` `R` `M` `A` | Go to home, request, my access, approvals |
-| `↑` `↓` or `J` `K` | Move in a list |
-| `Enter`, `Esc` | Open, close or go back |
-| `X`, `Shift X` | Select a row, select a range |
-| `A`, `R` | Open approve or reject for the selected request. **Never decides by itself.** |
-| `Ctrl Enter` / `⌘ Enter` | Submit the form |
+| Keys                     | Action                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `Ctrl K` / `⌘ K`         | Command palette: go anywhere, find people, applications and requests, run actions |
+| `?`                      | List of shortcuts for this screen                                                 |
+| `/`                      | Search on this screen                                                             |
+| `G` then `H` `R` `M` `A` | Go to home, request, my access, approvals                                         |
+| `↑` `↓` or `J` `K`       | Move in a list                                                                    |
+| `Enter`, `Esc`           | Open, close or go back                                                            |
+| `X`, `Shift X`           | Select a row, select a range                                                      |
+| `A`, `R`                 | Open approve or reject for the selected request. **Never decides by itself.**     |
+| `Ctrl Enter` / `⌘ Enter` | Submit the form                                                                   |
 
 - Shortcuts are shown in tooltips and in the palette.
 - Single-key shortcuts never fire while typing, and can be switched off in the settings (WCAG 2.1.4).

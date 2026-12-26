@@ -17,18 +17,18 @@ This page is the short version. The documents it points to are the contract.
 
 Read what the task touches. Do not load everything.
 
-| Task about | Read |
-|---|---|
-| What comes next | `ROADMAP.md` |
-| Components, packages, paths | `docs/architecture.md` |
-| Tables, access rules | `docs/data-model.md` |
-| Sessions, secrets, cryptography, headers | `docs/security.md` |
-| Screens, components, keyboard | `docs/design.md` |
-| Texts, languages | `docs/i18n.md` |
-| Install, update, backup | `docs/operations.md` |
-| Conventions, tests, dependencies | `docs/development.md` |
-| Why something is the way it is | `docs/decisions.md` |
-| Commits, pull requests | `CONTRIBUTING.md` |
+| Task about                               | Read                   |
+| ---------------------------------------- | ---------------------- |
+| What comes next                          | `ROADMAP.md`           |
+| Components, packages, paths              | `docs/architecture.md` |
+| Tables, access rules                     | `docs/data-model.md`   |
+| Sessions, secrets, cryptography, headers | `docs/security.md`     |
+| Screens, components, keyboard            | `docs/design.md`       |
+| Texts, languages                         | `docs/i18n.md`         |
+| Install, update, backup                  | `docs/operations.md`   |
+| Conventions, tests, dependencies         | `docs/development.md`  |
+| Why something is the way it is           | `docs/decisions.md`    |
+| Commits, pull requests                   | `CONTRIBUTING.md`      |
 
 If a request or the code contradicts the documents, say so and propose which one should change. Never deviate silently.
 
@@ -60,23 +60,23 @@ Breaking one of these is a bug, however good the reason looks:
 
 ## Commands
 
-Defined by roadmap items M0.2 and M0.7: `mise run dev`, `gen`, `check`, `test`, `e2e`. Until they exist, creating them is part of the work. Afterwards use them instead of calling tools directly.
+Defined by roadmap items M0.2 and M0.7: `mise run dev`, `gen`, `check`, `fmt`, `test`, `e2e`. Until they exist, creating them is part of the work. Afterwards use them instead of calling tools directly.
 
 Before saying "done": `mise run check` and the tests of what changed. Before a pull request: everything.
 
 ## Skills
 
-| Skill | For |
-|---|---|
-| `/roadmap-item` | Take the next item from plan to finished |
-| `/migration` | Change the database |
-| `/endpoint` | Add or change an API operation |
-| `/screen` | Build or change a screen |
-| `/language` | Add or complete a language |
-| `/application` | Connect an application and write its guide |
-| `/upgrade` | Update dependencies, Keycloak or PostgreSQL |
-| `/check-security` | Review a change as an attacker would |
-| `/commit` | Commit and open a pull request |
-| `/release` | Publish a version |
+| Skill             | For                                         |
+| ----------------- | ------------------------------------------- |
+| `/roadmap-item`   | Take the next item from plan to finished    |
+| `/migration`      | Change the database                         |
+| `/endpoint`       | Add or change an API operation              |
+| `/screen`         | Build or change a screen                    |
+| `/language`       | Add or complete a language                  |
+| `/application`    | Connect an application and write its guide  |
+| `/upgrade`        | Update dependencies, Keycloak or PostgreSQL |
+| `/check-security` | Review a change as an attacker would        |
+| `/commit`         | Commit and open a pull request              |
+| `/release`        | Publish a version                           |
 
 For an independent look at a finished change use the `reviewer` agent.

@@ -14,15 +14,15 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ### Directory
 
-| Table | Main columns |
-|---|---|
-| `person` | `keycloak_user_id`, `username`, `email`, `display_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
-| `application` | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`) |
-| `role` | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical` |
-| `approval_step` | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id` |
-| `deputy` | `person_id`, `deputy_id`, `valid_from`, `valid_until` |
-| `role_exclusion` | `role_a_id`, `role_b_id`, `reason` |
-| `portal_role` | `person_id`, `role` (`administrator`, `auditor`) |
+| Table            | Main columns                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
+| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`)                                   |
+| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                       |
+| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                 |
+| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                            |
+| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                               |
+| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`)                                                                                                                                 |
 
 Empty fields have a meaning:
 
@@ -33,29 +33,29 @@ Empty fields have a meaning:
 
 ### Process
 
-| Table | Main columns |
-|---|---|
-| `access_request` | `requester_id`, `subject_id`, `role_id`, `action` (`grant`, `extend`, `revoke`), `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at` |
-| `decision` | `request_id`, `position`, `approver_id`, `on_behalf_of_id`, `result` (`approve`, `reject`), `comment`, `decided_at` |
-| `assignment` | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`) |
-| `work_item` | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`, `manual_add`, `manual_remove`), `status` (`open`, `done`, `failed`), `attempts`, `last_error`, `assignee_id`, `done_by_id`, `done_at` |
+| Table            | Main columns                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `access_request` | `requester_id`, `subject_id`, `role_id`, `action` (`grant`, `extend`, `revoke`), `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at`                  |
+| `decision`       | `request_id`, `position`, `approver_id`, `on_behalf_of_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                                                               |
+| `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`)                                                              |
+| `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`, `manual_add`, `manual_remove`), `status` (`open`, `done`, `failed`), `attempts`, `last_error`, `assignee_id`, `done_by_id`, `done_at` |
 
 ### Control
 
-| Table | Main columns |
-|---|---|
-| `drift` | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
-| `review` | `name`, `starts_on`, `due_on`, `closed_at` |
-| `review_item` | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at` |
-| `audit_event` | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`, `previous_hash`, `hash` |
-| `audit_checkpoint` | `sequence`, `hash`, `signature`, `key_id`, `at` |
+| Table              | Main columns                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `drift`            | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
+| `review`           | `name`, `starts_on`, `due_on`, `closed_at`                                                                        |
+| `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                            |
+| `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`, `previous_hash`, `hash`    |
+| `audit_checkpoint` | `sequence`, `hash`, `signature`, `key_id`, `at`                                                                   |
 
 ### Technical
 
-| Table | Main columns |
-|---|---|
+| Table     | Main columns                                                                                |
+| --------- | ------------------------------------------------------------------------------------------- |
 | `session` | `token_hash`, `person_id`, `tokens_encrypted`, `signed_in_at`, `last_seen_at`, `expires_at` |
-| `setting` | `key`, `value`, `value_encrypted`, `updated_by_id` |
+| `setting` | `key`, `value`, `value_encrypted`, `updated_by_id`                                          |
 
 The job queue and the migration tool add their own tables.
 
@@ -74,8 +74,8 @@ The job queue and the migration tool add their own tables.
 
 ## Retention
 
-| Data | Default |
-|---|---|
-| Log, requests, decisions, assignments | Kept forever. Administrators may set a limit. |
-| People who left | Kept. Anonymization can be switched on with a waiting period. |
-| Ended portal sessions | 30 days, without tokens |
+| Data                                  | Default                                                       |
+| ------------------------------------- | ------------------------------------------------------------- |
+| Log, requests, decisions, assignments | Kept forever. Administrators may set a limit.                 |
+| People who left                       | Kept. Anonymization can be switched on with a waiting period. |
+| Ended portal sessions                 | 30 days, without tokens                                       |

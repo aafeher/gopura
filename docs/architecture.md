@@ -17,20 +17,20 @@ flowchart LR
   keycloak --> mail
 ```
 
-| Service | Task | Data on disk |
-|---|---|---|
-| `proxy` | Only entry point. TLS, certificates, path filter. | Certificates |
-| `gopura` | One Go binary: interface, API, migrations and background jobs. | None |
-| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release plus our theme. | None |
-| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`. | All data |
+| Service    | Task                                                                                               | Data on disk |
+| ---------- | -------------------------------------------------------------------------------------------------- | ------------ |
+| `proxy`    | Only entry point. TLS, certificates, path filter.                                                  | Certificates |
+| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                     | None         |
+| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release plus our theme. | None         |
+| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                               | All data     |
 
 ## Who owns what
 
-| Data | Owner |
-|---|---|
-| Password, passkey, second factor, sign-in session | Keycloak |
-| Access in effect: group membership and token content | Keycloak |
-| People, applications, roles, requests, decisions, approved access, log | Gopura |
+| Data                                                                   | Owner    |
+| ---------------------------------------------------------------------- | -------- |
+| Password, passkey, second factor, sign-in session                      | Keycloak |
+| Access in effect: group membership and token content                   | Keycloak |
+| People, applications, roles, requests, decisions, approved access, log | Gopura   |
 
 Gopura is the source of what **should** be true, Keycloak of what **is** true. A daily job compares the two.
 
@@ -38,13 +38,13 @@ Gopura is the source of what **should** be true, Keycloak of what **is** true. A
 
 Everything runs on one host name. The proxy normalizes the path first, then applies an allowlist. Everything else is answered with 404.
 
-| Path | Goes to |
-|---|---|
-| `/realms/gopura/protocol/` | `keycloak` |
-| `/realms/gopura/login-actions/` | `keycloak` |
-| `/realms/gopura/.well-known/` | `keycloak` |
-| `/resources/` | `keycloak` |
-| Everything outside `/realms/`, `/admin/`, `/resources/` | `gopura` |
+| Path                                                    | Goes to    |
+| ------------------------------------------------------- | ---------- |
+| `/realms/gopura/protocol/`                              | `keycloak` |
+| `/realms/gopura/login-actions/`                         | `keycloak` |
+| `/realms/gopura/.well-known/`                           | `keycloak` |
+| `/resources/`                                           | `keycloak` |
+| Everything outside `/realms/`, `/admin/`, `/resources/` | `gopura`   |
 
 Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. The admin console can be opened from the server itself, for emergencies only.
 
@@ -69,34 +69,34 @@ An automated test walks through every sign-in page to prove the list complete, a
 
 ## When something fails
 
-| Down | Effect |
-|---|---|
-| `gopura` | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart. |
-| `keycloak` | Nobody can sign in anew. Open sessions keep working. Approvals are kept and carried out later. |
-| `postgres` | Everything stops except sessions that applications hold themselves. |
-| Mail server | Messages wait in the queue. Pending approvals are visible in the portal. |
+| Down        | Effect                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.  |
+| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals are kept and carried out later. |
+| `postgres`  | Everything stops except sessions that applications hold themselves.                            |
+| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                       |
 
 ## Code layout
 
-| Path | Content |
-|---|---|
-| `cmd/gopura/` | Entry point and subcommands |
-| `internal/access/` | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
-| `internal/api/` | Routes, input and output types, sessions, permissions |
-| `internal/audit/` | Log and hash chain |
-| `internal/config/` | Settings from environment and files |
-| `internal/jobs/` | Background jobs |
-| `internal/keycloak/` | The **only** package that talks to Keycloak |
-| `internal/mail/` | E-mail |
-| `internal/secret/` | Encryption at rest |
-| `internal/store/` | Queries and generated database code |
-| `migrations/` | Database migrations, embedded in the binary |
-| `locales/` | Texts of the portal and the e-mails, one folder per language |
-| `web/` | Vue interface, embedded in the binary |
-| `keycloak/` | Image definition and theme |
-| `deploy/` | Proxy and database configuration, backup and restore scripts |
-| `examples/app/` | Small OIDC application for tests, and a starting point for in-house applications |
-| `compose.yaml`, `setup.sh`, `update.sh` | All an operator needs at the top level |
+| Path                                    | Content                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------- |
+| `cmd/gopura/`                           | Entry point and subcommands                                                            |
+| `internal/access/`                      | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
+| `internal/api/`                         | Routes, input and output types, sessions, permissions                                  |
+| `internal/audit/`                       | Log and hash chain                                                                     |
+| `internal/config/`                      | Settings from environment and files                                                    |
+| `internal/jobs/`                        | Background jobs                                                                        |
+| `internal/keycloak/`                    | The **only** package that talks to Keycloak                                            |
+| `internal/mail/`                        | E-mail                                                                                 |
+| `internal/secret/`                      | Encryption at rest                                                                     |
+| `internal/store/`                       | Queries and generated database code                                                    |
+| `migrations/`                           | Database migrations, embedded in the binary                                            |
+| `locales/`                              | Texts of the portal and the e-mails, one folder per language                           |
+| `web/`                                  | Vue interface, embedded in the binary                                                  |
+| `keycloak/`                             | Image definition and theme                                                             |
+| `deploy/`                               | Proxy and database configuration, backup and restore scripts                           |
+| `examples/app/`                         | Small OIDC application for tests, and a starting point for in-house applications       |
+| `compose.yaml`, `setup.sh`, `update.sh` | All an operator needs at the top level                                                 |
 
 Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `access`, never the other way round. A linter enforces it.
 

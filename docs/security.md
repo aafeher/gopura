@@ -4,16 +4,16 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 ## Threats
 
-| Threat | Main protection |
-|---|---|
-| Stolen password | Passkey or second factor, brute force protection, no password ever reaches the portal |
-| Stolen session cookie | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
-| Approving one's own access | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested |
-| Somebody grants access directly in Keycloak | Admin console closed from outside, daily drift check, admin events in the log |
-| Administrator covers tracks | Insert-only table, hash chain, signed checkpoints sent to the log stream |
-| Stolen backup or database copy | Secrets encrypted with a key that is not in the database, encrypted backups |
-| Cross-site scripting or request forgery | Strict content security policy, no HTML from data, origin check on every change |
-| Tampered release or dependency | Signed tags and images, pinned versions, provenance |
+| Threat                                      | Main protection                                                                                                  |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Stolen password                             | Passkey or second factor, brute force protection, no password ever reaches the portal                            |
+| Stolen session cookie                       | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
+| Approving one's own access                  | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested                 |
+| Somebody grants access directly in Keycloak | Admin console closed from outside, daily drift check, admin events in the log                                    |
+| Administrator covers tracks                 | Insert-only table, hash chain, signed checkpoints sent to the log stream                                         |
+| Stolen backup or database copy              | Secrets encrypted with a key that is not in the database, encrypted backups                                      |
+| Cross-site scripting or request forgery     | Strict content security policy, no HTML from data, origin check on every change                                  |
+| Tampered release or dependency              | Signed tags and images, pinned versions, provenance                                                              |
 
 ## Sign-in and sessions
 
@@ -38,19 +38,19 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 Only the Go standard library and Keycloak. No own algorithms, no own protocols.
 
-| Purpose | Choice |
-|---|---|
-| Public traffic | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. |
-| Traffic to an external database | TLS with full certificate check |
-| Secrets at rest | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated. |
-| Encryption keys | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256. |
-| Passwords | Argon2id, in Keycloak |
-| Portal tokens | ES256 |
-| Tokens for applications | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback. |
-| SAML | Signed assertions, RSA-SHA-256 or better, never SHA-1 |
-| Log chain | SHA-256, checkpoint every hour signed with Ed25519 |
-| Backups | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server. |
-| Random values | `crypto/rand` |
+| Purpose                         | Choice                                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Public traffic                  | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. |
+| Traffic to an external database | TLS with full certificate check                                                                                            |
+| Secrets at rest                 | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated.         |
+| Encryption keys                 | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256.                       |
+| Passwords                       | Argon2id, in Keycloak                                                                                                      |
+| Portal tokens                   | ES256                                                                                                                      |
+| Tokens for applications         | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback.                           |
+| SAML                            | Signed assertions, RSA-SHA-256 or better, never SHA-1                                                                      |
+| Log chain                       | SHA-256, checkpoint every hour signed with Ed25519                                                                         |
+| Backups                         | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server.    |
+| Random values                   | `crypto/rand`                                                                                                              |
 
 Algorithms are chosen in one place per purpose, so that they can be replaced. AES-256-GCM is preferred over ChaCha20 because it also works in FIPS mode.
 
