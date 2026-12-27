@@ -17,8 +17,12 @@ import (
 // Docker kills a container 10 seconds after asking it to stop.
 const defaultStopTimeout = 8 * time.Second
 
-// publicHandler answers what the proxy forwards. There are no routes yet.
-func publicHandler() http.Handler { return http.NotFoundHandler() }
+// publicHandler answers what the proxy forwards.
+func publicHandler(logger *slog.Logger) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/api/", api.New(logger))
+	return mux
+}
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// A stop request while starting is handled by run.
@@ -28,7 +32,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	s, err := listen(starting, cfg, logger, publicHandler(), db.Ping)
+	s, err := listen(starting, cfg, logger, publicHandler(logger), db.Ping)
 	if err != nil {
 		return err
 	}
