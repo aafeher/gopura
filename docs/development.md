@@ -41,23 +41,45 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 2. Run `mise trust` and `mise install` in the checkout.
 3. Run `mise run setup`. It installs a Git hook that checks commit messages.
 4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL.
+5. Run `mise run dev` and open `http://localhost:8000`.
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
+## Development environment
+
+`mise run dev` runs everything until you press `Ctrl C`. The first start takes a few minutes, because it downloads the images.
+
+| Port | Service                        | Runs                        | After a change                                      |
+| ---- | ------------------------------ | --------------------------- | --------------------------------------------------- |
+| 8000 | Proxy, the address to open     | Caddy on your computer      | Start again                                         |
+| 8001 | Portal                         | Go program on your computer | Built and started again, also after a new migration |
+| 8002 | Health checks of the portal    | The same program            |                                                     |
+| 8003 | Interface                      | Vite on your computer       | Appears at once                                     |
+| 8004 | Sign-in engine, administration | Container                   | Start again                                         |
+| 8005 | Database                       | Container                   | Start again                                         |
+
+- `GOPURA_DEV_PORT` moves all six ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
+- Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
+- After a change of queries or of the API run `mise run gen`.
+- `mise run dev:reset` deletes the data. You need it after switching to a branch with fewer migrations, or after editing a migration that has already run.
+- Vite serves the interface here, not the portal, so the security headers are missing. `mise run e2e` tests the built program with them.
+- If one service ends, all of them stop. To end the environment from a script, signal `scripts/dev.sh`, because `mise` does not pass a request to end on.
+
 ## Everyday tasks
 
-All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task             | Does                                                       |
-| ---------------- | ---------------------------------------------------------- |
-| `mise run setup` | Installs the Git hook for commit messages                  |
-| `mise run dev`   | All services with hot reload, demo data and a mail catcher |
-| `mise run gen`   | Database code, OpenAPI file and TypeScript client          |
-| `mise run check` | Format, lint, types, licenses. Under a minute.             |
-| `mise run fmt`   | Formats all files                                          |
-| `mise run test`  | Unit and integration tests                                 |
-| `mise run build` | Static binary in `bin/`, with the interface                |
-| `mise run e2e`   | Browser tests against the full set of services             |
+| Task                 | Does                                              |
+| -------------------- | ------------------------------------------------- |
+| `mise run setup`     | Installs the Git hook for commit messages         |
+| `mise run dev`       | All services with hot reload                      |
+| `mise run dev:reset` | Deletes the data of the development environment   |
+| `mise run gen`       | Database code, OpenAPI file and TypeScript client |
+| `mise run check`     | Format, lint, types, licenses. Under a minute.    |
+| `mise run fmt`       | Formats all files                                 |
+| `mise run test`      | Unit and integration tests                        |
+| `mise run build`     | Static binary in `bin/`, with the interface       |
+| `mise run e2e`       | Browser tests against the full set of services    |
 
 ## Backend conventions
 

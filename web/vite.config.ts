@@ -97,6 +97,15 @@ export default defineConfig({
     }),
   ],
   server: {
+    // "mise run dev" sets the port. The host name stays, because the portal compares it with the origin.
+    proxy: process.env.PORTAL_PORT
+      ? {
+          "^/api(/|$)": {
+            target: `http://127.0.0.1:${process.env.PORTAL_PORT}`,
+            changeOrigin: false,
+          },
+        }
+      : undefined,
     // Nothing else of the repository: it can hold secrets.
     fs: { allow: [".", "../locales"] },
   },

@@ -187,3 +187,26 @@ url = "https://downloads.sqlc.dev/sqlc_1.32.0_linux_amd64.tar.gz"
 [tools.sqlc."platforms.macos-arm64"]
 checksum = "sha256:24aaddc2fc89f51d041d124b2a11941b88b66ddec31360d616b2b8112c1f2f88"
 url = "https://downloads.sqlc.dev/sqlc_1.32.0_darwin_arm64.tar.gz"
+
+[[tools.watchexec]]
+version = "2.9.1"
+backend = "aqua:watchexec/watchexec"
+specifiers = ["2.9.1"]
+
+[tools.watchexec."platforms.linux-arm64"]
+checksum = "sha256:5b1dd5a5b0c64712ef5116edf7d88fbbd1bb0ae9caf28f234f0fddfb5a62bf78"
+checksum_source = "mise-versions"
+url = "https://github.com/watchexec/watchexec/releases/download/v2.9.1/watchexec-2.9.1-aarch64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/watchexec/watchexec/releases/assets/869127215"
+
+[tools.watchexec."platforms.linux-x64"]
+checksum = "sha256:ce659e463db82ac6b21bf848c6c9009980f1d13547e66ad52739384d221b81c2"
+checksum_source = "mise-versions"
+url = "https://github.com/watchexec/watchexec/releases/download/v2.9.1/watchexec-2.9.1-x86_64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/watchexec/watchexec/releases/assets/869127199"
+
+[tools.watchexec."platforms.macos-arm64"]
+checksum = "sha256:9aeb8297f52d7abb2f65fcd202fe7ea69de59fd1fe9f66352ba38d5dc93e5eb5"
+checksum_source = "mise-versions"
+url = "https://github.com/watchexec/watchexec/releases/download/v2.9.1/watchexec-2.9.1-aarch64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/watchexec/watchexec/releases/assets/869127227"
