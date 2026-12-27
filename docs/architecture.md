@@ -89,6 +89,7 @@ An automated test walks through every sign-in page to prove the list complete, a
 | `internal/keycloak/`                    | The **only** package that talks to Keycloak                                            |
 | `internal/mail/`                        | E-mail                                                                                 |
 | `internal/secret/`                      | Encryption at rest                                                                     |
+| `internal/ui/`                          | Serves the built interface, security headers                                           |
 | `internal/store/`                       | Queries and generated database code                                                    |
 | `api/`                                  | OpenAPI description, generated from `internal/api`                                     |
 | `migrations/`                           | Database migrations, embedded in the binary                                            |

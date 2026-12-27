@@ -5,7 +5,7 @@ import { api } from "./client";
 function answer(response: Response) {
   return api.GET("/api/v1/session", {
     baseUrl: "https://portal.example",
-    fetch: async () => response,
+    fetch: () => Promise.resolve(response),
   });
 }
 

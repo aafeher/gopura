@@ -34,7 +34,7 @@ Mature, readable, small, with first-class TypeScript and an accessible component
 
 ### D-07 Nuxt UI in Vue mode with our own tokens
 
-Accessible components, command palette, shortcuts and translations under the MIT license. Tested: it builds with the chosen versions and runs under a strict content security policy if icons are bundled and its style block is allowed by hash.
+Accessible components, command palette, shortcuts and translations under the MIT license. Tested: it builds with the chosen versions and runs under a strict content security policy if icons are bundled and its style block is left out of the build.
 **Consequence:** the look comes from our tokens, so the library could be replaced.
 
 ### D-08 PostgreSQL only, version 18

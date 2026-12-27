@@ -21,7 +21,7 @@ Defined once as CSS variables. Components use names, never color values.
 | `rail`         | `#0D1013` | `#EEF1F4` | Navigation, side lists                       |
 | `surface`      | `#111418` | `#FFFFFF` | Cards, panels                                |
 | `raised`       | `#161A20` | `#E6EAEE` | Tiles, selected rows, chips                  |
-| `raised-hover` | `#1D232B` | `#E3E7EC` | Hover                                        |
+| `raised-hover` | `#1D232B` | `#ECEFF3` | Hover                                        |
 | `field`        | `#0D1013` | `#FFFFFF` | Form fields                                  |
 | `line`         | `#222831` | `#DDE2E8` | Card borders, dividers                       |
 | `line-strong`  | `#2A313B` | `#CFD6DE` | Emphasized borders                           |

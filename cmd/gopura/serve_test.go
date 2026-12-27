@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/aafeher/gopura/internal/config"
@@ -72,7 +74,7 @@ func start(t *testing.T, s *servers) (stop context.CancelFunc, result <-chan err
 }
 
 func TestHealthIsNotOnThePublicAddress(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	s, err := listen(t.Context(), anyPort, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,21 +173,21 @@ func TestStopGivesUpAfterTheTimeout(t *testing.T) {
 }
 
 func TestListenRefusesAnAddressInUse(t *testing.T) {
-	first, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	first, err := listen(t.Context(), anyPort, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.close()
-	free, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	free, err := listen(t.Context(), anyPort, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	free.close()
 	taken := config.Config{Listen: free.public.Addr().String(), InternalListen: first.internal.Addr().String()}
-	if _, err := listen(t.Context(), taken, quiet(), publicHandler(quiet()), reachable); err == nil {
+	if _, err := listen(t.Context(), taken, quiet(), portal(t), reachable); err == nil {
 		t.Error("no error")
 	}
-	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler(quiet()), reachable)
+	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatalf("the public address was not released: %v", err)
 	}
@@ -193,7 +195,7 @@ func TestListenRefusesAnAddressInUse(t *testing.T) {
 }
 
 func TestRunEndsWhenOneServerFails(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	s, err := listen(t.Context(), anyPort, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +209,7 @@ func TestRunEndsWhenOneServerFails(t *testing.T) {
 }
 
 func TestServersHaveTimeouts(t *testing.T) {
-	server := (&servers{logger: quiet()}).newServer(publicHandler(quiet()))
+	server := (&servers{logger: quiet()}).newServer(portal(t))
 	for name, timeout := range map[string]time.Duration{
 		"ReadHeaderTimeout": server.ReadHeaderTimeout,
 		"ReadTimeout":       server.ReadTimeout,
@@ -276,7 +278,7 @@ func TestServeRefusesTheOwnerOfTheDatabase(t *testing.T) {
 }
 
 func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	s, err := listen(t.Context(), anyPort, quiet(), portal(t), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,5 +292,43 @@ func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
 	stop()
 	if err := <-result; err != nil {
 		t.Errorf("run() = %v", err)
+	}
+}
+
+// portal is the public handler with a small interface, so that the tests do not need a build.
+func portal(t *testing.T) http.Handler {
+	t.Helper()
+	handler, err := publicHandler(quiet(), fstest.MapFS{"index.html": {Data: []byte("page")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler
+}
+
+func TestTheSecurityHeadersAreOnEveryPublicAnswer(t *testing.T) {
+	for path, status := range map[string]int{"/": 200, "/anything": 200, "/missing.js": 404, "/api/v1/session": 401} {
+		w := httptest.NewRecorder()
+		portal(t).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if w.Code != status || w.Header().Get("Content-Security-Policy") == "" {
+			t.Errorf("%s = %d, policy %q, want %d with a policy", path, w.Code, w.Header().Get("Content-Security-Policy"), status)
+		}
+	}
+}
+
+func TestWithoutTheInterfaceTheAPIStillWorks(t *testing.T) {
+	var log bytes.Buffer
+	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), fstest.MapFS{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, status := range map[string]int{"/": 404, "/api/v1/session": 401} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if w.Code != status {
+			t.Errorf("%s = %d, want %d", path, w.Code, status)
+		}
+	}
+	if !strings.Contains(log.String(), "mise run build") {
+		t.Errorf("log = %q, want how to build the interface", log.String())
 	}
 }

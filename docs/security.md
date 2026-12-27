@@ -57,7 +57,7 @@ Algorithms are chosen in one place per purpose, so that they can be replaced. AE
 ## Browser
 
 - **Content security policy:** everything from our own origin, no inline script, no `unsafe-inline`, no `unsafe-eval`, no framing, `object-src 'none'`, `base-uri 'none'`.
-- The interface library writes one generated style block. It is allowed by its exact hash, computed at build time.
+- The interface library would write one style block at run time. The build leaves it out, and our style sheet sets the same colors, so the policy has no exception. Its drawer and its resizable panels write style blocks too: the policy blocks them, so these two are not used.
 - Icons, fonts and all other files are bundled. **The interface never contacts another host.** Icons that are not bundled would be fetched from a public service, so a test fails on any outside request.
 - The theme is set before the first paint by a small separate script file, not by inline script.
 - HSTS, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and an empty `Permissions-Policy` except for passkeys.
@@ -90,7 +90,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 ## Supply chain
 
 - Dependencies pinned by lockfile, CI actions by commit, base images by digest.
-- New versions wait 3 days before they are accepted. Security fixes do not wait.
+- New versions wait 3 days before they are accepted. Security fixes do not wait. pnpm enforces the wait for the packages of the interface; a security fix is listed with its version under `minimumReleaseAgeExclude` in `web/pnpm-workspace.yaml` until it is old enough.
 - Install scripts of packages are blocked unless listed.
 - Every release has an SBOM, a signature and provenance.
 - Vulnerability scan on every pull request and every night. A known, reachable, fixable vulnerability of high severity blocks the release.

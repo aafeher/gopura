@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,16 +13,30 @@ import (
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/store"
+	"github.com/aafeher/gopura/internal/ui"
+	"github.com/aafeher/gopura/web"
 )
 
 // Docker kills a container 10 seconds after asking it to stop.
 const defaultStopTimeout = 8 * time.Second
 
 // publicHandler answers what the proxy forwards.
-func publicHandler(logger *slog.Logger) http.Handler {
+func publicHandler(logger *slog.Logger, files fs.FS) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.New(logger))
-	return mux
+	// Otherwise the page would answer 200, and a monitor with the wrong address would always see a healthy portal.
+	mux.Handle("/health/", http.NotFoundHandler())
+	pages, err := ui.New(files)
+	switch {
+	case errors.Is(err, ui.ErrNotBuilt):
+		// The API works without it, and so do the Go tests in a fresh clone.
+		logger.Warn(err.Error())
+	case err != nil:
+		return nil, err
+	default:
+		mux.Handle("/", pages)
+	}
+	return ui.Secure(mux), nil
 }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -32,7 +47,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	s, err := listen(starting, cfg, logger, publicHandler(logger), db.Ping)
+	public, err := publicHandler(logger, web.Files())
+	if err != nil {
+		return err
+	}
+	s, err := listen(starting, cfg, logger, public, db.Ping)
 	if err != nil {
 		return err
 	}
