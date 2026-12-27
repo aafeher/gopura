@@ -8,6 +8,9 @@
 *.out
 coverage/
 
+# Development environment, with generated passwords
+/.dev/
+
 # Installation data and secrets
 .env
 .env.*

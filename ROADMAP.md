@@ -20,7 +20,7 @@ One milestone at a time, in order. An item is done when its tests pass in CI and
 - [x] **M0.4 Database.** Command `migrate` with embedded migrations, generated queries, separate database roles for migrating and running.
 - [x] **M0.5 API skeleton.** OpenAPI 3.1 generated from the code, error format, permission declared on every route, generated TypeScript client.
 - [x] **M0.6 Interface skeleton.** Application shell, design tokens, dark, light and system theme, English and Hungarian, command palette. A text for every error code of the API. Embedded in the binary. Linter and type check for the interface.
-- [ ] **M0.7 Development environment.** All four services start with one command, with hot reload for backend and interface.
+- [x] **M0.7 Development environment.** All four services start with one command, with hot reload for backend and interface.
 - [ ] **M0.8 CI.** Every gate listed in [development](docs/development.md#ci-gates).
 
 **Done when** a fresh clone builds, tests and starts with the documented commands, and the empty shell runs in both themes and both languages under the strict content security policy, with no violation and no request to another host.
@@ -30,10 +30,10 @@ One milestone at a time, in order. An item is done when its tests pass in CI and
 A colleague asks for a role in an application, their manager approves, they sign in with the right permission, and on the end date the permission is gone. They never see a Keycloak page.
 
 - [ ] **M1.1 Setup.** Setup script, configuration and secrets, four services from pinned images. A clean server runs after one command and one start.
-- [ ] **M1.2 Built-in sign-in.** Realm configured automatically and repeatably. Own theme for every sign-in page and e-mail. Only the needed paths reachable from outside. Missing Hungarian texts added.
+- [ ] **M1.2 Built-in sign-in.** Realm configured automatically and repeatably. Own theme for every sign-in page and e-mail. Only the needed paths reachable from outside. Missing Hungarian texts added. The development environment gets a mail catcher.
 - [ ] **M1.3 Portal sign-in.** Code flow with PKCE, server-side session, sign-out, password change and second factor started from the portal.
 - [ ] **M1.4 People.** Invite, edit and deactivate people, set their manager. First administrator created by setup.
-- [ ] **M1.5 Connect an application.** A form creates the client, roles and groups of an OIDC application, and shows exactly what to configure on its side. A small example application in this repository shows the roles it receives.
+- [ ] **M1.5 Connect an application.** A form creates the client, roles and groups of an OIDC application, and shows exactly what to configure on its side. A small example application in this repository shows the roles it receives. The development environment gets demo data.
 - [ ] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry.
 - [ ] **M1.7 Expiry.** Hourly job removes expired access and closes the person's sessions.
 - [ ] **M1.8 Audit log.** Append-only, hash-chained, searchable.
