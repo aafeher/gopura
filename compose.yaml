@@ -14,6 +14,9 @@ x-postgres: &postgres
 
 x-gopura: &gopura
   image: gopura:local
+  # Never from a registry. It is built if it is missing, or with "docker compose up --build". Building at every start
+  # would replace the running portal every time.
+  pull_policy: never
   read_only: true
 
 services:
@@ -52,12 +55,11 @@ services:
 
   gopura:
     <<: [*hardened, *gopura]
-    # Always from this checkout. Without a change it takes a second. Only this service builds: Compose writes the name
-    # of the service into the image, so with two of them every start could make another image and replace the portal.
+    # Only this service builds: Compose writes the name of the service into the image, so with two of them it would be
+    # chance which image remains.
     build:
       context: .
       dockerfile: deploy/portal/Dockerfile
-    pull_policy: build
     networks: [outside, inside]
     environment:
       GOPURA_DATABASE_URL: postgres://gopura_app@postgres:5432/gopura?sslmode=disable
@@ -139,8 +141,6 @@ services:
 
   migrate:
     <<: [*hardened, *gopura]
-    # From the build above, never from a registry.
-    pull_policy: never
     restart: "no"
     command: [migrate]
     networks: [inside]

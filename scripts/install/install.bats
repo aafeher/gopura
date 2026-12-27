@@ -24,7 +24,8 @@ setup_file() {
   printf '%s\n' GOPURA_HTTP_PORT=127.0.0.1:0 GOPURA_HTTPS_PORT=127.0.0.1:0 "GOPURA_SUBNET=$GOPURA_SUBNET" >.env
   ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
     --key-file "$BATS_FILE_TMPDIR/key.pem" </dev/null
-  start
+  # On a server the image is missing and is built. Here an older one may exist.
+  start --build
 }
 
 teardown_file() {
@@ -35,7 +36,7 @@ setup() { cd "$top" || return; }
 
 # The one command of the guide.
 start() {
-  timeout 400 docker compose up --detach --wait >"$BATS_FILE_TMPDIR/start.log" 2>&1 || {
+  timeout 400 docker compose up --detach --wait "$@" >"$BATS_FILE_TMPDIR/start.log" 2>&1 || {
     tail -n 20 "$BATS_FILE_TMPDIR/start.log"
     docker compose ps --all
     docker compose logs --tail 30
@@ -162,7 +163,7 @@ EOF
     cksum .env secrets/database-*
   )
   ./setup.sh </dev/null
-  # More than once: which service writes its name into the image could be chance.
+  # More than once, because the reason for a replacement could be chance.
   start
   start
   start

@@ -31,14 +31,15 @@ After an interruption run the same command again. If the very first start is kil
 
 ## Everyday commands
 
-| Command                               | Effect                                           |
-| ------------------------------------- | ------------------------------------------------ |
-| `docker compose ps`                   | Shows the services and their health              |
-| `docker compose logs --follow gopura` | Shows the log of a service                       |
-| `docker compose up --detach --wait`   | Starts everything, also after a change of `.env` |
-| `docker compose restart proxy`        | Reads new certificate files                      |
-| `docker compose down`                 | Stops everything and keeps the data              |
-| `docker compose down --volumes`       | **Deletes the database for good**                |
+| Command                                     | Effect                                                                        |
+| ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `docker compose ps`                         | Shows the services and their health                                           |
+| `docker compose logs --follow gopura`       | Shows the log of a service                                                    |
+| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                              |
+| `docker compose up --detach --wait --build` | The same after a change of the checkout: builds the image of the portal again |
+| `docker compose restart proxy`              | Reads new certificate files                                                   |
+| `docker compose down`                       | Stops everything and keeps the data                                           |
+| `docker compose down --volumes`             | **Deletes the database for good**                                             |
 
 After a restart of the server the services start by themselves. `migrate` and `databases` end after their work, so `exited (0)` is right for them.
 
