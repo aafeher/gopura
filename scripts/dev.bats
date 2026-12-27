@@ -76,8 +76,20 @@ child.on("exit", (code, signal) => {
 });
 EOF
   export CALLS=$BATS_TEST_TMPDIR/calls PATH=$BATS_TEST_TMPDIR/bin:$PATH
-  export GOPURA_DEV_PORT=$((40000 + RANDOM % 10000))
+  free_ports
   : >"$CALLS"
+}
+
+# Below the ports that systems give to outgoing connections: there a connection can even reach itself.
+free_ports() {
+  local port
+  export GOPURA_DEV_PORT=$((20000 + RANDOM % 10000))
+  for port in $(seq "$GOPURA_DEV_PORT" $((GOPURA_DEV_PORT + 5))); do
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$port") 2>/dev/null; then
+      free_ports
+      return
+    fi
+  done
 }
 
 person() { run node "$BATS_TEST_TMPDIR/person.js" "$repository/scripts/dev.sh" "$@"; }

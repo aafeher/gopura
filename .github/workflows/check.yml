@@ -1,0 +1,80 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # A new push to a pull request replaces the run before it. On main every commit is checked to the end.
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  task:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Code and texts, task: check }
+          - { name: Go tests, task: "test:go" }
+          - { name: Interface tests, task: "test:web" }
+          - { name: Script tests, task: "test:scripts" }
+          - { name: Browser tests, task: e2e }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+      - run: mise run "$TASK"
+        env:
+          TASK: ${{ matrix.task }}
+
+  # Only after a merge: GitHub has few of these machines, and a pull request must not wait for one.
+  macos:
+    name: Script tests on macOS
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+      - name: Use the Bash that macOS ships
+        run: |
+          mkdir "$RUNNER_TEMP/bash"
+          ln -s /bin/bash "$RUNNER_TEMP/bash/bash"
+          echo "$RUNNER_TEMP/bash" >>"$GITHUB_PATH"
+          /bin/bash --version | grep -F 'version 3.2.'
+      - run: mise run test:scripts
+
+  # The rule for main requires this one, so that it does not have to change with the list above.
+  all:
+    name: All checks
+    needs: [task]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: "[[ $RESULT == success ]]"
+        env:
+          RESULT: ${{ needs.task.result }}
