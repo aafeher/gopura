@@ -8,6 +8,7 @@ Always the newest stable version that works with the rest of the stack. Starting
 | --------------- | -------------------------------------------------------------------------------------- |
 | Backend         | Go 1.27.5, standard library first (`net/http`, `log/slog`, `crypto`, `uuid`)           |
 | API             | Huma 2.41.0 on `net/http`, OpenAPI 3.1 generated from code                             |
+| API client      | openapi-typescript 7.13.0, openapi-fetch 0.17.0                                        |
 | Database        | PostgreSQL 18.7, pgx 5.14.1, sqlc 1.32.0, goose 3.30.2                                 |
 | Background jobs | River 0.51.3, in the same database and transaction                                     |
 | Sign-in         | Keycloak 26.8.4, go-oidc 3.22.0                                                        |
@@ -30,7 +31,9 @@ After the first commit of code the lockfiles and manifests are the truth. This t
 | PostgreSQL 18 instead of 19 | Keycloak 26.8 supports 14 to 18                        | Keycloak lists 19 as supported              |
 | TypeScript 6.0 instead of 7 | The type checker for Vue files does not run with 7 yet | `vue-tsc` and `typescript-eslint` support 7 |
 
-Check both with every dependency update. The holds are also set in [`.github/renovate.json`](../.github/renovate.json): change both places together.
+openapi-typescript 7.13.0 declares support for TypeScript 5 only. It works with 6.0, which `mise run check` proves by generating the client and checking its types. `web/pnpm-workspace.yaml` allows this one combination. Remove the exception when a version declares support for 6.
+
+Check both holds with every dependency update. The holds are also set in [`.github/renovate.json`](../.github/renovate.json): change both places together.
 
 ## Set up
 
@@ -43,7 +46,7 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 
 ## Everyday tasks
 
-`setup`, `gen`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, database code, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+`setup`, `gen`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, generated code, types and tests of the interface, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
@@ -74,7 +77,7 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 - Changing an object requires its `version`. A conflict answers 409.
 - Creating can be repeated safely with an `Idempotency-Key`.
 - Every operation declares its permission. Without one the program does not start.
-- The OpenAPI file and the client are generated and committed. CI fails if they are outdated.
+- `mise run gen` writes the OpenAPI file `api/openapi.yaml` and the types of the client in `web/src/api/generated`. Both are committed. `mise run check` fails if they are outdated.
 
 ## Database conventions
 
@@ -92,7 +95,7 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 - Folders by feature: `web/src/features/approvals/`. Shared parts in `web/src/components/`.
 - Colors, sizes and fonts only through tokens, texts only through translation, addresses only through named routes.
 - Filters and selection live in the address, so that every view can be linked.
-- Only the generated client talks to the API.
+- Only the client in `web/src/api/client.ts` talks to the API. Its types are generated, so a wrong path or field does not compile.
 - Icons must be found at build time. A name put together at run time is not bundled and will be missing.
 
 ## Shell scripts

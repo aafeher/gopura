@@ -90,6 +90,7 @@ An automated test walks through every sign-in page to prove the list complete, a
 | `internal/mail/`                        | E-mail                                                                                 |
 | `internal/secret/`                      | Encryption at rest                                                                     |
 | `internal/store/`                       | Queries and generated database code                                                    |
+| `api/`                                  | OpenAPI description, generated from `internal/api`                                     |
 | `migrations/`                           | Database migrations, embedded in the binary                                            |
 | `locales/`                              | Texts of the portal and the e-mails, one folder per language                           |
 | `web/`                                  | Vue interface, embedded in the binary                                                  |

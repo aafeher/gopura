@@ -1,0 +1,3 @@
+overrides:
+  # See "Held back on purpose" in docs/development.md.
+  "openapi-typescript@7.13.0>typescript:peer": "6.0.x"
