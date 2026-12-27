@@ -35,7 +35,7 @@
       "schedule": ["at any time"]
     },
     {
-      "description": "Go in mise.toml, go.mod and the image move together, because a newer go.mod does not build.",
+      "description": "Go in mise.toml and go.mod move together, because a newer go.mod does not build.",
       "matchPackageNames": ["/(^|/)(golang|go)$/"],
       "groupName": "Go"
     },

@@ -47,7 +47,11 @@ The `gopura` program reads its settings from environment variables. Instead of `
 
 The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 
+`gopura health` asks the running portal on `GOPURA_INTERNAL_LISTEN` whether it is ready, and fails if it is not. It needs no other setting. The image uses it as its health check, because it contains no other program.
+
 `gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
+
+In the image `GOPURA_LISTEN` is `:8080`, and the health checks stay on `127.0.0.1` inside the container. The program runs as the user 65532, needs no right and no writable folder, and must be able to read the files with secrets.
 
 The database:
 

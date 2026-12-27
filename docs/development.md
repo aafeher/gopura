@@ -45,6 +45,8 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). Only govulncheck has none there: Go builds it from source and compares that with its public checksum database. `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
+The image of the portal is built with the same tools and the same task: `deploy/portal/Dockerfile` installs them from `mise.lock`. Every entry of `.gitignore` must also be in `deploy/portal/Dockerfile.dockerignore`, so that these files do not get into the build. A tracked file must not be listed there. `mise run test:image` checks that, and tries one example of every entry: add one for a new entry. The build does see `.git` with its configuration, because Go reads the version there. Only the program gets into the image, but a password in the address of the remote repository would stay in the build cache of your computer. In a linked Git worktree the program does not find its version, and the test fails.
+
 ## Development environment
 
 `mise run dev` runs everything until you press `Ctrl C`. The first start takes a few minutes, because it downloads the images.
@@ -69,18 +71,20 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task                 | Does                                                   |
-| -------------------- | ------------------------------------------------------ |
-| `mise run setup`     | Installs the Git hook for commit messages              |
-| `mise run dev`       | All services with hot reload                           |
-| `mise run dev:reset` | Deletes the data of the development environment        |
-| `mise run gen`       | Database code, OpenAPI file and TypeScript client      |
-| `mise run check`     | Format, lint, types, links, secrets. Under a minute.   |
-| `mise run scan`      | Known vulnerabilities and licenses, needs the internet |
-| `mise run fmt`       | Formats all files                                      |
-| `mise run test`      | Unit and integration tests                             |
-| `mise run build`     | Static binary in `bin/`, with the interface            |
-| `mise run e2e`       | Browser tests against the full set of services         |
+| Task                   | Does                                                      |
+| ---------------------- | --------------------------------------------------------- |
+| `mise run setup`       | Installs the Git hook for commit messages                 |
+| `mise run dev`         | All services with hot reload                              |
+| `mise run dev:reset`   | Deletes the data of the development environment           |
+| `mise run gen`         | Database code, OpenAPI file and TypeScript client         |
+| `mise run check`       | Format, lint, types, links, secrets. Under a minute.      |
+| `mise run scan`        | Known vulnerabilities and licenses, needs the internet    |
+| `mise run fmt`         | Formats all files                                         |
+| `mise run test`        | Unit and integration tests                                |
+| `mise run build`       | Static binary in `bin/`, with the interface               |
+| `mise run build:image` | Image of the portal, `gopura:local`. Needs Docker.        |
+| `mise run test:image`  | Builds the image, and tests it as an installation runs it |
+| `mise run e2e`         | Browser tests against the full set of services            |
 
 ## Backend conventions
 
@@ -162,7 +166,7 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work
 
-Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 7 with the first own images in M1.1 and M1.2, 5 with M2.6, because it needs a release.
+Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 7 for the image of the sign-in engine in M1.2 too, 5 with M2.6, because it needs a release.
 
 - The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
 - Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.
