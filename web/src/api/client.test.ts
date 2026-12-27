@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { connectionLost } from "../connection";
 import { api } from "./client";
 
 function answer(response: Response) {
@@ -58,4 +59,19 @@ test("a success stays as it is", async () => {
   );
   expect(error).toBeUndefined();
   expect(data).toEqual({ displayName: "Example Person" });
+});
+
+test("a call that does not reach the portal rejects and is reported", async () => {
+  const fail = (error: Error) =>
+    api.GET("/api/v1/session", {
+      baseUrl: "https://portal.example",
+      fetch: () => Promise.reject(error),
+    });
+  const aborted = new DOMException("", "AbortError");
+  await expect(fail(aborted)).rejects.toBe(aborted);
+  expect(connectionLost.value).toBe(false);
+  await expect(fail(new TypeError("Failed to fetch"))).rejects.toThrow();
+  expect(connectionLost.value).toBe(true);
+  await answer(new Response(null, { status: 502 }));
+  expect(connectionLost.value).toBe(false);
 });

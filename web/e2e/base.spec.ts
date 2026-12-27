@@ -4,8 +4,8 @@ import { expect, test } from "./test";
 
 test("the page appears with our icon and fonts", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Gopura" })).toBeVisible();
-  await expect(page.locator("main svg path").first()).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await expect(page.locator("nav svg path").first()).toBeAttached();
   const loaded = await page.evaluate(async () => {
     await document.fonts.ready;
     return [...document.fonts]
@@ -60,8 +60,8 @@ test("the theme follows the system while the page is open", async ({
 });
 
 const purposes = {
-  "en-US": /^Request, approve/,
-  "hu-HU": /^Hozzáférések/,
+  "en-US": /^Here you will see/,
+  "hu-HU": /^Itt látod majd/,
 };
 
 for (const [locale, purpose] of Object.entries(purposes)) {

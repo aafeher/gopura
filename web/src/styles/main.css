@@ -11,6 +11,9 @@
   --radius-*: initial;
   --shadow-*: initial;
   --font-*: initial;
+
+  /* From here on the navigation is a rail, below it a bar at the bottom. */
+  --breakpoint-rail: 45rem;
 }
 
 @theme inline {
@@ -106,8 +109,23 @@
   --ui-container: 80rem;
 }
 
+/* The component library grows and shrinks what it opens. Ours only fades. */
+@keyframes scale-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes scale-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @layer base {
   html {
+    /* The bar at the bottom must not cover what has the focus. */
+    scroll-padding-bottom: 4rem;
     background-color: var(--canvas);
     color: var(--fg);
     font-size: 100%;

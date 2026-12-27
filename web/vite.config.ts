@@ -19,6 +19,10 @@ function noStyleBlock(): Plugin {
   };
 }
 
+// The component library uses a quarter of the color, which is hard to see.
+const focusRing =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 export default defineConfig({
   // The component library writes its types below this folder.
   root: import.meta.dirname,
@@ -32,7 +36,64 @@ export default defineConfig({
       // public/theme.js does it, before the first paint.
       colorMode: false,
       theme: { colors: ["primary", "success", "info", "warning", "error"] },
-      icon: { clientBundle: { scan: true } },
+      // The defaults of the component library, adjusted to docs/design.md.
+      ui: {
+        button: {
+          variants: { size: { md: { base: "h-10 px-4" } } },
+          compoundVariants: [
+            {
+              color: "primary",
+              variant: "solid",
+              class: "hover:bg-accent-hover active:bg-accent-hover",
+            },
+            { class: focusRing },
+          ],
+        },
+        // Long texts wrap instead of being cut.
+        commandPalette: {
+          slots: { itemLabel: "whitespace-normal" },
+          variants: {
+            active: {
+              false: {
+                item: "data-highlighted:not-data-disabled:before:bg-raised-hover",
+              },
+            },
+          },
+        },
+        kbd: {
+          base: "font-mono normal-case",
+          variants: { size: { md: "text-11" } },
+        },
+        modal: {
+          // The close button needs its place, and the page behind must be darker than the dialog.
+          slots: { header: "pe-16 sm:pe-16" },
+          variants: {
+            overlay: { true: { overlay: "bg-canvas/75" } },
+            transition: {
+              true: {
+                overlay:
+                  "data-[state=open]:animate-[fade-in_150ms_ease-out] data-[state=closed]:animate-[fade-out_100ms_ease-out]",
+                content:
+                  "data-[state=open]:animate-[fade-in_150ms_ease-out] data-[state=closed]:animate-[fade-out_100ms_ease-out]",
+              },
+            },
+          },
+        },
+        // Rows of 40 px that react to a tap.
+        radioGroup: {
+          slots: { item: "items-center", label: "py-2.5" },
+          compoundVariants: [{ class: { base: focusRing } }],
+        },
+        switch: {
+          slots: { thumb: "shadow-none" },
+          compoundVariants: [{ class: { base: focusRing } }],
+        },
+        tooltip: { slots: { content: "h-8 gap-2" } },
+      },
+      icon: {
+        // By default TypeScript files are not searched.
+        clientBundle: { scan: { globInclude: ["src/**/*.{vue,ts}"] } },
+      },
     }),
   ],
   server: {

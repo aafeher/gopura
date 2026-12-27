@@ -108,7 +108,7 @@ Every view has all of these: loading (skeleton in the final layout), empty (what
 
 - Shortcuts are shown in tooltips and in the palette.
 - Single-key shortcuts never fire while typing, and can be switched off in the settings (WCAG 2.1.4).
-- They follow the position of the key, so they work with Greek and Cyrillic layouts.
+- They follow the letter printed on the key. Greek and Cyrillic keys count by their position.
 - They must not collide with the browser or with screen readers.
 
 ## Accessibility

@@ -3,13 +3,17 @@
   "use strict";
   const systemIsDark = matchMedia("(prefers-color-scheme: dark)");
 
-  function apply() {
-    let theme = null;
+  function remembered() {
     try {
-      theme = localStorage.getItem("theme");
+      return localStorage.getItem("theme");
     } catch {
       // The browser forbids storage. The system decides.
+      return null;
     }
+  }
+  let theme = remembered();
+
+  function apply() {
     const dark =
       theme === "dark" || (theme !== "light" && systemIsDark.matches);
     document.documentElement.classList.toggle("dark", dark);
@@ -18,6 +22,15 @@
 
   apply();
   systemIsDark.addEventListener("change", apply);
+  // src/preferences.ts sends this when the person chooses.
+  addEventListener("gopura:theme", (event) => {
+    theme = event.detail;
+    apply();
+  });
   // Another tab changed the setting.
-  addEventListener("storage", apply);
+  addEventListener("storage", ({ key }) => {
+    if (key !== "theme" && key !== null) return;
+    theme = remembered();
+    apply();
+  });
 })();

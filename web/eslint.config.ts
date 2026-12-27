@@ -71,6 +71,8 @@ export default defineConfig(
       "vue/block-lang": ["error", { script: { lang: "ts" } }],
       "vue/component-api-style": ["error", ["script-setup"]],
       "vue/no-v-html": "error",
+      // The types already say which ones are optional.
+      "vue/require-default-prop": "off",
       // docs/design.md: colors, sizes and fonts only through tokens. docs/i18n.md: "start" and "end".
       // This sees classes in the template, not those that a script puts together.
       "vue/no-restricted-class": ["error", `/${fixedSide}/`, `/${ownValue}/`],
