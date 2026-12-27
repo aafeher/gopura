@@ -85,6 +85,10 @@ description = "Test the image of the portal, and the proxy in its image"
 depends = ["build:image"]
 run = "bats scripts/image"
 
+[tasks."test:install"]
+description = "Install a copy of this checkout with Docker, and try what a server goes through"
+run = "bats scripts/install"
+
 [tasks.e2e]
 description = "Test the built program in a browser"
 # By default the installation deletes browsers of other projects.

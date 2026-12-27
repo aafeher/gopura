@@ -2,7 +2,7 @@
 # Tests the proxy in its image, as an installation runs it: read-only, without any right, as an ordinary user. A small
 # certificate authority stands in for the public one. scripts/proxy.bats tests the paths and the other settings.
 
-image=$(sed -n 's/^FROM //p' "$BATS_TEST_DIRNAME/proxy.Dockerfile")
+image=$(sed -n 's/^ *image: \(caddy:.*\)/\1/p' "$BATS_TEST_DIRNAME/../../compose.yaml")
 
 setup_file() {
   export name=gopura-proxy-test-$$ work=$BATS_FILE_TMPDIR

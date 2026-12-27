@@ -1,0 +1,214 @@
+#!/usr/bin/env bats
+# Installs a copy of this checkout as docs/operations.md describes, and tries what a server goes through.
+# Needs Docker. It has a project, a network and ports of its own, so an installation on the same computer is safe.
+
+bats_require_minimum_version 1.5.0
+
+setup_file() {
+  export COMPOSE_PROJECT_NAME=gopura-install-test-$$ top=$BATS_FILE_TMPDIR/checkout
+  export GOPURA_SUBNET=198.18.$((RANDOM % 70 + 100)).16/28
+  local source=$BATS_TEST_DIRNAME/../..
+  mkdir "$top"
+  # The history too, because the version of the portal comes from it.
+  cp -R "$source/.git" "$top/"
+  (cd "$source" && git ls-files -z --cached --others --exclude-standard |
+    while IFS= read -r -d '' file; do if [[ -e $file ]]; then printf '%s\0' "$file"; fi; done |
+    tar -c --null --files-from -) | tar -x -C "$top"
+
+  cd "$top" || return
+  # As if the person who cloned it lets nobody else read their files.
+  chmod -R go-rwx .
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=gopura.test -addext subjectAltName=DNS:gopura.test \
+    -keyout "$BATS_FILE_TMPDIR/key.pem" -out "$BATS_FILE_TMPDIR/certificate.pem" 2>/dev/null
+  # The only difference from a server: ports and network that are free here.
+  printf '%s\n' GOPURA_HTTP_PORT=127.0.0.1:0 GOPURA_HTTPS_PORT=127.0.0.1:0 "GOPURA_SUBNET=$GOPURA_SUBNET" >.env
+  ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
+    --key-file "$BATS_FILE_TMPDIR/key.pem" </dev/null
+  start
+}
+
+teardown_file() {
+  cd "$top" && docker compose down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
+}
+
+setup() { cd "$top" || return; }
+
+# The one command of the guide.
+start() {
+  timeout 400 docker compose up --detach --wait >"$BATS_FILE_TMPDIR/start.log" 2>&1 || {
+    tail -n 20 "$BATS_FILE_TMPDIR/start.log"
+    docker compose ps --all
+    docker compose logs --tail 30
+    return 1
+  }
+}
+
+wait_until() {
+  local end=$((SECONDS + $1))
+  shift
+  until "$@" >/dev/null 2>&1; do
+    if ((SECONDS >= end)); then
+      echo "gave up waiting for: $*"
+      return 1
+    fi
+    sleep 0.5
+  done
+}
+
+# Prints the status that the path $1 answers through the proxy.
+status() {
+  local port
+  port=$(docker compose port proxy 443)
+  port=${port##*:}
+  curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' \
+    --cacert "$BATS_FILE_TMPDIR/certificate.pem" --resolve "gopura.test:$port:127.0.0.1" "https://gopura.test:$port$1"
+}
+
+answers() { [ "$(status "$1")" = "$2" ]; }
+
+# Runs SQL as the superuser of the database.
+sql() { docker compose exec -T postgres psql --username postgres --dbname gopura --no-align --tuples-only --command "$1"; }
+
+services() { docker compose ps --all --format '{{.Service}}'; }
+
+inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$2"; }
+
+@test "the portal answers over HTTPS, and only what belongs outside" {
+  answers / 200
+  answers /api/v1/session 401
+  answers /admin/ 404
+  answers /realms/master 404
+  # The realm comes later, but this answer is one of the sign-in engine.
+  local port
+  port=$(docker compose port proxy 443)
+  run curl --silent --cacert "$BATS_FILE_TMPDIR/certificate.pem" --resolve "gopura.test:${port##*:}:127.0.0.1" \
+    "https://gopura.test:${port##*:}/realms/gopura/.well-known/openid-configuration"
+  [[ $output == *"Realm does not exist"* ]]
+}
+
+@test "the proxy does not reach the database" {
+  local address
+  address=$(inspect postgres '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+  [[ $address =~ ^[0-9.]+$ ]]
+  run docker compose exec -T proxy nc -z -w 3 postgres 5432
+  [ "$status" -ne 0 ]
+  run docker compose exec -T proxy nc -z -w 3 "$address" 5432
+  [ "$status" -ne 0 ]
+  # The same attempt succeeds where it may.
+  docker run --rm --network "${COMPOSE_PROJECT_NAME}_inside" --entrypoint nc \
+    "$(inspect proxy '{{.Config.Image}}')" -z -w 3 "$address" 5432
+}
+
+@test "the database reaches nothing outside" {
+  run docker compose exec -T postgres bash -c "timeout 3 bash -c 'exec 3<>/dev/tcp/${GOPURA_SUBNET%.*}.17/22' 2>&1"
+  [[ $output == *unreachable* ]]
+}
+
+@test "only the proxy has ports on the server" {
+  local service count=0
+  for service in $(services); do
+    count=$((count + 1))
+    echo "$service"
+    if [[ $service == proxy ]]; then continue; fi
+    [ "$(inspect "$service" '{{len .HostConfig.PortBindings}}')" = 0 ]
+  done
+  [ "$count" -eq 6 ]
+}
+
+@test "every container runs without rights, and all but the sign-in engine without a writable file system" {
+  local service
+  for service in $(services); do
+    echo "$service"
+    [[ $(inspect "$service" '{{.Config.User}}') =~ ^[1-9] ]]
+    [ "$(inspect "$service" '{{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Privileged}}')" = \
+      "[ALL] [] [no-new-privileges:true] false" ]
+    if [[ $service != keycloak ]]; then [ "$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}}')" = true ]; fi
+  done
+}
+
+@test "every container gets only its own secrets" {
+  local service
+  for service in $(services); do
+    printf '%s:' "$service"
+    inspect "$service" '{{range .Mounts}}{{println .Source}}{{end}}' | sed -n 's|.*/secrets/| |p' | sort | tr -d '\n'
+    echo
+  done | sort >"$BATS_TEST_TMPDIR/secrets"
+  diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
+databases: database-app database-keycloak database-owner database-postgres
+gopura: database-app
+keycloak: keycloak.conf
+migrate: database-owner
+postgres: database-postgres
+proxy: certificate
+EOF
+}
+
+@test "no password is in a log or in the description of a container" {
+  local file
+  for file in secrets/database-*; do
+    [ -s "$file" ]
+    # shellcheck disable=SC2046 # Every word is one container.
+    run ! grep -qF -f "$file" <(
+      docker compose logs 2>&1
+      docker inspect $(docker compose ps --all --quiet)
+    )
+  done
+}
+
+@test "the same two commands again change nothing" {
+  local before after
+  before=$(
+    docker compose ps --quiet proxy gopura keycloak postgres
+    cksum .env secrets/database-*
+  )
+  ./setup.sh </dev/null
+  # More than once: which service writes its name into the image could be chance.
+  start
+  start
+  start
+  after=$(
+    docker compose ps --quiet proxy gopura keycloak postgres
+    cksum .env secrets/database-*
+  )
+  [ "$after" = "$before" ]
+}
+
+@test "a database that stops does not stop the rest" {
+  docker compose stop postgres
+  answers / 200
+  wait_until 30 bash -c '! docker compose exec -T gopura /usr/local/bin/gopura health'
+  docker compose start postgres
+  wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
+}
+
+@test "after a crash the services find each other in any order" {
+  # shellcheck disable=SC2046 # Every word is one container.
+  docker kill $(docker compose ps --quiet)
+  local service
+  for service in proxy gopura keycloak postgres; do
+    docker start "$(docker compose ps --all --quiet "$service")"
+  done
+  wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
+  wait_until 120 bash -c "[[ \$(docker inspect $(docker compose ps --quiet keycloak) --format '{{.State.Health.Status}}') == healthy ]]"
+  answers / 200
+}
+
+@test "the data survives when the containers are deleted" {
+  sql "create table marker as select 42 as answer"
+  docker compose down --timeout 10
+  start
+  [ "$(sql "select answer from marker")" = 42 ]
+}
+
+@test "an interrupted first start is made up for" {
+  docker compose down --volumes --timeout 5
+  # In a group of its own, because the command is several processes.
+  setsid docker compose up --detach --wait >/dev/null 2>&1 3>&- &
+  local pid=$!
+  # As soon as the database server is ready, before its roles and tables are complete.
+  wait_until 60 docker compose exec -T postgres pg_isready --quiet --host 127.0.0.1
+  kill -9 -- "-$pid"
+  docker compose kill
+  start
+  answers /api/v1/session 401
+}

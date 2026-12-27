@@ -5,7 +5,7 @@
 People ask for access in one portal, the right person approves it, it ends on time, and every step can be proven later.
 
 > [!NOTE]
-> **Status: design phase.** There is nothing to install yet. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
+> **Status: under construction.** There is no release yet. The installation runs, but nobody can sign in. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
 
 ## What it does
 
@@ -30,7 +30,7 @@ Gopura is one Go service with a Vue interface and a PostgreSQL database. [Keyclo
 
 ## Installation
 
-Docker Compose first, native Linux packages later. The planned procedure is short: clone, run the setup script, start. One update script takes the backup, checks signatures, updates everything together, and rolls back if the new version does not become healthy. See [operations](docs/operations.md).
+Docker Compose first, native Linux packages later. Clone, run the setup script, start. Later one update script takes the backup, checks signatures, updates everything together, and rolls back if the new version does not become healthy. See [operations](docs/operations.md).
 
 ## Documentation
 

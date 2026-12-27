@@ -71,20 +71,21 @@ The image of the portal is built with the same tools and the same task: `deploy/
 
 So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task                   | Does                                                                      |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `mise run setup`       | Installs the Git hook for commit messages                                 |
-| `mise run dev`         | All services with hot reload                                              |
-| `mise run dev:reset`   | Deletes the data of the development environment                           |
-| `mise run gen`         | Database code, OpenAPI file and TypeScript client                         |
-| `mise run check`       | Format, lint, types, links, secrets. Under a minute.                      |
-| `mise run scan`        | Known vulnerabilities and licenses, needs the internet                    |
-| `mise run fmt`         | Formats all files                                                         |
-| `mise run test`        | Unit and integration tests                                                |
-| `mise run build`       | Static binary in `bin/`, with the interface                               |
-| `mise run build:image` | Image of the portal, `gopura:local`. Needs Docker.                        |
-| `mise run test:image`  | Builds the image, and tests it and the proxy as an installation runs them |
-| `mise run e2e`         | Browser tests against the full set of services                            |
+| Task                    | Does                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `mise run setup`        | Installs the Git hook for commit messages                                      |
+| `mise run dev`          | All services with hot reload                                                   |
+| `mise run dev:reset`    | Deletes the data of the development environment                                |
+| `mise run gen`          | Database code, OpenAPI file and TypeScript client                              |
+| `mise run check`        | Format, lint, types, links, secrets. Under a minute.                           |
+| `mise run scan`         | Known vulnerabilities and licenses, needs the internet                         |
+| `mise run fmt`          | Formats all files                                                              |
+| `mise run test`         | Unit and integration tests                                                     |
+| `mise run build`        | Static binary in `bin/`, with the interface                                    |
+| `mise run build:image`  | Image of the portal, `gopura:local`. Needs Docker.                             |
+| `mise run test:image`   | Builds the image, and tests it and the proxy as an installation runs them      |
+| `mise run test:install` | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker. |
+| `mise run e2e`          | Browser tests against the full set of services                                 |
 
 ## Backend conventions
 
@@ -130,7 +131,7 @@ So far `e2e` runs the program with a database only, and `check` covers the pinne
 
 ## Shell scripts
 
-Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Bats. Safe to interrupt and to run again. Messages in English say what happens and what to do next. Logic that is not about Docker belongs in the binary.
+Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Bats. Safe to interrupt and to run again. Messages in English say what happens and what to do next. Logic that is not about Docker belongs in the binary, except in `setup.sh`, which runs before there is one.
 
 ## Tests
 
@@ -161,7 +162,7 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 4. End-to-end and accessibility tests
 5. Migrations from the previous release
 6. Known vulnerabilities, secrets in the diff, licenses of dependencies
-7. Images build for both architectures
+7. Images build for both architectures, and the installation runs
 8. Title and commits follow [the rules](../CONTRIBUTING.md#commits): type, footers, sign-off, and an author who matches the sign-off
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work

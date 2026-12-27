@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> This is the specification the scripts are built to. It becomes the manual as the roadmap items are finished. Until then the commands do not exist, except for the program `gopura` with the settings listed below.
+> The parts up to "Certificates" work. "Update", "Backup and restore", "Monitoring" and "Emergencies" are the specification that these parts are built to, and their commands do not exist yet. There is no release either: nobody can sign in before [M1.3](../ROADMAP.md#m1-one-application-end-to-end).
 
 ## Requirements
 
@@ -10,28 +10,70 @@
 | System  | 64-bit Linux, amd64 or arm64                                            |
 | Docker  | Current Docker Engine with the Compose plugin                           |
 | Size    | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
-| Network | One host name, ports 80 and 443, an SMTP server                         |
+| Network | One host name, ports 80 and 443. From M1.2 on an SMTP server.           |
 
 ## Install
 
-1. Clone the repository at the latest release tag.
-2. Run `./setup.sh`. It asks for host name, time zone, default language, certificate type, mail server, and name and e-mail of the first administrator.
-3. Start with Docker Compose.
-4. Open the invitation e-mail and set a passkey, or a password with a second factor.
+1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
+2. Run `./setup.sh`. It asks for the host name and the [type of certificate](#certificates).
+3. Run `docker compose up --detach --wait`. The first time it builds the image of the portal, which takes a few minutes and needs the internet. It ends when every service is healthy.
+4. Open `https://` and the host name.
 
-`setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation.
+`setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
+
+```sh
+./setup.sh --host gopura.example.org --certificate own --certificate-file full-chain.pem --key-file key.pem
+```
+
+Later it also asks for the mail server (M1.2), the default language and the first administrator (M1.4) and the time zone (M1.6), and shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
+
+After an interruption run the same command again. If the very first start is killed in the seconds in which the database is created, the next one can fail. `docker compose logs postgres databases` then says why. As long as the installation has never worked, nothing is lost: run `docker compose down --volumes` and start again.
+
+## Everyday commands
+
+| Command                               | Effect                                           |
+| ------------------------------------- | ------------------------------------------------ |
+| `docker compose ps`                   | Shows the services and their health              |
+| `docker compose logs --follow gopura` | Shows the log of a service                       |
+| `docker compose up --detach --wait`   | Starts everything, also after a change of `.env` |
+| `docker compose restart proxy`        | Reads new certificate files                      |
+| `docker compose down`                 | Stops everything and keeps the data              |
+| `docker compose down --volumes`       | **Deletes the database for good**                |
+
+After a restart of the server the services start by themselves. `migrate` and `databases` end after their work, so `exited (0)` is right for them.
 
 ## Files
 
 | Path                    | Content                                           | Changed by                   |
 | ----------------------- | ------------------------------------------------- | ---------------------------- |
 | `.env`                  | Settings that are not secret, each with a comment | You, `setup.sh`, `update.sh` |
-| `secrets/`              | Keys and passwords, readable by the owner only    | `setup.sh`                   |
+| `secrets/`              | Keys and passwords. Only the owner may enter.     | `setup.sh`                   |
 | `compose.override.yaml` | Your own additions to the services                | You                          |
 | `data/`                 | Certificates and state of the scripts             | Services                     |
 | `backups/`              | Encrypted archives                                | Backup script                |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
+
+The database is in the Docker volume `gopura_database`. It opens only with the passwords in `secrets/`, so keep a copy of that folder and of `.env` in a safe place.
+
+The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `keycloak.conf` in it is generated: `setup.sh` writes it again if it was changed.
+
+## Settings of the installation
+
+`setup.sh` writes these to `.env`. After a change run `docker compose up --detach --wait`.
+
+| Variable               | Default            | Meaning                                                                                                                                                                |
+| ---------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_HOST`          | asked              | Host name, without `https://` and port                                                                                                                                 |
+| `GOPURA_CERTIFICATE`   | asked              | `automatic`, `own` or `behind-proxy`                                                                                                                                   |
+| `GOPURA_TRUSTED_PROXY` | asked              | With `behind-proxy`: addresses or networks of that proxy, separated by spaces                                                                                          |
+| `GOPURA_TLS_MIN`       | `tls1.3`           | `tls1.2` lets old applications connect                                                                                                                                 |
+| `GOPURA_HTTP_PORT`     | `80`               | Port on the server, also with an address in front: `192.0.2.1:80`                                                                                                      |
+| `GOPURA_HTTPS_PORT`    | `443`              | The same for HTTPS. Links always lead to 443, so another port only helps behind a port forwarding.                                                                     |
+| `GOPURA_SUBNET`        | `198.18.71.0/28`   | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
+| `GOPURA_PROXY_USER`    | who ran `setup.sh` | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
+
+A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself.
 
 ## Settings of the portal
 
@@ -56,7 +98,7 @@ In the image `GOPURA_LISTEN` is `:8080`, and the health checks stay on `127.0.0.
 The database:
 
 - `sslmode` is `verify-full`, or `disable` if the database runs on the same server. Other modes are refused, and so are the variables of PostgreSQL clients, such as `PGPORT`. `sslrootcert` can name a file with the certificate authority.
-- `migrate` signs in as the owner of the database, `gopura`. `serve` uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both, and the role and database `keycloak` for the sign-in engine. No role can enter the database of the other service. If the script fails, a restart does not repair the databases. Its message says how to continue.
+- `migrate` signs in as the owner of the database, `gopura`. `serve` uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both, and the role and database `keycloak` for the sign-in engine. No role can enter the database of the other service. In an installation the service `databases` runs it at every start, so the next start makes up for a failure.
 - On a database server of your own, create the databases and roles in the same way. The name `gopura_app` is fixed, because migrations grant rights to it.
 
 Health checks on the internal address:
@@ -78,7 +120,7 @@ On `SIGTERM` the program waits up to 8 seconds for running requests and open con
 | Own certificate | Internal networks with their own authority                                                                      |
 | Behind a proxy  | An existing reverse proxy handles TLS. Its address must be configured, otherwise forwarded headers are ignored. |
 
-The proxy reads its settings from environment variables. If a required setting is missing it does not start.
+In an installation `compose.yaml` passes the settings of `.env` to the proxy. The proxy itself reads these environment variables. If a required one is missing it does not start.
 
 | Variable                        | Default  | Meaning                                                                                                                  |
 | ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -95,8 +137,8 @@ The proxy reads its settings from environment variables. If a required setting i
 | `GOPURA_PROXY_HTTPS_PORT`       | `443`    | Port for HTTPS, for development. Redirects always lead to 443.                                                           |
 
 - **Automatic:** the certificate comes from Let's Encrypt, which must reach port 80 or 443 under the host name. The host name then appears in public lists of certificates.
-- **Own certificate:** the proxy reads the files when it starts. Start it again after replacing them. If the certificate is for another name, no browser accepts it; the proxy does not ask an authority, nor any other host.
-- **Behind a proxy:** that proxy must pass on the host name unchanged, set `X-Forwarded-Proto`, and add the address of the visitor to `X-Forwarded-For`. Gopura then listens on HTTP only, so nobody else may reach that port.
+- **Own certificate:** `setup.sh` copies the files to `certificate.pem` and `key.pem` in `secrets/certificate/`. The proxy reads them when it starts. To renew them, replace both files there and run `docker compose restart proxy`. If the certificate is for another name, no browser accepts it; the proxy does not ask an authority, nor any other host.
+- **Behind a proxy:** that proxy must pass on the host name unchanged, set `X-Forwarded-Proto`, and add the address of the visitor to `X-Forwarded-For`. Gopura then listens on HTTP only, so nobody else may reach that port. With the answer `local` it listens on `127.0.0.1:8080`, for a proxy that runs on the same server outside of a container.
 
 Browsers that have visited the installation once use only HTTPS for its host name for a year. Other names below it are not affected.
 
