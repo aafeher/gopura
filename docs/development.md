@@ -46,7 +46,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 ## Everyday tasks
 
-`setup`, `gen`, `check`, `fmt`, `test` and `build` exist. So far they cover the pinned tools, formatting, Go code, generated code, types and tests of the interface, shell scripts and commit messages. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
@@ -56,7 +56,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 | `mise run check` | Format, lint, types, licenses. Under a minute.             |
 | `mise run fmt`   | Formats all files                                          |
 | `mise run test`  | Unit and integration tests                                 |
-| `mise run build` | Static binary in `bin/`                                    |
+| `mise run build` | Static binary in `bin/`, with the interface                |
 | `mise run e2e`   | Browser tests against the full set of services             |
 
 ## Backend conventions
@@ -95,6 +95,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 - Folders by feature: `web/src/features/approvals/`. Shared parts in `web/src/components/`.
 - Colors, sizes and fonts only through tokens, texts only through translation, addresses only through named routes.
 - Filters and selection live in the address, so that every view can be linked.
+- Components of the library are imported by name, for example `@nuxt/ui/components/Button.vue`.
 - Only the client in `web/src/api/client.ts` talks to the API. Its types are generated, so a wrong path or field does not compile.
 - Icons must be found at build time. A name put together at run time is not bundled and will be missing.
 
@@ -115,6 +116,8 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 | Operations    | Install, update, forced rollback, backup, restore        | Bats on a clean machine        |
 
 - A bug fix starts with a failing test.
+- Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
+- `mise run e2e` downloads its browser into the cache of Playwright in your home folder.
 - Each permission has a test that it is refused without it.
 - No sleeping in tests, no dependence on order, no outside network.
 - Coverage is a hint, not a goal. In `internal/access` every branch is covered.

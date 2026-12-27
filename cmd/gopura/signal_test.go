@@ -49,13 +49,17 @@ func startProcessWith(t *testing.T, environ []string) (*exec.Cmd, *bufio.Scanner
 	}
 	log := bufio.NewScanner(stdout)
 	var started addresses
-	if !log.Scan() {
-		t.Fatal("the process logged nothing")
+	// Other lines may come first, for example the warning that the interface is missing.
+	for log.Scan() {
+		if err := json.Unmarshal(log.Bytes(), &started); err != nil {
+			t.Fatal(err)
+		}
+		if started.Address != "" {
+			return command, log, started
+		}
 	}
-	if err := json.Unmarshal(log.Bytes(), &started); err != nil {
-		t.Fatal(err)
-	}
-	return command, log, started
+	t.Fatal("the process did not start")
+	return nil, nil, started
 }
 
 func TestSignalStopsTheProcess(t *testing.T) {
