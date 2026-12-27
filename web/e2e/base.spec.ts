@@ -59,12 +59,42 @@ test("the theme follows the system while the page is open", async ({
   );
 });
 
-for (const colorScheme of ["dark", "light"] as const) {
-  test(`no accessibility violation: ${colorScheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/");
-    await expect(page.getByRole("heading")).toBeVisible();
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations).toEqual([]);
+const purposes = {
+  "en-US": /^Request, approve/,
+  "hu-HU": /^Hozzáférések/,
+};
+
+for (const [locale, purpose] of Object.entries(purposes)) {
+  test.describe(locale, () => {
+    test.use({ locale });
+
+    test("the page speaks the language of the browser", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.getByText(purpose)).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute(
+        "lang",
+        locale.slice(0, 2),
+      );
+    });
+
+    for (const colorScheme of ["dark", "light"] as const) {
+      test(`no accessibility violation: ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.goto("/");
+        await expect(page.getByText(purpose)).toBeVisible();
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        expect(violations).toEqual([]);
+      });
+    }
   });
 }
+
+test("the chosen language comes before the one of the browser", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("language", "hu");
+  });
+  await page.goto("/");
+  await expect(page.getByText(purposes["hu-HU"])).toBeVisible();
+});

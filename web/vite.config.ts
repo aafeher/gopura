@@ -35,6 +35,10 @@ export default defineConfig({
       icon: { clientBundle: { scan: true } },
     }),
   ],
+  server: {
+    // Nothing else of the repository: it can hold secrets.
+    fs: { allow: [".", "../locales"] },
+  },
   build: {
     // dist/ itself holds a file that keeps the folder in Git, because the Go code embeds it.
     outDir: "dist/app",

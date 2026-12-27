@@ -11,6 +11,43 @@ const fixedSide =
 // Classes with a value of their own: "bg-[#fff]", "bg-(--name)", "[color:red]". Conditions such as "data-[state=open]:" may stay.
 const ownValue = "(-[[(][^\\])]*[\\])]|(^|[\\s:!])\\[[^\\]]*\\])(?!:)";
 
+const inScripts = [
+  {
+    selector: "ImportExpression[source.value='openapi-fetch']",
+    message: onlyClient,
+  },
+  {
+    selector:
+      "AssignmentExpression > MemberExpression.left[property.name=/^(inner|outer)HTML$/]",
+    message: "HTML from data can run foreign code.",
+  },
+];
+
+const onlyTranslated = "Texts belong to locales/. Use t() from src/i18n.";
+// What a person reads or hears, as an attribute or as a property of an object.
+const readable =
+  "/^(label|title|description|placeholder|alt|text|message|(aria-?|loading-?|empty-?)(label|text|description|placeholder|roledescription|valuetext))$/i";
+// Except for "ui", where the parts of a component have the same names and get classes.
+const readableProperty = ["name", "value"].map(
+  (kind) =>
+    `Property[key.${kind}=${readable}]:not(VAttribute[key.argument.name='ui'] *, Property[key.name='ui'] *)`,
+);
+const choice =
+  ":matches(ConditionalExpression, LogicalExpression, BinaryExpression[operator='+'], TSAsExpression)";
+// Finds the usual forms: a text given directly, as one of several, or put together. Not every way to write one.
+const textIn = (places: string[]) =>
+  places.flatMap((place) =>
+    ["", `> ${choice}`, `> ${choice} > ${choice}`].flatMap((path) =>
+      [
+        "> Literal[value=/\\p{L}/u]",
+        "> TemplateLiteral > TemplateElement[value.raw=/\\p{L}/u]",
+      ].map((text) => ({
+        selector: `${place} ${path} ${text}`,
+        message: onlyTranslated,
+      })),
+    ),
+  );
+
 export default defineConfig(
   globalIgnores([
     "dist/",
@@ -37,8 +74,62 @@ export default defineConfig(
       // docs/design.md: colors, sizes and fonts only through tokens. docs/i18n.md: "start" and "end".
       // This sees classes in the template, not those that a script puts together.
       "vue/no-restricted-class": ["error", `/${fixedSide}/`, `/${ownValue}/`],
+      "vue/no-bare-strings-in-template": [
+        "error",
+        {
+          // The name of the product is the same in every language.
+          allowlist: [
+            "Gopura",
+            "(",
+            ")",
+            "[",
+            "]",
+            "{",
+            "}",
+            ".",
+            ",",
+            ":",
+            ";",
+            "·",
+            "/",
+            "-",
+            "–",
+            "—",
+            "+",
+            "%",
+            "&",
+            "#",
+            "*",
+            "•",
+            "…",
+          ],
+          attributes: {
+            "/.+/": [
+              "title",
+              "alt",
+              "placeholder",
+              "label",
+              "description",
+              "text",
+              "aria-label",
+              "ariaLabel",
+              "aria-description",
+              "aria-placeholder",
+              "aria-roledescription",
+              "aria-valuetext",
+              "loading-text",
+            ],
+          },
+          directives: ["v-text"],
+        },
+      ],
       "vue/no-restricted-syntax": [
         "error",
+        ...textIn([
+          "VElement > VExpressionContainer",
+          `VAttribute[directive=true][key.argument.name=${readable}] > VExpressionContainer`,
+          ...readableProperty,
+        ]),
         ...[fixedSide, ownValue].flatMap((pattern) =>
           [
             `Literal[value=/${pattern}/]`,
@@ -97,17 +188,19 @@ export default defineConfig(
         "error",
         { name: "openapi-fetch", message: onlyClient },
       ],
+    },
+  },
+  {
+    files: ["src/**"],
+    ignores: ["src/api/client.ts", "src/**/*.test.ts"],
+    rules: {
       "no-restricted-syntax": [
         "error",
-        {
-          selector: "ImportExpression[source.value='openapi-fetch']",
-          message: onlyClient,
-        },
-        {
-          selector:
-            "AssignmentExpression > MemberExpression.left[property.name=/^(inner|outer)HTML$/]",
-          message: "HTML from data can run foreign code.",
-        },
+        ...inScripts,
+        ...textIn([
+          ...readableProperty,
+          "AssignmentExpression[left.property.name=/^(title|textContent|innerText|ariaLabel)$/]",
+        ]),
       ],
     },
   },

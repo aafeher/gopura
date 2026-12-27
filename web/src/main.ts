@@ -4,6 +4,8 @@ import ui from "@nuxt/ui/vue-plugin";
 import { createApp } from "vue";
 
 import App from "./App.vue";
+import { i18n, startLanguage } from "./i18n";
 import { router } from "./router";
 
-createApp(App).use(router).use(ui).mount("#app");
+await startLanguage();
+createApp(App).use(router).use(i18n).use(ui).mount("#app");

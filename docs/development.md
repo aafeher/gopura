@@ -12,7 +12,7 @@ Always the newest stable version that works with the rest of the stack. Starting
 | Database        | PostgreSQL 18.7, pgx 5.14.1, sqlc 1.32.0, goose 3.30.2                                 |
 | Background jobs | River 0.51.3, in the same database and transaction                                     |
 | Sign-in         | Keycloak 26.8.4, go-oidc 3.22.0                                                        |
-| Interface       | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.7                             |
+| Interface       | Vue 3.5.48, TypeScript 6.0.3, Vite 8.4.6, Vue Router 5.7.6                             |
 | Interface state | Pinia 4.1.1, Pinia Colada 2.0.4 for server data                                        |
 | Components      | Nuxt UI 4.13.3 in Vue mode, Tailwind CSS 4.3.5, bundled Lucide icons                   |
 | Translation     | Vue I18n 11.6.0                                                                        |
@@ -46,7 +46,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 ## Everyday tasks
 
-All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |
@@ -93,7 +93,8 @@ All tasks except `dev` exist. So far `e2e` runs the program with a database only
 - `<script setup lang="ts">`, strict types, no `any`.
 - Server data only through Pinia Colada. Pinia only for state of the interface.
 - Folders by feature: `web/src/features/approvals/`. Shared parts in `web/src/components/`.
-- Colors, sizes and fonts only through tokens, texts only through translation, addresses only through named routes.
+- Texts only through `t()`, `plural()` and `errorText()` from `web/src/i18n/`, dates and numbers through `web/src/i18n/format.ts`. Keys are complete in the source, never put together, otherwise the check reports them as unused.
+- Colors, sizes and fonts only through tokens, addresses only through named routes.
 - Filters and selection live in the address, so that every view can be linked.
 - Components of the library are imported by name, for example `@nuxt/ui/components/Button.vue`.
 - Only the client in `web/src/api/client.ts` talks to the API. Its types are generated, so a wrong path or field does not compile.
