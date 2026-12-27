@@ -78,6 +78,28 @@ On `SIGTERM` the program waits up to 8 seconds for running requests and open con
 | Own certificate | Internal networks with their own authority                                                                      |
 | Behind a proxy  | An existing reverse proxy handles TLS. Its address must be configured, otherwise forwarded headers are ignored. |
 
+The proxy reads its settings from environment variables. If a required setting is missing it does not start.
+
+| Variable                        | Default  | Meaning                                                                                                                  |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GOPURA_PROXY_CERTIFICATE`      | required | `automatic`, `own` or `behind-proxy`                                                                                     |
+| `GOPURA_PROXY_HOST`             | required | Host name of the installation, without `https://`. Requests for other names are refused.                                 |
+| `GOPURA_PROXY_PORTAL`           | required | Host and port of the portal                                                                                              |
+| `GOPURA_PROXY_KEYCLOAK`         | required | Host and port of the sign-in engine                                                                                      |
+| `GOPURA_PROXY_CERTIFICATE_FILE` | none     | With `own`: the certificate and its intermediates, as PEM                                                                |
+| `GOPURA_PROXY_KEY_FILE`         | none     | With `own`: the private key, as PEM                                                                                      |
+| `GOPURA_PROXY_TRUSTED`          | none     | With `behind-proxy`: addresses or networks of that proxy, separated by spaces. Without it forwarded headers are ignored. |
+| `GOPURA_PROXY_TLS_MIN`          | `tls1.3` | `tls1.2` lets old applications connect                                                                                   |
+| `GOPURA_PROXY_BIND`             | all      | Network addresses to listen on, separated by spaces                                                                      |
+| `GOPURA_PROXY_HTTP_PORT`        | `80`     | Port for HTTP, for development                                                                                           |
+| `GOPURA_PROXY_HTTPS_PORT`       | `443`    | Port for HTTPS, for development. Redirects always lead to 443.                                                           |
+
+- **Automatic:** the certificate comes from Let's Encrypt, which must reach port 80 or 443 under the host name. The host name then appears in public lists of certificates.
+- **Own certificate:** the proxy reads the files when it starts. Start it again after replacing them. If the certificate is for another name, no browser accepts it; the proxy does not ask an authority, nor any other host.
+- **Behind a proxy:** that proxy must pass on the host name unchanged, set `X-Forwarded-Proto`, and add the address of the visitor to `X-Forwarded-For`. Gopura then listens on HTTP only, so nobody else may reach that port.
+
+Browsers that have visited the installation once use only HTTPS for its host name for a year. Other names below it are not affected.
+
 ## Update
 
 `./update.sh` brings the installation to the newest release: portal, sign-in engine, database and proxy together. They are tested as one set, so parts are never updated alone.

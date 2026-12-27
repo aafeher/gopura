@@ -38,19 +38,19 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 Only the Go standard library and Keycloak. No own algorithms, no own protocols.
 
-| Purpose                         | Choice                                                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Public traffic                  | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. |
-| Traffic to an external database | TLS with full certificate check                                                                                            |
-| Secrets at rest                 | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated.         |
-| Encryption keys                 | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256.                       |
-| Passwords                       | Argon2id, in Keycloak                                                                                                      |
-| Portal tokens                   | ES256                                                                                                                      |
-| Tokens for applications         | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback.                           |
-| SAML                            | Signed assertions, RSA-SHA-256 or better, never SHA-1                                                                      |
-| Log chain                       | SHA-256, checkpoint every hour signed with Ed25519                                                                         |
-| Backups                         | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server.    |
-| Random values                   | `crypto/rand`                                                                                                              |
+| Purpose                         | Choice                                                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public traffic                  | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. Early data is refused, because it can be sent twice. |
+| Traffic to an external database | TLS with full certificate check                                                                                                                                                 |
+| Secrets at rest                 | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated.                                                              |
+| Encryption keys                 | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256.                                                                            |
+| Passwords                       | Argon2id, in Keycloak                                                                                                                                                           |
+| Portal tokens                   | ES256                                                                                                                                                                           |
+| Tokens for applications         | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback.                                                                                |
+| SAML                            | Signed assertions, RSA-SHA-256 or better, never SHA-1                                                                                                                           |
+| Log chain                       | SHA-256, checkpoint every hour signed with Ed25519                                                                                                                              |
+| Backups                         | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server.                                                         |
+| Random values                   | `crypto/rand`                                                                                                                                                                   |
 
 Algorithms are chosen in one place per purpose, so that they can be replaced. AES-256-GCM is preferred over ChaCha20 because it also works in FIPS mode.
 
@@ -61,6 +61,7 @@ Algorithms are chosen in one place per purpose, so that they can be replaced. AE
 - Icons, fonts and all other files are bundled. **The interface never contacts another host.** Icons that are not bundled would be fetched from a public service, so a test fails on any outside request.
 - The theme is set before the first paint by a small separate script file, not by inline script.
 - HSTS, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and an empty `Permissions-Policy` except for passkeys.
+- Only files are compressed, never pages or answers. Their compressed size would tell something about the secrets in them.
 - State-changing requests must come from our own origin. `GET` never changes anything.
 
 Trusted Types cannot be enforced yet, because the interface library does not support them. Check again with each major version.

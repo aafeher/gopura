@@ -48,7 +48,7 @@ Everything runs on one host name. The proxy normalizes the path first, then appl
 
 Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only.
 
-`scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight. A test that walks through every sign-in page to prove it complete comes with [M1.2](../ROADMAP.md#m1-one-application-end-to-end).
+`scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight, over HTTP/1.1, HTTP/2 and HTTP/3. Requests for another host name are answered with 421. A test that walks through every sign-in page to prove it complete comes with [M1.2](../ROADMAP.md#m1-one-application-end-to-end).
 
 ## Main flows
 
