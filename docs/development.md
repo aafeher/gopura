@@ -98,6 +98,7 @@ All tasks except `dev` exist. So far `e2e` runs the program with a database only
 - Filters and selection live in the address, so that every view can be linked.
 - Components of the library are imported by name, for example `@nuxt/ui/components/Button.vue`.
 - Only the client in `web/src/api/client.ts` talks to the API. Its types are generated, so a wrong path or field does not compile.
+- Shortcuts are registered with `useShortcuts()` from `web/src/shell/shortcuts.ts`, so that they appear in the list and follow the setting.
 - Icons must be found at build time. A name put together at run time is not bundled and will be missing.
 
 ## Shell scripts

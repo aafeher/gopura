@@ -2,15 +2,26 @@ import { shallowRef } from "vue";
 import { createI18n, type I18nOptions } from "vue-i18n";
 
 import type { Problem } from "../api/client";
+import { remembered } from "../storage";
 import { chooseLanguage } from "./choose";
 import en from "./languages/en";
 
 // English is always loaded, because missing texts fall back to it. The others are loaded when they are needed.
 const languages = {
-  en: () => Promise.resolve({ default: en }),
-  hu: () => import("./languages/hu"),
+  en: { name: "English", load: () => Promise.resolve({ default: en }) },
+  hu: { name: "Magyar", load: () => import("./languages/hu") },
 };
 export type Language = keyof typeof languages;
+const tags = Object.keys(languages) as Language[];
+/** Every language with the name it has for its own speakers. */
+export const languageNames = tags.map(
+  (tag) => [tag, languages[tag].name] as const,
+);
+export const isLanguage = (value: string | null): value is Language =>
+  tags.includes(value as Language);
+/** The best language for this browser. */
+export const browserLanguage = (): Language =>
+  chooseLanguage(navigator.languages, tags);
 
 type Texts = typeof en.texts;
 type Category = Intl.LDMLPluralRule;
@@ -92,32 +103,36 @@ export function errorText({ code }: Pick<Problem, "code">): string {
   return t(i18n.global.te(key, "en") ? key : "errors.server.failed");
 }
 
-let wanted: Language = "en";
+let choices = 0;
 
-export async function setLanguage(tag: Language): Promise<void> {
-  wanted = tag;
-  const { default: loaded } = await languages[tag]();
-  // Another language was chosen while this one was loading.
-  if (wanted !== tag) return;
-  i18n.global.setLocaleMessage(tag, loaded.texts);
-  libraryLocale.value = loaded.library;
-  locale.value = tag;
-  document.documentElement.lang = tag;
+/**
+ * Returns false if another language was chosen while this one was loading. Then nothing changes, also after a failure.
+ * Rejects if the language cannot be loaded.
+ */
+export async function setLanguage(tag: Language): Promise<boolean> {
+  const mine = ++choices;
+  try {
+    const { default: loaded } = await languages[tag].load();
+    if (mine !== choices) return false;
+    i18n.global.setLocaleMessage(tag, loaded.texts);
+    libraryLocale.value = loaded.library;
+    locale.value = tag;
+    document.documentElement.lang = tag;
+    return true;
+  } catch (error) {
+    if (mine !== choices) return false;
+    throw error;
+  }
 }
 
 /** Sets the language before the first text appears: the choice of the person, then the languages of the browser. */
 export async function startLanguage(): Promise<void> {
-  let chosen: string | null = null;
-  try {
-    chosen = localStorage.getItem("language");
-  } catch {
-    // The browser forbids storage. Its languages decide.
-  }
-  const available = Object.keys(languages) as Language[];
+  const stored = remembered("language");
+  const chosen = isLanguage(stored) ? stored : browserLanguage();
   try {
     // After three seconds the page appears in English, and changes when the language arrives.
     await Promise.race([
-      setLanguage(chooseLanguage([chosen, ...navigator.languages], available)),
+      setLanguage(chosen),
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
   } catch {

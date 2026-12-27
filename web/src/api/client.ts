@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from "openapi-fetch";
 
+import { reportConnection } from "../connection";
 import type { components, paths } from "./generated/schema";
 
 /** What a failed request returns as "error". The interface has a text for each code. */
@@ -8,7 +9,13 @@ export type Problem = components["schemas"]["Problem"];
 // While the portal restarts, the proxy answers in its place, with a page or with nothing.
 // Without this, "error" would be a text or missing, although the types promise a Problem.
 const foreignFailures: Middleware = {
+  onError({ error }) {
+    // A call that was cancelled says nothing about the connection.
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    reportConnection(false);
+  },
   onResponse({ response }) {
+    reportConnection(true);
     if (
       response.ok ||
       response.headers

@@ -1,5 +1,60 @@
 {
+  "commands": {
+    "actions": "Actions",
+    "description": "Search for a page or an action, then press Enter.",
+    "language": "Language: {name}",
+    "pages": "Go to",
+    "placeholder": "Search for a page or an action",
+    "theme": {
+      "dark": "Use the dark theme",
+      "light": "Use the light theme",
+      "system": "Use the theme of the system"
+    },
+    "title": "Search and commands"
+  },
+  "connection": {
+    "lost": "No connection to the portal. What you see may be out of date, and changes cannot be saved."
+  },
   "home": {
-    "purpose": "Request, approve and review access."
+    "empty": "Here you will see what waits for you, what expires soon and which access you have.",
+    "title": "Home"
+  },
+  "navigation": {
+    "skip": "Skip to the content",
+    "title": "Main navigation"
+  },
+  "notFound": {
+    "description": "The address may be wrong, or the page no longer exists.",
+    "home": "Go to the home page",
+    "title": "Page not found"
+  },
+  "settings": {
+    "description": "Changes apply right away. This browser remembers them.",
+    "keyboard": {
+      "description": "For example G then H for the home page. Shortcuts with Ctrl or ⌘ always work.",
+      "singleKeys": "Shortcuts without Ctrl or ⌘",
+      "title": "Keyboard"
+    },
+    "language": {
+      "browser": "Same as the browser",
+      "failed": "The language could not be loaded. Check your connection and try again.",
+      "title": "Language"
+    },
+    "sections": "Sections of the settings",
+    "theme": {
+      "dark": "Dark",
+      "light": "Light",
+      "system": "Same as the system",
+      "title": "Theme"
+    },
+    "title": "Settings"
+  },
+  "shortcuts": {
+    "description": "Those without Ctrl or ⌘ work while you are not typing.",
+    "goHome": "Go to the home page",
+    "show": "Show the keyboard shortcuts",
+    "singleKeysOff": "Shortcuts without Ctrl or ⌘ are switched off in the settings.",
+    "then": "then",
+    "title": "Keyboard shortcuts"
   }
 }

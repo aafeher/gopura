@@ -1,5 +1,60 @@
 {
+  "commands": {
+    "actions": "Műveletek",
+    "description": "Keress egy oldalt vagy műveletet, majd nyomj Entert.",
+    "language": "Nyelv: {name}",
+    "pages": "Ugrás ide",
+    "placeholder": "Keress egy oldalt vagy műveletet",
+    "theme": {
+      "dark": "Sötét téma használata",
+      "light": "Világos téma használata",
+      "system": "A rendszer témájának használata"
+    },
+    "title": "Keresés és parancsok"
+  },
+  "connection": {
+    "lost": "Nincs kapcsolat a portállal. Amit látsz, elavult lehet, és a módosításokat most nem lehet menteni."
+  },
   "home": {
-    "purpose": "Hozzáférések igénylése, jóváhagyása és felülvizsgálata."
+    "empty": "Itt látod majd, mi vár rád, mi jár le hamarosan, és milyen hozzáféréseid vannak.",
+    "title": "Kezdőlap"
+  },
+  "navigation": {
+    "skip": "Ugrás a tartalomra",
+    "title": "Fő navigáció"
+  },
+  "notFound": {
+    "description": "Lehet, hogy hibás a cím, vagy az oldal már nem létezik.",
+    "home": "Ugrás a kezdőlapra",
+    "title": "Az oldal nem található"
+  },
+  "settings": {
+    "description": "A módosítások azonnal érvényesek. Ez a böngésző jegyzi meg őket.",
+    "keyboard": {
+      "description": "Például G, majd H a kezdőlaphoz. A Ctrl vagy ⌘ billentyűvel induló parancsok mindig működnek.",
+      "singleKeys": "Billentyűparancsok Ctrl és ⌘ nélkül",
+      "title": "Billentyűzet"
+    },
+    "language": {
+      "browser": "A böngésző nyelve",
+      "failed": "A nyelvet nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "title": "Nyelv"
+    },
+    "sections": "A beállítások részei",
+    "theme": {
+      "dark": "Sötét",
+      "light": "Világos",
+      "system": "A rendszer témája",
+      "title": "Téma"
+    },
+    "title": "Beállítások"
+  },
+  "shortcuts": {
+    "description": "A Ctrl és ⌘ nélküliek akkor működnek, amikor éppen nem gépelsz.",
+    "goHome": "Ugrás a kezdőlapra",
+    "show": "Billentyűparancsok megjelenítése",
+    "singleKeysOff": "A Ctrl és ⌘ nélküli billentyűparancsok ki vannak kapcsolva a beállításokban.",
+    "then": "majd",
+    "title": "Billentyűparancsok"
   }
 }
