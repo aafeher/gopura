@@ -1,0 +1,32 @@
+name: Title
+
+# Apart from the other checks, because a new title must not start all of them again.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+concurrency:
+  group: title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Title and commits
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Through the environment, never inside the command: the author of a pull request chooses the title.
+      - run: scripts/check-commit.sh title "$TITLE"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+      # GitHub checks out a merge of main and the branch.
+      - if: always()
+        run: scripts/check-commit.sh range HEAD^1..HEAD^2

@@ -19,6 +19,8 @@ golangci-lint = "2.16.0"
 sqlc = "1.32.0"
 caddy = "2.11.9"
 watchexec = "2.9.1"
+actionlint = "1.7.12"
+zizmor = "1.33.1"
 
 # Never download another Go than the pinned one.
 [env]
@@ -90,8 +92,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code, the interface, its texts, generated code, the proxy and shell scripts"
-depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:proxy", "check:shell"]
+description = "Check pinned tools, format, Go code, the interface, its texts, generated code, the proxy, shell scripts and workflows"
+depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:proxy", "check:shell", "check:workflows"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -150,6 +152,10 @@ done < <(git ls-files --cached --others --exclude-standard -- '*.sh' '*.bash' '*
 shellcheck "${files[@]}"
 shfmt --diff "${files[@]}"
 '''
+
+[tasks."check:workflows"]
+description = "Check the GitHub workflows, also for security"
+run = ["actionlint", "zizmor --offline --no-progress --quiet .github/workflows"]
 
 [tasks.fmt]
 description = "Format all files"

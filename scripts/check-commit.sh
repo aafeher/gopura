@@ -3,6 +3,7 @@
 #
 #   check-commit.sh message FILE    a message about to be committed (Git hook)
 #   check-commit.sh range RANGE     the commits of a range, without merges
+#   check-commit.sh title TEXT      the title of a pull request, which becomes the commit on main
 #   check-commit.sh types|scopes    the allowed values
 set -euo pipefail
 
@@ -59,22 +60,9 @@ check_paragraph() {
   done
 }
 
-# check MESSAGE AUTHOR: prints one line for each problem.
-check() {
-  local author=$2 subject line i count=0
-  local breaking_mark="" breaking_footer="" signed=""
-  local lines=() paragraph=()
-  while IFS= read -r line; do
-    lines[count]=$line
-    count=$((count + 1))
-  done <<<"$1"
-
-  subject=${lines[0]}
-  if [[ -z $subject ]]; then
-    echo "the message is empty"
-    return
-  fi
-
+# check_subject SUBJECT: prints one line for each problem. Sets breaking_mark, a variable of check.
+check_subject() {
+  local subject=$1
   # GitHub adds the number of the pull request to the title when it merges.
   if [[ $subject =~ $number_pattern ]]; then subject=${BASH_REMATCH[1]}; fi
 
@@ -93,6 +81,24 @@ check() {
     echo "the subject has $(length "$subject") characters, at most $max_length are allowed"
   fi
   if [[ $subject == *. ]]; then echo "the subject ends with a period"; fi
+}
+
+# check MESSAGE AUTHOR: prints one line for each problem.
+check() {
+  local author=$2 line i count=0
+  local breaking_mark="" breaking_footer="" signed=""
+  local lines=() paragraph=()
+  while IFS= read -r line; do
+    lines[count]=$line
+    count=$((count + 1))
+  done <<<"$1"
+
+  if [[ -z ${lines[0]} ]]; then
+    echo "the message is empty"
+    return
+  fi
+
+  check_subject "${lines[0]}"
   if [[ -n ${lines[1]:-} ]]; then echo "an empty line must follow the subject"; fi
 
   for ((i = 1; i <= count; i++)); do
@@ -113,17 +119,30 @@ check() {
   fi
 }
 
-# report NAME MESSAGE AUTHOR
-report() {
-  local problems line
-  problems=$(check "$2" "$3")
+check_title() {
+  local breaking_mark
+  if [[ $1 == *$'\n'* ]]; then echo "a title has only one line"; fi
+  check_subject "$1"
+}
+
+# refuse WHAT PROBLEMS: fails if there are any.
+refuse() {
+  local problems=$2 line
   [[ -n $problems ]] || return 0
   {
-    echo "Commit message refused: $1"
+    echo "$1"
     while IFS= read -r line; do echo "  - $line"; done <<<"$problems"
     echo "The rules are in CONTRIBUTING.md."
   } >&2
   return 1
+}
+
+# report NAME MESSAGE AUTHOR
+report() {
+  local problems
+  # Without "return" a check that breaks would count as one without problems.
+  problems=$(check "$2" "$3") || return
+  refuse "Commit message refused: $1" "$problems"
 }
 
 # show FORMAT COMMIT
@@ -159,10 +178,14 @@ range)
   done
   exit "$failed"
   ;;
+title)
+  problems=$(check_title "$2")
+  refuse "Title refused: $2" "$problems"
+  ;;
 types) tr ' ' '\n' <<<"$types" ;;
 scopes) tr ' ' '\n' <<<"$scopes" ;;
 *)
-  echo "Usage: check-commit.sh message FILE | range RANGE | types | scopes" >&2
+  echo "Usage: check-commit.sh message FILE | range RANGE | title TEXT | types | scopes" >&2
   exit 2
   ;;
 esac

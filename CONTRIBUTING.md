@@ -29,7 +29,7 @@ Issues and pull requests are welcome. For anything larger than a fix, open an is
 
 Sign off every commit with `git commit -s`. It certifies the [Developer Certificate of Origin](https://developercertificate.org/). There is no contributor license agreement.
 
-`mise run setup` installs a Git hook that checks these rules when you commit. Git skips the hook for some commands, such as `git revert`. Before a push, `scripts/check-commit.sh range main..HEAD` checks the whole branch.
+`mise run setup` installs a Git hook that checks these rules when you commit. Git skips the hook for some commands, such as `git revert`. Before a push, `scripts/check-commit.sh range main..HEAD` checks the whole branch. CI checks the branch and the title of the pull request.
 
 ## Pull requests
 

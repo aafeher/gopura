@@ -307,3 +307,46 @@ accepted() {
   [ "$status" -eq 1 ]
   [ -z "$(ls shared)" ]
 }
+
+# Titles of pull requests
+
+@test "refuses a title that breaks the rules of a subject" {
+  for title in "Add a thing" "feature: add a thing" "feat(kitchen): add a thing" "feat: add a thing." "" \
+    "docs: $(printf 'a%.0s' {1..67})"; do
+    run "$scripts/check-commit.sh" title "$title"
+    refused "Title refused"
+  done
+}
+
+@test "refuses a title with a second line" {
+  run "$scripts/check-commit.sh" title $'feat: add a thing\n\nSigned-off-by: Eve <eve@example.com>'
+  refused "one line"
+}
+
+@test "a title is never run as a command" {
+  # shellcheck disable=SC2016 # The commands must arrive as text.
+  run "$scripts/check-commit.sh" title 'feat: add $(touch run) `touch run`; touch run'
+  accepted
+  [ ! -e run ]
+}
+
+@test "accepts a title without a sign-off, also with a mark for a breaking change" {
+  for title in "feat: add a thing" "feat(api)!: remove a thing" "chore(deps): update a thing (#12)"; do
+    run "$scripts/check-commit.sh" title "$title"
+    accepted
+  done
+}
+
+@test "nothing is accepted if the check itself breaks" {
+  # shellcheck disable=SC2016 # The copy must read the variable, not this test.
+  sed 's/^check_subject() {$/& : "$not_set"/' "$scripts/check-commit.sh" >broken.sh
+  chmod +x broken.sh
+  printf 'feat: add a thing\n\n%s\n' "$signoff" >message
+  git commit -q --allow-empty --file message
+  for mode in "message message" "range HEAD" "title title"; do
+    # shellcheck disable=SC2086 # Two words.
+    run ./broken.sh $mode
+    [ "$status" -ne 0 ]
+    [[ $output == *not_set* ]]
+  done
+}
