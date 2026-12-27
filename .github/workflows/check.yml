@@ -23,13 +23,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Code and texts, task: check, os: ubuntu-26.04 }
-          - { name: Go tests, task: "test:go", os: ubuntu-26.04 }
-          - { name: Interface tests, task: "test:web", os: ubuntu-26.04 }
-          - { name: Script tests, task: "test:scripts", os: ubuntu-26.04 }
-          - { name: Script tests on macOS, task: "test:scripts", os: macos-26 }
-          - { name: Browser tests, task: e2e, os: ubuntu-26.04 }
-    runs-on: ${{ matrix.os }}
+          - { name: Code and texts, task: check }
+          - { name: Go tests, task: "test:go" }
+          - { name: Interface tests, task: "test:web" }
+          - { name: Script tests, task: "test:scripts" }
+          - { name: Browser tests, task: e2e }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+      - run: mise run "$TASK"
+        env:
+          TASK: ${{ matrix.task }}
+
+  # Only after a merge: GitHub has few of these machines, and a pull request must not wait for one.
+  macos:
+    name: Script tests on macOS
+    if: github.event_name == 'push'
+    runs-on: macos-26
     timeout-minutes: 20
     permissions:
       contents: read
@@ -41,15 +59,12 @@ jobs:
         with:
           version: 2026.12.19
       - name: Use the Bash that macOS ships
-        if: runner.os == 'macOS'
         run: |
           mkdir "$RUNNER_TEMP/bash"
           ln -s /bin/bash "$RUNNER_TEMP/bash/bash"
           echo "$RUNNER_TEMP/bash" >>"$GITHUB_PATH"
           /bin/bash --version | grep -F 'version 3.2.'
-      - run: mise run "$TASK"
-        env:
-          TASK: ${{ matrix.task }}
+      - run: mise run test:scripts
 
   # The rule for main requires this one, so that it does not have to change with the list above.
   all:

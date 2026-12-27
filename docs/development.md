@@ -163,10 +163,9 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 
 Some do not run yet: 6 and 10 come with the rest of M0.8, the contract tests of 3 with the sign-in engine in M1.2, 7 with the first own images in M1.1 and M1.2, 5 with M2.6, because it needs a release.
 
-- The tests of the scripts also run on macOS, with the Bash 3.2 that it ships.
-- The rule for `main` requires two checks: "All checks", which waits for all the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
+- The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
 - Workflows get no secret and may only read. `mise run check` checks them with actionlint and zizmor.
-- After a merge everything except "Title and commits" runs on `main` again. A pull request does not have to be based on the newest `main`.
+- After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships, because these machines are scarce. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
 
 ## Dependencies
 
