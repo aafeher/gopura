@@ -21,6 +21,7 @@ const usage = `Usage: gopura COMMAND
 Commands:
   serve     Run the portal
   migrate   Create or update the database
+  health    Ask the running portal whether it is ready
   version   Print the version
   help      Print this text
 `
@@ -54,6 +55,8 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 		return runServe(ctx, environ, stdout, stderr)
 	case "migrate":
 		return runMigrate(ctx, environ, stdout, stderr)
+	case "health":
+		return runHealth(ctx, environ, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintf(stdout, "gopura %s %s\n", version(), runtime.Version())
 	case "help", "-h", "--help":
@@ -81,6 +84,19 @@ func runMigrate(ctx context.Context, environ []string, stdout, stderr io.Writer)
 	}
 	logger := newLogger(stdout, cfg.LogLevel)
 	return finish(logger, store.Migrate(ctx, cfg.Database, logger))
+}
+
+func runHealth(ctx context.Context, environ []string, stdout, stderr io.Writer) int {
+	cfg, err := config.LoadHealth(environ)
+	if err != nil {
+		return refuseSettings(stderr, err)
+	}
+	if err := checkHealth(ctx, cfg.InternalListen); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gopura: %v\n", err)
+		return exitFailure
+	}
+	_, _ = fmt.Fprintln(stdout, "ready")
+	return 0
 }
 
 func newLogger(w io.Writer, level slog.Level) *slog.Logger {

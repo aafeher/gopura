@@ -96,7 +96,7 @@ Never reachable from outside: the admin console and admin API, the `master` real
 | `locales/`                              | Texts of the portal and the e-mails, one folder per language                           |
 | `web/`                                  | Vue interface, embedded in the binary                                                  |
 | `keycloak/`                             | Image definition and theme                                                             |
-| `deploy/`                               | Proxy and database configuration, backup and restore scripts                           |
+| `deploy/`                               | Proxy and database configuration, image of the portal, backup and restore scripts      |
 | `examples/app/`                         | Small OIDC application for tests, and a starting point for in-house applications       |
 | `scripts/`                              | Checks and helpers for development, not needed by operators                            |
 | `compose.yaml`, `setup.sh`, `update.sh` | All an operator needs at the top level                                                 |

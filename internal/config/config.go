@@ -58,6 +58,25 @@ func LoadMigrate(environ []string) (Migrate, error) {
 	return c, nil
 }
 
+// Health holds the settings of the command health.
+type Health struct {
+	// InternalListen is the address on which the running portal answers health checks.
+	InternalListen string
+}
+
+// LoadHealth reads the settings of the command health, in the same way as Load. It needs no database.
+func LoadHealth(environ []string) (Health, error) {
+	r := newReader(environ)
+	c := Health{InternalListen: r.internalListen()}
+	if strings.HasSuffix(c.InternalListen, ":0") {
+		r.fail("GOPURA_INTERNAL_LISTEN: the port 0 does not say where the portal answers")
+	}
+	if err := r.err(); err != nil {
+		return Health{}, err
+	}
+	return c, nil
+}
+
 // Config holds the settings of the portal.
 type Config struct {
 	// Listen is the address for the proxy.
@@ -74,7 +93,7 @@ func Load(environ []string) (Config, error) {
 	r := newReader(environ)
 	c := Config{
 		Listen:         r.address("GOPURA_LISTEN", "127.0.0.1:8080"),
-		InternalListen: r.address("GOPURA_INTERNAL_LISTEN", "127.0.0.1:8081"),
+		InternalListen: r.internalListen(),
 		Database:       r.database(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
@@ -233,6 +252,10 @@ func checkDatabaseURL(value string) error {
 		return errors.New("sslmode must be verify-full, or disable if the database is on the same server")
 	}
 	return nil
+}
+
+func (r *reader) internalListen() string {
+	return r.address("GOPURA_INTERNAL_LISTEN", "127.0.0.1:8081")
 }
 
 func (r *reader) address(name, fallback string) string {

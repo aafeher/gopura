@@ -268,3 +268,30 @@ func TestLoadMigrateRefusesVariablesOfTheDriver(t *testing.T) {
 		t.Errorf("error = %v, want it to name PGPORT", err)
 	}
 }
+
+func TestLoadHealthRefuses(t *testing.T) {
+	tests := map[string]struct{ variable, want string }{
+		"a free port":        {"GOPURA_INTERNAL_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN"},
+		"no port":            {"GOPURA_INTERNAL_LISTEN=127.0.0.1", "GOPURA_INTERNAL_LISTEN"},
+		"an unknown setting": {"GOPURA_INTERNAL_LISTENS=127.0.0.1:1", "unknown setting"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadHealth([]string{test.variable}); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("error = %v, want it to contain %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestLoadHealthNeedsNoDatabase(t *testing.T) {
+	for want, environ := range map[string][]string{
+		"127.0.0.1:8081": nil,
+		":9000":          {"GOPURA_INTERNAL_LISTEN=:9000"},
+	} {
+		c, err := LoadHealth(environ)
+		if err != nil || c.InternalListen != want {
+			t.Errorf("LoadHealth(%q) = %+v, %v, want %s", environ, c, err, want)
+		}
+	}
+}

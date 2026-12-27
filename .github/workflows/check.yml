@@ -29,7 +29,14 @@ jobs:
           - { name: Script tests, task: "test:scripts" }
           - { name: Browser tests, task: e2e }
           - { name: Vulnerabilities and licenses, task: scan }
-    runs-on: ubuntu-26.04
+          # Each image is built and started on a computer of its own architecture.
+          - { name: Image for amd64, task: "test:image" }
+          - {
+              name: Image for arm64,
+              task: "test:image",
+              runner: ubuntu-26.04-arm,
+            }
+    runs-on: ${{ matrix.runner || 'ubuntu-26.04' }}
     timeout-minutes: 20
     permissions:
       contents: read

@@ -76,6 +76,15 @@ depends = ["deps"]
 dir = "web"
 run = "node_modules/.bin/vite build --logLevel warn"
 
+[tasks."build:image"]
+description = "Build the image of the portal as gopura:local. Needs Docker."
+run = "docker build --load --file deploy/portal/Dockerfile --tag gopura:local ."
+
+[tasks."test:image"]
+description = "Test the image of the portal"
+depends = ["build:image"]
+run = "bats scripts/image"
+
 [tasks.e2e]
 description = "Test the built program in a browser"
 # By default the installation deletes browsers of other projects.
