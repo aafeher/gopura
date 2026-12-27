@@ -68,11 +68,12 @@ Check both with every dependency update. The holds are also set in [`.github/ren
 ## API conventions
 
 - Under `/api/v1`. Plural nouns, `kebab-case` paths, `camelCase` fields.
-- Errors follow RFC 9457 with a stable `code`, for example `access.self_approval`. Texts belong to the interface.
+- Errors follow RFC 9457 with a stable `code`, for example `access.self_approval`. `internal/api/problem.go` lists them. Texts belong to the interface.
+- An error that is not such a problem answers 500, and only the log contains it. Wrong input is named by its place, and its value is never repeated.
 - Lists use cursors, not page numbers. Filters are explicit parameters.
 - Changing an object requires its `version`. A conflict answers 409.
 - Creating can be repeated safely with an `Idempotency-Key`.
-- Every operation declares its permission.
+- Every operation declares its permission. Without one the program does not start.
 - The OpenAPI file and the client are generated and committed. CI fails if they are outdated.
 
 ## Database conventions

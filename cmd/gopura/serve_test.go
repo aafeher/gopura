@@ -72,7 +72,7 @@ func start(t *testing.T, s *servers) (stop context.CancelFunc, result <-chan err
 }
 
 func TestHealthIsNotOnThePublicAddress(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,21 +171,21 @@ func TestStopGivesUpAfterTheTimeout(t *testing.T) {
 }
 
 func TestListenRefusesAnAddressInUse(t *testing.T) {
-	first, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
+	first, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.close()
-	free, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
+	free, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
 	free.close()
 	taken := config.Config{Listen: free.public.Addr().String(), InternalListen: first.internal.Addr().String()}
-	if _, err := listen(t.Context(), taken, quiet(), publicHandler(), reachable); err == nil {
+	if _, err := listen(t.Context(), taken, quiet(), publicHandler(quiet()), reachable); err == nil {
 		t.Error("no error")
 	}
-	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler(), reachable)
+	again, err := listen(t.Context(), config.Config{Listen: taken.Listen, InternalListen: "127.0.0.1:0"}, quiet(), publicHandler(quiet()), reachable)
 	if err != nil {
 		t.Fatalf("the public address was not released: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestListenRefusesAnAddressInUse(t *testing.T) {
 }
 
 func TestRunEndsWhenOneServerFails(t *testing.T) {
-	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(), reachable)
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestRunEndsWhenOneServerFails(t *testing.T) {
 }
 
 func TestServersHaveTimeouts(t *testing.T) {
-	server := (&servers{logger: quiet()}).newServer(publicHandler())
+	server := (&servers{logger: quiet()}).newServer(publicHandler(quiet()))
 	for name, timeout := range map[string]time.Duration{
 		"ReadHeaderTimeout": server.ReadHeaderTimeout,
 		"ReadTimeout":       server.ReadTimeout,
@@ -272,5 +272,23 @@ func TestServeRefusesTheOwnerOfTheDatabase(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "it owns tables") {
 		t.Errorf("log = %q, want the reason", stdout.String())
+	}
+}
+
+func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
+	s, err := listen(t.Context(), anyPort, quiet(), publicHandler(quiet()), reachable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, result := start(t, s)
+	if code, err := get(t, s.public.Addr(), "/api/v1/session"); err != nil || code != http.StatusUnauthorized {
+		t.Errorf("public = %d, %v, want 401", code, err)
+	}
+	if code, err := get(t, s.internal.Addr(), "/api/v1/session"); err != nil || code != http.StatusNotFound {
+		t.Errorf("internal = %d, %v, want 404", code, err)
+	}
+	stop()
+	if err := <-result; err != nil {
+		t.Errorf("run() = %v", err)
 	}
 }
