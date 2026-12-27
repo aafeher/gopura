@@ -46,7 +46,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 ## Everyday tasks
 
-All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+All tasks except `dev` exist. So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy and shell scripts. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task             | Does                                                       |
 | ---------------- | ---------------------------------------------------------- |

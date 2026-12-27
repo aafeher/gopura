@@ -52,8 +52,8 @@ The command `gopura migrate` creates or updates the tables and then ends. It can
 The database:
 
 - `sslmode` is `verify-full`, or `disable` if the database runs on the same server. Other modes are refused, and so are the variables of PostgreSQL clients, such as `PGPORT`. `sslrootcert` can name a file with the certificate authority.
-- `migrate` signs in as the owner of the database, `gopura`. `serve` uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both. If it fails, a restart does not repair the database. Its message says how to continue.
-- On a database server of your own, create the database and both roles in the same way. The name `gopura_app` is fixed, because migrations grant rights to it.
+- `migrate` signs in as the owner of the database, `gopura`. `serve` uses `gopura_app`, which cannot change tables. [`deploy/postgres/init.sh`](../deploy/postgres/init.sh) creates both, and the role and database `keycloak` for the sign-in engine. No role can enter the database of the other service. If the script fails, a restart does not repair the databases. Its message says how to continue.
+- On a database server of your own, create the databases and roles in the same way. The name `gopura_app` is fixed, because migrations grant rights to it.
 
 Health checks on the internal address:
 

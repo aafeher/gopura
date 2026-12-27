@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -201,20 +202,8 @@ func TestTheInitScriptPreparesTheDatabase(t *testing.T) {
 	if _, err := app.Exec(t.Context(), "create temporary table other (id int)"); err == nil {
 		t.Error("the running role may create temporary tables")
 	}
-	var reachable []string
-	rows, err := app.Query(t.Context(), `select datname from pg_database
-		where datname in ('postgres', 'template1') and has_database_privilege(datname, 'connect')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reachable, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-		t.Fatal(err)
-	}
-	if len(reachable) != 0 {
-		t.Errorf("the running role may enter other databases: %v", reachable)
-	}
 	var powerful []string
-	rows, err = app.Query(t.Context(), `select rolname from pg_roles where rolname like 'gopura%'
+	rows, err := app.Query(t.Context(), `select rolname from pg_roles where (rolname like 'gopura%' or rolname = 'keycloak')
 		and (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls)`)
 	if err != nil {
 		t.Fatal(err)
@@ -224,5 +213,38 @@ func TestTheInitScriptPreparesTheDatabase(t *testing.T) {
 	}
 	if len(powerful) != 0 {
 		t.Errorf("roles with rights over the whole server: %v", powerful)
+	}
+}
+
+func TestEveryRoleEntersOnlyItsOwnDatabase(t *testing.T) {
+	db, engine := storetest.Installed(t), storetest.SignInEngine(t)
+	for role, test := range map[string]struct {
+		database config.Database
+		own      string
+	}{
+		"gopura":     {db.Owner, "gopura"},
+		"gopura_app": {db.App, "gopura"},
+		"keycloak":   {engine, "keycloak"},
+	} {
+		rows, err := storetest.Connect(t, test.database).Query(t.Context(),
+			`select datname from pg_database where datallowconn and has_database_privilege(datname, 'connect')
+			and datname not like 'test_%'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reachable, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(reachable, []string{test.own}) {
+			t.Errorf("%s may enter %v, want only %s", role, reachable, test.own)
+		}
+	}
+}
+
+func TestTheSignInEngineCanCreateItsTables(t *testing.T) {
+	conn := storetest.Connect(t, storetest.SignInEngine(t))
+	if _, err := conn.Exec(t.Context(), "create table probe (id int); drop table probe"); err != nil {
+		t.Error(err)
 	}
 }

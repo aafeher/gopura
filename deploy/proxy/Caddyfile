@@ -1,0 +1,51 @@
+# The only entry point. docs/architecture.md lists the reachable paths, scripts/proxy.bats proves them.
+#
+#   GOPURA_PROXY_ADDRESS    address of the installation, for example https://gopura.example.org
+#   GOPURA_PROXY_BIND       network addresses to listen on, all if it is not set. Empty means none.
+#   GOPURA_PROXY_PORTAL     host and port of the portal
+#   GOPURA_PROXY_KEYCLOAK   host and port of the sign-in engine
+{
+	admin off
+	persist_config off
+}
+
+(forward) {
+	reverse_proxy {
+		# "to" with nothing behind it is refused, so a missing setting stops the start.
+		to {args[0]}
+		# The proxy sets For, Host and Proto itself. It would pass these on from the visitor.
+		header_up -Forwarded
+		header_up -X-Forwarded-Port
+		header_up -X-Forwarded-Prefix
+		header_up -X-Forwarded-Ssl
+	}
+}
+
+{$GOPURA_PROXY_ADDRESS} {
+	bind {$GOPURA_PROXY_BIND:0.0.0.0 [::]}
+
+	# The paths below are compared after decoding and cleaning, but the service gets the original. Whatever a service
+	# could read in another way is refused: dot segments, double slashes, parameters of a segment, backslashes, and
+	# the encoded forms of all these. A backslash arrives here encoded. The question mark ends the path.
+	@ambiguous vars_regexp {http.request.uri} (?i)^[^?]*(//|/\.\.?([/?]|$)|;|%2e|%2f|%3b|%5c|%25|%00)
+	handle @ambiguous {
+		respond 404
+	}
+
+	@engine path /realms/gopura/protocol/* /realms/gopura/login-actions/* /realms/gopura/.well-known/* /resources/*
+	handle @engine {
+		# After a change to HTTP/2 on the same connection the rules above would no longer see the paths.
+		request_header -Upgrade
+		request_header -HTTP2-Settings
+		import forward {$GOPURA_PROXY_KEYCLOAK}
+	}
+
+	@closed path /realms /realms/* /admin /admin/* /resources
+	handle @closed {
+		respond 404
+	}
+
+	handle {
+		import forward {$GOPURA_PROXY_PORTAL}
+	}
+}
