@@ -13,8 +13,15 @@ async function rules(
   return (result?.messages ?? []).map((message) => message.ruleId);
 }
 
+const open = "const open = Math.random() > 0.5;";
 test.each([
   ['<p class="ms-2 text-13 data-[state=open]:bg-raised" />', ""],
+  [
+    "<p :ui=\"{ label: 'font-medium', title: open ? 'text-fg' : '' }\" />",
+    open,
+  ],
+  ["<p />", 'defineExpose({ ui: { title: "text-fg" } });'],
+  ["<p>{{ open ?? '–' }} {{ `${open} / ${open}` }}</p>", open],
   [
     "<p :class=\"open ? 'ms-4' : 'text-start'\" />",
     "const open = Math.random() > 0.5;",
@@ -27,9 +34,24 @@ test.each([
   30_000,
 );
 
-const open = "const open = Math.random() > 0.5;";
 test.each([
   ['<p class="ml-2" />', ""],
+  ["<p>Home</p>", ""],
+  ['<p>{{ open ? `Home ${open}` : "" }}</p>', open],
+  ["<p>{{ open ? (open ? 'Home' : 'Away') : '' }}</p>", open],
+  ["<p>{{ 'Home' as string }}</p>", ""],
+  ["<p v-bind=\"{ 'aria-label': 'Home' }\" />", ""],
+  ['<p ariaLabel="Home" />', ""],
+  ['<p title="Home" />', ""],
+  ['<p aria-label="Home" />', ""],
+  ["<p>{{ 'Home' }}</p>", ""],
+  ["<p>{{ open ? 'Home' : '' }}</p>", open],
+  ["<p>{{ `Home ${open}` }}</p>", open],
+  ["<p :title=\"open ? 'Home' : undefined\" />", open],
+  ["<p :title=\"'Home ' + open\" />", open],
+  ["<p :items=\"[{ label: 'Home' }]\" />", ""],
+  ["<p />", 'const items = [{ label: "Home" }];'],
+  ["<p />", 'document.title = "Home";'],
   ['<p class="hover:-right-1" />', ""],
   ['<p class="!ml-2" />', ""],
   ['<p class="rounded-tl-card" />', ""],
@@ -60,7 +82,10 @@ test.each([
     const found = await rules(template, script);
     expect(
       found.filter(
-        (rule) => rule?.includes("no-restricted") || rule === "vue/no-v-html",
+        (rule) =>
+          rule?.includes("no-restricted") ||
+          rule === "vue/no-v-html" ||
+          rule === "vue/no-bare-strings-in-template",
       ),
     ).not.toEqual([]);
   },

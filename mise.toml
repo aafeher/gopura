@@ -77,8 +77,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code, the interface, generated code and shell scripts"
-depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:generated", "check:shell"]
+description = "Check pinned tools, format, Go code, the interface, its texts, generated code and shell scripts"
+depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:shell"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -109,6 +109,11 @@ description = "Check the code of the interface"
 depends = ["check:types"]
 dir = "web"
 run = "node_modules/.bin/eslint --max-warnings 0 ."
+
+[tasks."check:texts"]
+description = "Check that no text of the interface is missing, unused or broken"
+dir = "web"
+run = "node scripts/check-texts.ts"
 
 [tasks."check:generated"]
 description = "Check that generated code is current"
