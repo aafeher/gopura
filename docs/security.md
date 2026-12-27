@@ -93,7 +93,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - New versions wait 3 days before they are accepted. Security fixes do not wait. pnpm enforces the wait for the packages of the interface; a security fix is listed with its version under `minimumReleaseAgeExclude` in `web/pnpm-workspace.yaml` until it is old enough.
 - Install scripts of packages are blocked unless listed.
 - Every release has an SBOM, a signature and provenance.
-- Vulnerability scan on every pull request and every night. A known, reachable, fixable vulnerability of high severity blocks the release.
+- Vulnerability scan on every pull request and every night. A finding blocks every merge until it is fixed or has an exception in `osv-scanner.toml`, with a reason and an end. In Go code only what the code reaches counts, and there an exception is not possible.
 
 ## Emergency access
 

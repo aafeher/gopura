@@ -1,0 +1,47 @@
+name: Nightly
+
+# What can break without a change of ours.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+    - cron: "43 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly-${{ github.event.schedule }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Vulnerabilities and licenses
+    if: github.event.schedule != '43 3 * * 1'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+      - run: mise run scan
+
+  links:
+    name: Links to other sites
+    if: github.event.schedule != '23 2 * * *'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.19
+      - run: mise run scan:links

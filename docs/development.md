@@ -43,7 +43,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL.
 5. Run `mise run dev` and open `http://localhost:8000`.
 
-`mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
+`mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). Only govulncheck has none there: Go builds it from source and compares that with its public checksum database. `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
 ## Development environment
 
@@ -67,19 +67,20 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 
 ## Everyday tasks
 
-So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts and workflows. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task                 | Does                                              |
-| -------------------- | ------------------------------------------------- |
-| `mise run setup`     | Installs the Git hook for commit messages         |
-| `mise run dev`       | All services with hot reload                      |
-| `mise run dev:reset` | Deletes the data of the development environment   |
-| `mise run gen`       | Database code, OpenAPI file and TypeScript client |
-| `mise run check`     | Format, lint, types, licenses. Under a minute.    |
-| `mise run fmt`       | Formats all files                                 |
-| `mise run test`      | Unit and integration tests                        |
-| `mise run build`     | Static binary in `bin/`, with the interface       |
-| `mise run e2e`       | Browser tests against the full set of services    |
+| Task                 | Does                                                   |
+| -------------------- | ------------------------------------------------------ |
+| `mise run setup`     | Installs the Git hook for commit messages              |
+| `mise run dev`       | All services with hot reload                           |
+| `mise run dev:reset` | Deletes the data of the development environment        |
+| `mise run gen`       | Database code, OpenAPI file and TypeScript client      |
+| `mise run check`     | Format, lint, types, links, secrets. Under a minute.   |
+| `mise run scan`      | Known vulnerabilities and licenses, needs the internet |
+| `mise run fmt`       | Formats all files                                      |
+| `mise run test`      | Unit and integration tests                             |
+| `mise run build`     | Static binary in `bin/`, with the interface            |
+| `mise run e2e`       | Browser tests against the full set of services         |
 
 ## Backend conventions
 
@@ -161,16 +162,20 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work
 
-Some do not run yet: 6 and 10 come with the rest of M0.8, the contract tests of 3 with the sign-in engine in M1.2, 7 with the first own images in M1.1 and M1.2, 5 with M2.6, because it needs a release.
+Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 7 with the first own images in M1.1 and M1.2, 5 with M2.6, because it needs a release.
 
 - The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
+- Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.
+- The search for secrets reads every commit of the branch. If it is wrong about a line, end that line with a comment `gitleaks:allow`.
+- A package whose content ends up in the built interface belongs to `dependencies`, not `devDependencies`: the license check skips the latter.
+- Known vulnerabilities are looked up every night too, on `main`. GitHub stops such runs after 60 days without a commit.
 - Workflows get no secret and may only read. `mise run check` checks them with actionlint and zizmor.
 - After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships, because these machines are scarce. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
 
 ## Dependencies
 
 - **Allowed in the product:** Apache-2.0, MIT, BSD, ISC, MPL-2.0, PostgreSQL, Unicode, and OFL for fonts. Anything else needs a decision.
-- **Tools** that only build or test may have any open source license.
+- **Tools** that only build or test may have any open source license. This includes packages that a library of the interface needs, but that are not in the built interface. Each of them is listed in `osv-scanner.toml`: before adding one, check the built files.
 - Updates arrive as pull requests from Renovate: minor, patch and digest updates grouped weekly, major versions and lock file maintenance separately. Security updates come alone and at once. Keycloak, PostgreSQL, Caddy and Go have no automatic security alerts here, so each of their updates comes alone and at once.
 - **Keycloak** updates run the full contract, theme and end-to-end tests, with a comparison of every sign-in page before and after. Its release and upgrade notes are read each time.
 

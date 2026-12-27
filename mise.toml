@@ -21,6 +21,10 @@ caddy = "2.11.9"
 watchexec = "2.9.1"
 actionlint = "1.7.12"
 zizmor = "1.33.1"
+gitleaks = "8.30.1"
+lychee = "0.24.2"
+osv-scanner = "2.8.1"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 # Never download another Go than the pinned one.
 [env]
@@ -92,8 +96,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code, the interface, its texts, generated code, the proxy, shell scripts and workflows"
-depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:proxy", "check:shell", "check:workflows"]
+description = "Check pinned tools, format, Go code, the interface, its texts, generated code, the proxy, shell scripts, workflows, links and secrets"
+depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:proxy", "check:shell", "check:workflows", "check:links", "check:secrets"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -156,6 +160,48 @@ shfmt --diff "${files[@]}"
 [tasks."check:workflows"]
 description = "Check the GitHub workflows, also for security"
 run = ["actionlint", "zizmor --offline --no-progress --quiet .github/workflows"]
+
+[tasks."check:links"]
+description = "Check the links between the documents"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+files=()
+while IFS= read -r file; do
+  if [[ -f $file ]]; then files+=("$file"); fi
+done < <(git ls-files --cached --others --exclude-standard -- '*.md')
+lychee --offline --include-fragments --no-progress "${files[@]}"
+'''
+
+[tasks."check:secrets"]
+description = "Check that no commit of the branch and no change of a tracked file contains a secret"
+# "-m" shows what a merge adds. The secret itself is never printed.
+run = [
+  "gitleaks git --no-banner --redact --verbose --log-opts='--full-history -m HEAD' .",
+  "gitleaks git --no-banner --redact --verbose --pre-commit .",
+]
+
+[tasks.scan]
+description = "Look for known vulnerabilities and forbidden licenses. Needs the internet."
+depends = ["scan:go", "scan:packages"]
+
+[tasks."scan:go"]
+description = "Look for known vulnerabilities that the Go code reaches, also in Go itself"
+run = "govulncheck ./..."
+
+[tasks."scan:packages"]
+description = "Look for known vulnerabilities in npm packages, and for forbidden licenses in all packages"
+# The licenses are those allowed in docs/development.md. For Go only the licenses count here: this scanner does not know
+# which code is reached, and does not know the flaws of Go itself.
+env = { LICENSES = "Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0,PostgreSQL,Unicode-3.0,OFL-1.1" }
+run = [
+  "osv-scanner scan source --config osv-scanner.toml --licenses=$LICENSES --lockfile web/pnpm-lock.yaml",
+  "osv-scanner scan source --config osv-scanner.toml --licenses=$LICENSES --lockfile go.mod --x-disable-plugins vulnmatch/osvdev",
+]
+
+[tasks."scan:links"]
+description = "Check the links to other sites. Needs the internet."
+run = "git ls-files -z '*.md' | xargs -0 lychee --include-fragments --no-progress"
 
 [tasks.fmt]
 description = "Format all files"
