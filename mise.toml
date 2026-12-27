@@ -28,14 +28,20 @@ run = "scripts/install-hook.sh"
 
 [tasks.test]
 description = "Run the tests"
-depends = ["test:go", "test:scripts"]
+depends = ["test:go", "test:web", "test:scripts"]
 
 [tasks."test:go"]
 description = "Run the Go tests with the race detector"
 run = "go test -race ./..."
 
+[tasks."test:web"]
+description = "Run the tests of the interface"
+depends = ["deps"]
+run = "web/node_modules/.bin/vitest run --root web"
+
 [tasks."test:scripts"]
 description = "Run the tests of the scripts"
+depends = ["deps"]
 run = "bats scripts"
 
 [tasks.build]
@@ -44,18 +50,19 @@ env = { CGO_ENABLED = "0" }
 run = "go build -trimpath -o bin/ ./cmd/gopura"
 
 [tasks.gen]
-description = "Generate the database code"
-run = ["sqlc compile", "rm -f internal/store/generated/*.go", "sqlc generate"]
+description = "Generate the database code, the OpenAPI file and the TypeScript client"
+depends = ["deps"]
+run = ["sqlc compile", "rm -f internal/store/generated/*.go", "sqlc generate", "scripts/generate-api.sh ."]
 
 [tasks.deps]
 description = "Install the packages of the interface"
 run = "pnpm --dir web install --frozen-lockfile"
-sources = ["web/package.json", "web/pnpm-lock.yaml"]
+sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code, generated code and shell scripts"
-depends = ["check:tools", "check:format", "check:go", "check:generated", "check:shell"]
+description = "Check pinned tools, format, Go code, types of the interface, generated code and shell scripts"
+depends = ["check:tools", "check:format", "check:go", "check:types", "check:generated", "check:shell"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -70,8 +77,14 @@ run = "web/node_modules/.bin/prettier --check ."
 description = "Check Go code and the direction of imports"
 run = ["go mod tidy -diff", "golangci-lint run"]
 
+[tasks."check:types"]
+description = "Check the types of the interface"
+depends = ["deps"]
+run = "web/node_modules/.bin/tsc --project web"
+
 [tasks."check:generated"]
 description = "Check that generated code is current"
+depends = ["deps"]
 run = "scripts/check-generated.sh"
 
 [tasks."check:shell"]

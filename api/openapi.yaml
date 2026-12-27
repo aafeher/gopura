@@ -1,0 +1,94 @@
+components:
+  schemas:
+    CurrentSession:
+      additionalProperties: false
+      properties:
+        displayName:
+          description: Name of the person who is signed in
+          type: string
+      required:
+        - displayName
+      type: object
+    InputError:
+      additionalProperties: false
+      properties:
+        location:
+          description: For example body.reason or query.limit
+          type: string
+      required:
+        - location
+      type: object
+    Problem:
+      additionalProperties: false
+      properties:
+        code:
+          description: What went wrong. Stable, for programs.
+          enum:
+            - request.foreign_origin
+            - request.invalid
+            - request.malformed
+            - request.not_found
+            - request.refused
+            - request.timeout
+            - request.too_large
+            - request.unsupported_type
+            - server.failed
+            - session.missing
+          type: string
+        errors:
+          description: The parts of the request that are wrong
+          items:
+            $ref: "#/components/schemas/InputError"
+          type: array
+        status:
+          description: HTTP status
+          format: int64
+          type: integer
+        title:
+          description: Name of the HTTP status
+          type: string
+      required:
+        - status
+        - title
+        - code
+      type: object
+info:
+  title: Gopura
+  version: "1"
+openapi: 3.1.0
+paths:
+  /api/v1/session:
+    get:
+      operationId: get-session
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentSession"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Who is signed in

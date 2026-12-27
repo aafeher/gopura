@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails if the committed database code differs from what sqlc generates, including files that are no longer needed.
+# Fails if committed generated code differs from what the generators write, including files that are no longer needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,7 +12,13 @@ cp -R migrations "$work/"
 cp -R internal/store/goose.sql internal/store/queries "$work/internal/store/"
 (cd "$work" && sqlc generate)
 
-if ! diff -r "$work/internal/store/generated" internal/store/generated; then
-  echo 'The database code is outdated. Run "mise run gen" and commit the result.' >&2
+scripts/generate-api.sh "$work"
+
+outdated=0
+for path in internal/store/generated api web/src/api/generated; do
+  diff -r "$work/$path" "$path" || outdated=1
+done
+if ((outdated)); then
+  echo 'Generated code is outdated. Run "mise run gen" and commit the result.' >&2
   exit 1
 fi

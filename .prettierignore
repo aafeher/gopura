@@ -1,2 +1,4 @@
 web/pnpm-lock.yaml
 mise.lock
+api/openapi.yaml
+web/src/api/generated/

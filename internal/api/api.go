@@ -57,8 +57,20 @@ type server struct {
 func New(logger *slog.Logger) http.Handler {
 	// Nobody can sign in yet, so no request has a session.
 	s := newServer(logger, func(*http.Request) (*session, error) { return nil, nil })
-	s.registerSession()
+	s.registerAll()
 	return s.handler()
+}
+
+// Description returns the OpenAPI description of all operations, as YAML.
+func Description() ([]byte, error) {
+	s := newServer(slog.New(slog.DiscardHandler), nil)
+	s.registerAll()
+	return s.huma.OpenAPI().YAML()
+}
+
+// registerAll adds every operation, so that the description contains what the program answers.
+func (s *server) registerAll() {
+	s.registerSession()
 }
 
 func newServer(logger *slog.Logger, identify identify) *server {
