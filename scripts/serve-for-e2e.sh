@@ -20,6 +20,7 @@ trap 'exit 0' INT TERM
 
 echo owner-of-e2e >"$work/owner"
 echo app-of-e2e >"$work/app"
+echo keycloak-of-e2e >"$work/keycloak"
 # The user of the database in the container has another number.
 chmod 755 "$work"
 chmod 644 "$work"/*
@@ -31,6 +32,7 @@ docker run --detach --name "$container" --publish 127.0.0.1::5432 \
   --env POSTGRES_PASSWORD=superuser-of-e2e \
   --env GOPURA_OWNER_PASSWORD_FILE=/passwords/owner \
   --env GOPURA_APP_PASSWORD_FILE=/passwords/app \
+  --env KEYCLOAK_PASSWORD_FILE=/passwords/keycloak \
   --volume "$work:/passwords:ro" \
   --volume "$PWD/deploy/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro" \
   "$image" >/dev/null &

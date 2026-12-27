@@ -17,6 +17,7 @@ shfmt = "3.15.0"
 bats = "1.14.0"
 golangci-lint = "2.16.0"
 sqlc = "1.32.0"
+caddy = "2.11.9"
 
 # Never download another Go than the pinned one.
 [env]
@@ -77,8 +78,8 @@ sources = ["web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"]
 outputs = ["web/node_modules/.modules.yaml"]
 
 [tasks.check]
-description = "Check pinned tools, format, Go code, the interface, its texts, generated code and shell scripts"
-depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:shell"]
+description = "Check pinned tools, format, Go code, the interface, its texts, generated code, the proxy and shell scripts"
+depends = ["check:tools", "check:format", "check:go", "check:types", "check:web", "check:texts", "check:generated", "check:proxy", "check:shell"]
 
 [tasks."check:tools"]
 description = "Check that mise.lock matches mise.toml"
@@ -120,6 +121,10 @@ description = "Check that generated code is current"
 depends = ["deps"]
 run = "scripts/check-generated.sh"
 
+[tasks."check:proxy"]
+description = "Check the format of the proxy configuration"
+run = "caddy fmt --diff deploy/proxy/Caddyfile"
+
 [tasks."check:shell"]
 description = "Check shell scripts"
 run = '''
@@ -142,6 +147,7 @@ run = '''
 set -euo pipefail
 web/node_modules/.bin/prettier --write --log-level warn .
 golangci-lint fmt
+caddy fmt --overwrite deploy/proxy/Caddyfile
 files=()
 while IFS= read -r file; do
   if [[ -f $file ]]; then files+=("$file"); fi

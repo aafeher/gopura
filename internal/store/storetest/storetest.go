@@ -28,9 +28,10 @@ import (
 var dockerfile string
 
 const (
-	adminPassword = "admin-test"
-	ownerPassword = "owner-test"
-	appPassword   = "app-test"
+	adminPassword    = "admin-test"
+	ownerPassword    = "owner-test"
+	appPassword      = "app-test"
+	keycloakPassword = "keycloak-test"
 )
 
 // Database is an empty database for one test.
@@ -86,6 +87,16 @@ func Installed(t *testing.T) Database {
 		Owner: database(address, "gopura", ownerPassword, "gopura"),
 		App:   database(address, "gopura_app", appPassword, "gopura"),
 	}
+}
+
+// SignInEngine returns the database that deploy/postgres/init.sh created for the sign-in engine.
+func SignInEngine(t *testing.T) config.Database {
+	t.Helper()
+	address, err := server()
+	if err != nil {
+		t.Fatalf("start PostgreSQL, is Docker running? %v", err)
+	}
+	return database(address, "keycloak", keycloakPassword, "keycloak")
 }
 
 // Connect opens a connection that is closed after the test.
@@ -145,15 +156,17 @@ func startServer() (string, error) {
 
 	ctx := context.Background()
 	container, err := testcontainers.Run(ctx, strings.TrimSpace(image),
-		testcontainers.WithEnv(map[string]string{
+		testcontainers.WithEnv(map[string]string{ //nolint:gosec // Passwords of a throwaway database, and paths of files.
 			"POSTGRES_PASSWORD":          adminPassword,
 			"GOPURA_OWNER_PASSWORD_FILE": "/run/owner",
 			"GOPURA_APP_PASSWORD_FILE":   "/run/app",
+			"KEYCLOAK_PASSWORD_FILE":     "/run/keycloak",
 		}),
 		testcontainers.WithFiles(
 			testcontainers.ContainerFile{Reader: script, ContainerFilePath: "/docker-entrypoint-initdb.d/init.sh", FileMode: 0o755},
 			testcontainers.ContainerFile{Reader: strings.NewReader(ownerPassword + "\n"), ContainerFilePath: "/run/owner", FileMode: 0o444},
 			testcontainers.ContainerFile{Reader: strings.NewReader(appPassword + "\n"), ContainerFilePath: "/run/app", FileMode: 0o444},
+			testcontainers.ContainerFile{Reader: strings.NewReader(keycloakPassword + "\n"), ContainerFilePath: "/run/keycloak", FileMode: 0o444},
 		),
 		testcontainers.WithCmdArgs("-c", "fsync=off"),
 		testcontainers.WithExposedPorts("5432/tcp"),

@@ -36,19 +36,19 @@ Gopura is the source of what **should** be true, Keycloak of what **is** true. A
 
 ## Reachable paths
 
-Everything runs on one host name. The proxy normalizes the path first, then applies an allowlist. Everything else is answered with 404.
+Everything runs on one host name. The proxy normalizes the path first, then applies an allowlist. Everything else is answered with 404, and so is a path that a service could read differently: with dot segments, double slashes, `;`, backslashes, or an encoded dot, slash, `;`, backslash, percent sign or NUL. The rules are in [`deploy/proxy/Caddyfile`](../deploy/proxy/Caddyfile).
 
-| Path                                                    | Goes to    |
-| ------------------------------------------------------- | ---------- |
-| `/realms/gopura/protocol/`                              | `keycloak` |
-| `/realms/gopura/login-actions/`                         | `keycloak` |
-| `/realms/gopura/.well-known/`                           | `keycloak` |
-| `/resources/`                                           | `keycloak` |
-| Everything outside `/realms/`, `/admin/`, `/resources/` | `gopura`   |
+| Path                                                 | Goes to    |
+| ---------------------------------------------------- | ---------- |
+| `/realms/gopura/protocol/`                           | `keycloak` |
+| `/realms/gopura/login-actions/`                      | `keycloak` |
+| `/realms/gopura/.well-known/`                        | `keycloak` |
+| `/resources/`                                        | `keycloak` |
+| Everything outside `/realms`, `/admin`, `/resources` | `gopura`   |
 
 Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only.
 
-An automated test walks through every sign-in page to prove the list complete, and through encoded and `..` variants to prove it tight.
+`scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight. A test that walks through every sign-in page to prove it complete comes with [M1.2](../ROADMAP.md#m1-one-application-end-to-end).
 
 ## Main flows
 
