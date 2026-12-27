@@ -1,17 +1,36 @@
 #!/usr/bin/env bash
-# Creates the databases of the portal and of the sign-in engine, and their roles. The PostgreSQL image runs this once, on an empty data folder.
-# It can be repeated: it adds what is missing and sets the passwords again.
+# Creates the databases of the portal and of the sign-in engine, and their roles. The PostgreSQL image can run this once,
+# on an empty data folder.
+# It can be repeated: it adds what is missing and sets the passwords again. With PGHOST it works from another container,
+# as compose.yaml does at every start.
 #
 #   GOPURA_OWNER_PASSWORD_FILE   password of gopura, which owns the database and runs migrations
 #   GOPURA_APP_PASSWORD_FILE     password of gopura_app, which runs the portal
 #   KEYCLOAK_PASSWORD_FILE       password of keycloak, which owns the database of the sign-in engine
+#   POSTGRES_PASSWORD_FILE       with PGHOST: password of the superuser
 set -euo pipefail
 
 fail() {
   echo "$1" >&2
+  if [[ -n ${PGHOST:-} ]]; then
+    if [[ ${2:-} == unreachable ]]; then
+      echo "If secrets/ was made again or is an old copy, bring back the one that belongs to this database." >&2
+      echo "If this installation has never worked, its first start was probably interrupted. Then delete the database:" >&2
+      echo "docker compose down --volumes" >&2
+      echo "Never do that with an installation that has worked: all data would be lost." >&2
+    fi
+    echo "The databases are not ready. Correct the problem, then start again." >&2
+    exit 1
+  fi
   echo "The databases are not ready, and a restart does not repair them." >&2
   echo "Correct the problem, then run $0 again inside the database container." >&2
   exit 1
+}
+
+# psql ends with 2 if there is no connection.
+refused() {
+  if (($1 == 2)); then fail "PostgreSQL refused the connection, see above." unreachable; fi
+  fail "PostgreSQL refused a step, see above."
 }
 
 # Sets the variable $1 to the content of the file that the variable $2 names, without line ends, like the portal does.
@@ -28,10 +47,14 @@ owner_password="" app_password="" keycloak_password=""
 read_password owner_password GOPURA_OWNER_PASSWORD_FILE
 read_password app_password GOPURA_APP_PASSWORD_FILE
 read_password keycloak_password KEYCLOAK_PASSWORD_FILE
+if [[ -n ${PGHOST:-} ]]; then
+  read_password PGPASSWORD POSTGRES_PASSWORD_FILE
+  export PGPASSWORD
+fi
 
 # The passwords go through the environment, because every user can read the arguments of a process.
 OWNER_PASSWORD=$owner_password APP_PASSWORD=$app_password KEYCLOAK_PASSWORD=$keycloak_password \
-  psql --no-psqlrc --set=ON_ERROR_STOP=1 --username="${POSTGRES_USER:-postgres}" --dbname=postgres <<'SQL' || fail "PostgreSQL refused a step, see above."
+  psql --no-psqlrc --set=ON_ERROR_STOP=1 --username="${POSTGRES_USER:-postgres}" --dbname=postgres <<'SQL' || refused $?
 -- Keep the passwords out of the server log, even if a statement fails.
 set log_statement = 'none';
 set log_min_error_statement = 'panic';

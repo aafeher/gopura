@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# Prepares an installation: asks for what it cannot know, and makes .env, secrets/ and data/.
+# It can be run again. It adds what is missing and never changes what is there, except for secrets/keycloak.conf, which it
+# always derives from the password.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: ./setup.sh [OPTION...]
+
+Prepares an installation. Asks for every answer that is not given as an option.
+
+  --host NAME               host name of the installation, for example gopura.example.org
+  --certificate TYPE        automatic, own or behind-proxy, see docs/operations.md
+  --certificate-file FILE   with own: the certificate and its intermediates, as PEM
+  --key-file FILE           with own: the private key, as PEM
+  --trusted-proxy ADDRESS   with behind-proxy: address or network of the proxy that handles TLS. "local" if it runs on
+                            this server, outside of a container
+  --help                    print this text
+EOF
+}
+
+fail() {
+  printf '%s\n' "$@" >&2
+  exit 1
+}
+
+host="" certificate="" certificate_file="" key_file="" trusted_proxy=""
+while (($# > 0)); do
+  case $1 in
+  --help | -h)
+    usage
+    exit 0
+    ;;
+  --host | --certificate | --certificate-file | --key-file | --trusted-proxy)
+    [[ -n ${2:-} ]] || fail "$1 needs a value." "./setup.sh --help lists the options."
+    name=${1#--}
+    printf -v "${name//-/_}" '%s' "$2"
+    shift 2
+    ;;
+  *) fail "Unknown option: $1" "./setup.sh --help lists the options." ;;
+  esac
+done
+
+# Paths in the answers count from where the person is, everything else from this folder.
+start=$PWD
+absolute() { if [[ $1 == /* ]]; then printf '%s' "$1"; else printf '%s/%s' "$start" "$1"; fi; }
+cd "$(dirname "${BASH_SOURCE[0]}")"
+umask 077
+
+command -v docker >/dev/null || fail "Docker is missing. Install Docker Engine: https://docs.docker.com/engine/install/"
+docker compose version >/dev/null 2>&1 || fail "The Compose plugin of Docker is missing: https://docs.docker.com/compose/install/linux/"
+docker info >/dev/null 2>&1 || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
+
+# Prints the value of a setting in .env.
+setting() { if [[ -f .env ]]; then sed -n "s/^$1=//p" .env | tail -n 1; fi; }
+
+# ask VARIABLE SETTING OPTION QUESTION CHECK [DEFAULT]: takes the answer from .env, from the option or from the person.
+ask() {
+  local variable=$1 setting=$2 option=$3 question=$4 check=$5 default=${6:-} given=${!1} present problem
+  present=$(setting "$setting")
+  if [[ -n $present ]]; then
+    problem=$("$check" "$present")
+    [[ -z $problem ]] || fail "$setting in .env: $problem" "Write it without quotes."
+    if [[ -n $given && $given != "$present" ]]; then
+      fail "$setting is already \"$present\" in .env, and setup.sh changes nothing that is there." "Edit .env to change it."
+    fi
+    printf -v "$variable" '%s' "$present"
+    return
+  fi
+  if [[ -n $given ]]; then
+    problem=$("$check" "$given")
+    [[ -z $problem ]] || fail "$option: $problem"
+    return
+  fi
+  [[ -t 0 ]] || fail "$option is missing, and nobody can be asked." "./setup.sh --help lists the options."
+  while true; do
+    read -r -p "$question${default:+ [$default]}: " given || fail "" "Stopped. Nothing is lost, run ./setup.sh again."
+    given=${given:-$default}
+    problem=$("$check" "$given")
+    if [[ -z $problem ]]; then break; fi
+    echo "  $problem"
+  done
+  printf -v "$variable" '%s' "$given"
+}
+
+# The checks print what is wrong, or nothing.
+check_host() {
+  local label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+  if [[ $1 =~ ^[0-9.]+$ || ! $1 =~ ^$label(\.$label)*$ || ${#1} -gt 253 ]]; then
+    echo "\"$1\" is not a host name like gopura.example.org. Leave out https:// and the port, and use small letters."
+  fi
+}
+
+check_certificate() {
+  case $1 in
+  automatic | own | behind-proxy) ;;
+  *) echo "\"$1\" is none of automatic, own, behind-proxy." ;;
+  esac
+}
+
+# One address or network, not all of them.
+is_address() {
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])' rest
+  if [[ $1 =~ ^$octet(\.$octet){3}(/([1-9]|[12][0-9]|3[0-2]))?$ ]]; then return; fi
+  if [[ ! $1 =~ ^([0-9a-fA-F:]+)(/([1-9][0-9]?|1[01][0-9]|12[0-8]))?$ ]]; then return 1; fi
+  rest=${BASH_REMATCH[1]}
+  local group='[0-9a-fA-F]{1,4}'
+  if [[ $rest == *::* ]]; then
+    # "::" stands for at least one group of zeros, and may occur once.
+    [[ ${rest/::/} != *::* && ${rest/::/:0:} =~ ^:?$group(:$group){0,7}:?$ ]]
+  else
+    [[ $rest =~ ^$group(:$group){7}$ ]]
+  fi
+}
+
+# Several, separated by spaces.
+check_addresses() {
+  local address
+  for address in $1; do
+    if ! is_address "$address"; then
+      echo "\"$address\" is neither an address like 192.0.2.10, nor a network like 192.0.2.0/24, nor local."
+      return
+    fi
+  done
+}
+
+check_subnet() {
+  if [[ $1 != *.*/* ]] || ! is_address "$1"; then echo "\"$1\" is not a network like 198.18.71.0/28."; fi
+}
+
+check_pem_certificate() { check_pem "$(absolute "$1")" 'CERTIFICATE'; }
+check_pem_key() { check_pem "$(absolute "$1")" '[A-Z ]*PRIVATE KEY'; }
+check_pem() {
+  if [[ ! -r $1 || -d $1 ]]; then
+    echo "The file \"$1\" cannot be read."
+  elif grep -q 'ENCRYPTED' -- "$1"; then
+    echo "$1 is protected with a password. The proxy needs a key without one."
+  elif ! grep -q -e "^-----BEGIN $2-----" -- "$1"; then
+    echo "$1 does not contain what is needed, in the format PEM."
+  fi
+}
+
+subnet=$(setting GOPURA_SUBNET)
+subnet=${subnet:-198.18.71.0/28}
+problem=$(check_subnet "$subnet")
+[[ -z $problem ]] || fail "GOPURA_SUBNET in .env: $problem" "Write it without quotes."
+# Requests from the server itself arrive from the first address of the network.
+first=${subnet%/*}
+gateway=${first%.*}.$((${first##*.} + 1))
+
+ask host GOPURA_HOST --host "Host name of the installation" check_host
+if [[ -z $certificate && -z $(setting GOPURA_CERTIFICATE) && -t 0 ]]; then
+  cat <<'EOF'
+Certificate:
+  automatic      from Let's Encrypt, if the internet reaches this server
+  own            you have the files
+  behind-proxy   another proxy handles TLS
+EOF
+fi
+ask certificate GOPURA_CERTIFICATE --certificate "Type of certificate" check_certificate automatic
+if [[ $certificate == behind-proxy ]]; then
+  if [[ $trusted_proxy == local ]]; then trusted_proxy=$gateway; fi
+  if [[ -z $trusted_proxy && -z $(setting GOPURA_TRUSTED_PROXY) && -t 0 ]]; then
+    echo "If the other proxy runs on this server, outside of a container, its address is $gateway."
+  fi
+  ask trusted_proxy GOPURA_TRUSTED_PROXY --trusted-proxy "Address of that proxy" check_addresses "$gateway"
+elif [[ -n $trusted_proxy ]]; then
+  fail "--trusted-proxy belongs only to the type behind-proxy, but this is $certificate."
+fi
+
+http_port=$(setting GOPURA_HTTP_PORT) https_port=$(setting GOPURA_HTTPS_PORT)
+if [[ $certificate == behind-proxy ]]; then
+  # Visitors over IPv6 come from the same address as the server itself. If they reached the port, they could pretend to
+  # have any address.
+  local_proxy=no
+  if [[ " $trusted_proxy " == *" $gateway "* ]]; then local_proxy=yes; fi
+  if [[ $local_proxy == yes ]]; then http_port=${http_port:-127.0.0.1:8080}; fi
+  if [[ $local_proxy == yes && $http_port != 127.0.0.1:* ]]; then
+    fail "With a proxy on this server nobody else may reach the port. Write into .env, then run ./setup.sh again:" \
+      "GOPURA_HTTP_PORT=127.0.0.1:8080" "GOPURA_HTTPS_PORT=127.0.0.1:0"
+  fi
+  if [[ $local_proxy == no && $http_port == 127.0.0.1:* ]]; then
+    fail "Only this server reaches the port $http_port, but .env does not trust its address. Write into .env:" \
+      "GOPURA_TRUSTED_PROXY=$gateway"
+  fi
+  # Port 0 is any free one: nothing answers there, and the other proxy may use 443.
+  https_port=${https_port:-127.0.0.1:0}
+fi
+
+if [[ $certificate == own ]]; then
+  stored=secrets/certificate
+  for part in certificate key; do
+    variable=${part}_file
+    if [[ ! -s $stored/$part.pem ]]; then
+      ask "$variable" "" "--${part}-file" "File with the $part" "check_pem_$part"
+      printf -v "$variable" '%s' "$(absolute "${!variable}")"
+    elif [[ -z ${!variable} ]]; then
+      printf -v "$variable" '%s' "$stored/$part.pem"
+    elif ! cmp -s "$(absolute "${!variable}")" "$stored/$part.pem"; then
+      fail "There is already another file, and setup.sh changes nothing that is there. To replace it:" \
+        "Copy the new one over $stored/$part.pem, then: docker compose restart proxy"
+    fi
+  done
+  if command -v openssl >/dev/null; then
+    public=$(openssl x509 -noout -pubkey -in "$certificate_file") || fail "$certificate_file is not a certificate."
+    # An empty password, so that nobody is asked for one.
+    [[ $public == "$(openssl pkey -pubout -passin pass: -in "$key_file")" ]] ||
+      fail "The certificate and the key do not belong together:" "$certificate_file" "$key_file"
+    match=$(openssl x509 -noout -checkhost "$host" -in "$certificate_file" 2>&1 || true)
+    if [[ $match != *"does match"* ]]; then
+      echo "Warning: the certificate is not for $host. Browsers will refuse it." >&2
+    fi
+  fi
+elif [[ -n $certificate_file$key_file ]]; then
+  fail "--certificate-file and --key-file belong only to the type own, but this is $certificate."
+fi
+
+# A new password would not open the old database.
+project=${COMPOSE_PROJECT_NAME:-$(setting COMPOSE_PROJECT_NAME)}
+volume=${project:-gopura}_database
+if [[ ! -s secrets/database-postgres ]] && docker volume inspect "$volume" >/dev/null 2>&1; then
+  fail "There is a database of an earlier installation, but secrets/database-postgres is missing." \
+    "Bring back the folder secrets/ from a copy." \
+    "Only if you do not need the old data: docker volume rm $volume"
+fi
+
+# Writes standard input into a file that does not exist yet. An interrupted run leaves no half-written file.
+part=""
+trap 'if [[ -n $part ]]; then rm -f "$part"; fi' EXIT
+create() {
+  local path=$1 mode=$2
+  if [[ -L $path ]]; then path=$(readlink -f "$path"); fi
+  part=$(mktemp "$path.XXXXXX")
+  cat >"$part"
+  chmod "$mode" "$part"
+  mv "$part" "$path"
+  part=""
+  echo "Made $1"
+}
+
+mkdir -p secrets/certificate data/proxy
+# Only the owner may enter the folder. The files in it are readable, because every service runs as a user of its own and
+# gets only its files.
+chmod 700 secrets data
+for name in postgres owner app keycloak; do
+  if [[ ! -s secrets/database-$name ]]; then
+    create "secrets/database-$name" 644 < <(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+  fi
+done
+# The same password again, in the form that the sign-in engine reads.
+keycloak_conf="db-password=$(<secrets/database-keycloak)"
+if [[ ! -s secrets/keycloak.conf || $(<secrets/keycloak.conf) != "$keycloak_conf" ]]; then
+  create secrets/keycloak.conf 644 <<<"$keycloak_conf"
+fi
+
+if [[ $certificate == own ]]; then
+  if [[ ! -s secrets/certificate/certificate.pem ]]; then
+    create secrets/certificate/certificate.pem 600 <"$certificate_file"
+  fi
+  if [[ ! -s secrets/certificate/key.pem ]]; then create secrets/certificate/key.pem 600 <"$key_file"; fi
+fi
+
+# The services read these from the checkout, each as a user of its own. Git leaves out the rights that the umask forbids.
+chmod a+r deploy/proxy/Caddyfile
+chmod a+rx deploy/postgres/init.sh
+
+# The proxy runs as the owner of this folder, or as an ordinary user if that is root.
+proxy_user=$(setting GOPURA_PROXY_USER)
+if [[ -z $proxy_user ]]; then
+  proxy_user=$(id -u):$(id -g)
+  if [[ $(id -u) == 0 ]]; then proxy_user=65532:65532; fi
+fi
+if [[ $(id -u) == 0 ]]; then chown -R "$proxy_user" data/proxy secrets/certificate; fi
+
+# add NAME VALUE COMMENT...: adds a setting that is missing or empty.
+added=()
+settings=$(if [[ -f .env ]]; then cat .env; else echo "# Settings of this installation. After a change: docker compose up --detach"; fi)
+add() {
+  local name=$1 value=$2 line
+  shift 2
+  if [[ -z $value || -n $(sed -n "s/^$name=//p" <<<"$settings" | tail -n 1) ]]; then return; fi
+  settings=$(sed "/^$name=\$/d" <<<"$settings")
+  settings+=$'\n'
+  for line in "$@"; do settings+=$'\n'"# $line"; done
+  settings+=$'\n'"$name=$value"
+  added+=("$name")
+}
+add GOPURA_HOST "$host" "Host name of the installation. Requests for other names are refused."
+add GOPURA_CERTIFICATE "$certificate" "Where the certificate comes from: automatic, own or behind-proxy." \
+  "With own, the files are certificate.pem and key.pem in secrets/certificate."
+add GOPURA_TRUSTED_PROXY "$trusted_proxy" "With behind-proxy: addresses or networks of the other proxy, separated by spaces." \
+  "Without it, what that proxy says about the visitor is ignored."
+add GOPURA_TLS_MIN tls1.3 "Oldest version of TLS. tls1.2 lets old applications connect."
+add GOPURA_HTTP_PORT "${http_port:-80}" "Ports on this server, also with an address in front: 192.0.2.1:80."
+add GOPURA_HTTPS_PORT "${https_port:-443}" "The same for HTTPS."
+add GOPURA_SUBNET "$subnet" "Network between the services. Change it if your network uses the same addresses." \
+  "If its first address is in GOPURA_TRUSTED_PROXY, change it there too."
+add GOPURA_PROXY_USER "$proxy_user" "User and group that own data/proxy and secrets/certificate."
+if ((${#added[@]} > 0)); then
+  create .env 600 <<<"$settings"
+fi
+
+docker compose config --quiet || fail "Docker Compose refuses the settings, see above. Correct .env, then run ./setup.sh again."
+
+hint=""
+if [[ $certificate == behind-proxy ]]; then
+  http_port=$(setting GOPURA_HTTP_PORT)
+  if [[ $http_port != *:* ]]; then http_port="port $http_port"; fi
+  hint="
+The other proxy must forward to $http_port on this server, see \"Certificates\" in docs/operations.md.
+"
+fi
+cat <<EOF
+
+Ready. Next:
+  docker compose up --detach --wait     start, the first time takes a few minutes
+  https://$host
+$hint
+Keep a copy of .env and secrets/ in a safe place. Without them the database cannot be opened.
+EOF

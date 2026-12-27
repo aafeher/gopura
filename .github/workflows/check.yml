@@ -28,6 +28,7 @@ jobs:
           - { name: Interface tests, task: "test:web" }
           - { name: Script tests, task: "test:scripts" }
           - { name: Browser tests, task: e2e }
+          - { name: Installation, task: "test:install" }
           - { name: Vulnerabilities and licenses, task: scan }
           # Each image is built and started on a computer of its own architecture.
           - { name: Image for amd64, task: "test:image" }

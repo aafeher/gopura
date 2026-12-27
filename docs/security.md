@@ -76,11 +76,12 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## Containers and network
 
-- Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
+- Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`. The file system of the sign-in engine becomes read-only with its own image in M1.2.
 - `gopura` image without shell or package manager.
-- Separate networks: the proxy cannot reach the database. Only ports 80 and 443 are published.
+- Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.
-- Secrets are mounted as files, not passed as environment variables. The sign-in engine reads them from its configuration file.
+- Secrets are mounted as files, not passed as environment variables. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.
+- `scripts/install/install.bats` proves these rules on a running installation.
 
 ## Logging
 
@@ -98,4 +99,4 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## Emergency access
 
-Setup creates one emergency administrator in the sign-in engine. Its credentials are shown once and belong in a safe. It can sign in only from the server itself, and its use appears in the log.
+From M1.2 on, setup creates one emergency administrator in the sign-in engine. Its credentials are shown once and belong in a safe. It can sign in only from the server itself, and its use appears in the log.

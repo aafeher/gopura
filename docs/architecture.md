@@ -17,12 +17,14 @@ flowchart LR
   keycloak --> mail
 ```
 
-| Service    | Task                                                                                               | Data on disk |
-| ---------- | -------------------------------------------------------------------------------------------------- | ------------ |
-| `proxy`    | Only entry point. TLS, certificates, path filter.                                                  | Certificates |
-| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                     | None         |
-| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release plus our theme. | None         |
-| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                               | All data     |
+| Service    | Task                                                                                                               | Data on disk |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ | ------------ |
+| `proxy`    | Only entry point. TLS, certificates, path filter.                                                                  | Certificates |
+| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                                     | None         |
+| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. From M1.2 on an own image: official release plus our theme. | None         |
+| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                                               | All data     |
+
+Two more containers do their work at every start and end: `databases` creates what is missing in `postgres`, then `migrate` updates the tables. Only then do `keycloak` and `gopura` start.
 
 ## Who owns what
 
@@ -46,7 +48,7 @@ Everything runs on one host name. The proxy normalizes the path first, then appl
 | `/resources/`                                        | `keycloak` |
 | Everything outside `/realms`, `/admin`, `/resources` | `gopura`   |
 
-Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only.
+Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only. This comes with M1.2.
 
 `scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight, over HTTP/1.1, HTTP/2 and HTTP/3. Requests for another host name are answered with 421. A test that walks through every sign-in page to prove it complete comes with [M1.2](../ROADMAP.md#m1-one-application-end-to-end).
 
@@ -118,5 +120,5 @@ Packages come after 1.0, but these rules keep them possible from the start:
 - `gopura` is a static binary that runs without Docker.
 - All settings come from environment variables or files. No path, host name or port is fixed in code.
 - Every service address is configurable, including an existing PostgreSQL server.
-- Install and update logic that is not about containers lives in the binary, not in shell scripts.
+- Install and update logic that is not about containers lives in the binary, not in shell scripts. `setup.sh` is the exception, because it runs before there is a binary: it checks its answers and makes the passwords itself.
 - Services log to standard output.

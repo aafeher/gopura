@@ -1,0 +1,171 @@
+# The installation. Everything that differs between two installations is in .env and secrets/, which setup.sh makes.
+# Additions of your own belong in compose.override.yaml, not here: an update replaces this file.
+name: gopura
+
+x-hardened: &hardened
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-postgres: &postgres
+  image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+  user: "999:999"
+  read_only: true
+
+x-gopura: &gopura
+  image: gopura:local
+  # Never from a registry. It is built if it is missing, or with "docker compose up --build". Building at every start
+  # would replace the running portal every time.
+  pull_policy: never
+  read_only: true
+
+services:
+  # The only service that can be reached from outside.
+  proxy:
+    <<: *hardened
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    user: ${GOPURA_PROXY_USER:?run ./setup.sh first}
+    read_only: true
+    networks: [outside]
+    ports:
+      - "${GOPURA_HTTP_PORT:?}:80"
+      - "${GOPURA_HTTPS_PORT:?}:443"
+      - "${GOPURA_HTTPS_PORT:?}:443/udp"
+    environment:
+      GOPURA_PROXY_HOST: ${GOPURA_HOST:?}
+      GOPURA_PROXY_CERTIFICATE: ${GOPURA_CERTIFICATE:?}
+      GOPURA_PROXY_CERTIFICATE_FILE: /run/certificate/certificate.pem
+      GOPURA_PROXY_KEY_FILE: /run/certificate/key.pem
+      GOPURA_PROXY_TRUSTED: ${GOPURA_TRUSTED_PROXY:-}
+      GOPURA_PROXY_TLS_MIN: ${GOPURA_TLS_MIN:?}
+      GOPURA_PROXY_PORTAL: gopura:8080
+      GOPURA_PROXY_KEYCLOAK: keycloak:8080
+    volumes:
+      - ./deploy/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/certificate:/run/certificate:ro
+      - ./data/proxy:/data
+    healthcheck:
+      # Only whether it listens: every other question depends on the certificate or on another service.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "80"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+    # Not "healthy": the proxy answers although a service is down.
+    depends_on: [gopura, keycloak]
+
+  gopura:
+    <<: [*hardened, *gopura]
+    # Only this service builds: Compose writes the name of the service into the image, so with two of them it would be
+    # chance which image remains.
+    build:
+      context: .
+      dockerfile: deploy/portal/Dockerfile
+    networks: [outside, inside]
+    environment:
+      GOPURA_DATABASE_URL: postgres://gopura_app@postgres:5432/gopura?sslmode=disable
+      GOPURA_DATABASE_PASSWORD_FILE: /run/secrets/database-app
+    secrets: [database-app]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  keycloak:
+    <<: *hardened
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    command: [start]
+    networks: [outside, inside]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://${GOPURA_HOST:?}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # One server, no cluster.
+      KC_CACHE: local
+    secrets:
+      # Only the password is in it.
+      - source: keycloak.conf
+        target: /opt/keycloak/conf/keycloak.conf
+    healthcheck:
+      # The image has no HTTP client.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+          && read -r _ code _ <&3 && [[ $$code == 200 ]]
+      interval: 10s
+      timeout: 5s
+      start_period: 180s
+      start_interval: 2s
+    depends_on:
+      databases: { condition: service_completed_successfully }
+
+  postgres:
+    <<: [*hardened, *postgres]
+    networks: [inside]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-postgres
+    secrets: [database-postgres]
+    volumes: [database:/var/lib/postgresql]
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999"]
+    healthcheck:
+      # Only the final server listens on TCP, not the one that prepares an empty volume.
+      test: ["CMD", "pg_isready", "--quiet", "--host", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  # The two steps below end after their work. They run at every start, so an interrupted one is made up for.
+  databases:
+    <<: [*hardened, *postgres]
+    restart: "no"
+    networks: [inside]
+    entrypoint: [/init.sh]
+    environment:
+      PGHOST: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-postgres
+      GOPURA_OWNER_PASSWORD_FILE: /run/secrets/database-owner
+      GOPURA_APP_PASSWORD_FILE: /run/secrets/database-app
+      KEYCLOAK_PASSWORD_FILE: /run/secrets/database-keycloak
+    secrets:
+      [database-postgres, database-owner, database-app, database-keycloak]
+    volumes: ["./deploy/postgres/init.sh:/init.sh:ro"]
+    # The second one keeps the image from making a volume that nobody uses.
+    tmpfs: [/tmp, /var/lib/postgresql]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  migrate:
+    <<: [*hardened, *gopura]
+    restart: "no"
+    command: [migrate]
+    networks: [inside]
+    environment:
+      GOPURA_DATABASE_URL: postgres://gopura@postgres:5432/gopura?sslmode=disable
+      GOPURA_DATABASE_PASSWORD_FILE: /run/secrets/database-owner
+    secrets: [database-owner]
+    healthcheck: { disable: true }
+    depends_on:
+      databases: { condition: service_completed_successfully }
+
+networks:
+  outside:
+    ipam:
+      config: [{ subnet: "${GOPURA_SUBNET:?}" }]
+  # No way out, and the proxy is not in it.
+  inside:
+    internal: true
+
+volumes:
+  database:
+
+secrets:
+  database-postgres: { file: ./secrets/database-postgres }
+  database-owner: { file: ./secrets/database-owner }
+  database-app: { file: ./secrets/database-app }
+  database-keycloak: { file: ./secrets/database-keycloak }
+  keycloak.conf: { file: ./secrets/keycloak.conf }

@@ -47,3 +47,26 @@ setup() {
   [[ $output == *KEYCLOAK_PASSWORD_FILE* ]]
   [ ! -e "$BATS_TEST_TMPDIR/called" ]
 }
+
+@test "from another container a failure says how to continue, and warns of losing data" {
+  local -a passwords
+  passwords=(PGHOST=postgres "POSTGRES_PASSWORD_FILE=$BATS_TEST_TMPDIR/password" "KEYCLOAK_PASSWORD_FILE=$BATS_TEST_TMPDIR/password"
+    "GOPURA_OWNER_PASSWORD_FILE=$BATS_TEST_TMPDIR/password" "GOPURA_APP_PASSWORD_FILE=$BATS_TEST_TMPDIR/password")
+  # No connection.
+  printf '#!/bin/sh\nexit 2\n' >"$BATS_TEST_TMPDIR/psql"
+  run env "${passwords[@]}" "$script"
+  [ "$status" -eq 1 ]
+  [[ $output == *"has never worked"*"down --volumes"*"all data would be lost"* ]]
+  # A failed step means that the database works, so nobody may be told to delete it.
+  printf '#!/bin/sh\nexit 3\n' >"$BATS_TEST_TMPDIR/psql"
+  run env "${passwords[@]}" "$script"
+  [ "$status" -eq 1 ]
+  [[ $output != *volumes* ]]
+}
+
+@test "from another container the password of the superuser is required" {
+  run env PGHOST=postgres KEYCLOAK_PASSWORD_FILE="$BATS_TEST_TMPDIR/password" GOPURA_OWNER_PASSWORD_FILE="$BATS_TEST_TMPDIR/password" GOPURA_APP_PASSWORD_FILE="$BATS_TEST_TMPDIR/password" "$script"
+  [ "$status" -eq 1 ]
+  [[ $output == *POSTGRES_PASSWORD_FILE* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/called" ]
+}
