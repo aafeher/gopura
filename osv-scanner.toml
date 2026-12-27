@@ -1,0 +1,51 @@
+# Exceptions for "mise run scan". Each one has a reason, and one for a vulnerability also has an end:
+#
+#   [[IgnoredVulns]]
+#   id = "GHSA-..."
+#   ignoreUntil = 2027-01-31
+#   reason = "Why it does not concern us, or what we wait for"
+#
+# The rules for licenses are in docs/development.md.
+
+[[PackageOverrides]]
+ecosystem = "npm"
+group = "dev"
+license.ignore = true
+reason = "Only builds or tests"
+
+[[PackageOverrides]]
+ecosystem = "Go"
+name = "github.com/opencontainers/go-digest"
+license.override = ["Apache-2.0"]
+reason = "The code. CC-BY-SA-4.0 is for its documentation. Only tests use it."
+
+# The component library needs these to build. None of their code is in the built interface.
+[[PackageOverrides]]
+ecosystem = "npm"
+name = "graceful-fs"
+license.ignore = true
+reason = "Only builds (BlueOak-1.0.0)"
+
+[[PackageOverrides]]
+ecosystem = "npm"
+name = "lru-cache"
+license.ignore = true
+reason = "Only builds (BlueOak-1.0.0)"
+
+[[PackageOverrides]]
+ecosystem = "npm"
+name = "mdn-data"
+license.ignore = true
+reason = "Only builds (CC0-1.0)"
+
+[[PackageOverrides]]
+ecosystem = "npm"
+name = "tslib"
+license.ignore = true
+reason = "Not in the built interface (0BSD)"
+
+[[PackageOverrides]]
+ecosystem = "npm"
+name = "vaul-vue"
+license.override = ["MIT"]
+reason = "The package names no license, its repository MIT. Not in the built interface, because we use no drawer."

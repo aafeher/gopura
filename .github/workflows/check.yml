@@ -28,6 +28,7 @@ jobs:
           - { name: Interface tests, task: "test:web" }
           - { name: Script tests, task: "test:scripts" }
           - { name: Browser tests, task: e2e }
+          - { name: Vulnerabilities and licenses, task: scan }
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -35,6 +36,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The search for secrets reads every commit: a later one that removes a secret does not help.
+          fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
