@@ -40,7 +40,7 @@ reason = "Only builds (CC0-1.0)"
 
 [[PackageOverrides]]
 ecosystem = "npm"
-name = "tslib"
+name = "tslib-trial"
 license.ignore = true
 reason = "Not in the built interface (0BSD)"
 

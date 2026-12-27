@@ -61,3 +61,4 @@ Copyright 2026 The Gopura authors. Licensed under the [Apache License 2.0](LICEN
 A _gopura_ is the gate tower of a South Indian temple. It also happens to start with Go.
 
 Keycloak is a separate open source project. Gopura is not affiliated with it or endorsed by it.
+[broken](docs/none.md)
