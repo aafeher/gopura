@@ -202,7 +202,8 @@ begin exec --no-TTY postgres /docker-entrypoint-initdb.d/init.sh >/dev/null
 finish postgres
 begin up --detach --wait keycloak
 
-GOPURA_PROXY_ADDRESS=$address GOPURA_PROXY_BIND=127.0.0.1 \
+GOPURA_PROXY_CERTIFICATE=behind-proxy GOPURA_PROXY_HOST=localhost GOPURA_PROXY_HTTP_PORT=$port \
+  GOPURA_PROXY_BIND=127.0.0.1 \
   GOPURA_PROXY_PORTAL=127.0.0.1:$VITE_PORT GOPURA_PROXY_KEYCLOAK=127.0.0.1:$KEYCLOAK_PORT \
   XDG_DATA_HOME=$STATE XDG_CONFIG_HOME=$STATE \
   start proxy caddy run --adapter caddyfile --config deploy/proxy/Caddyfile

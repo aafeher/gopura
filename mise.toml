@@ -81,7 +81,7 @@ description = "Build the image of the portal as gopura:local. Needs Docker."
 run = "docker build --load --file deploy/portal/Dockerfile --tag gopura:local ."
 
 [tasks."test:image"]
-description = "Test the image of the portal"
+description = "Test the image of the portal, and the proxy in its image"
 depends = ["build:image"]
 run = "bats scripts/image"
 

@@ -40,6 +40,11 @@
       "groupName": "Go"
     },
     {
+      "description": "The tests on the computer and the image must use the same version. A test compares them.",
+      "matchPackageNames": ["/(^|/)caddy$/"],
+      "groupName": "Caddy"
+    },
+    {
       "description": "By default the go line in go.mod stays behind.",
       "matchManagers": ["gomod"],
       "matchDepTypes": ["golang"],

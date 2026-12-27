@@ -1,19 +1,42 @@
-# The only entry point. docs/architecture.md lists the reachable paths, scripts/proxy.bats proves them.
-#
-#   GOPURA_PROXY_ADDRESS    address of the installation, for example https://gopura.example.org
-#   GOPURA_PROXY_BIND       network addresses to listen on, all if it is not set. Empty means none.
-#   GOPURA_PROXY_PORTAL     host and port of the portal
-#   GOPURA_PROXY_KEYCLOAK   host and port of the sign-in engine
+# The only entry point. docs/architecture.md lists the reachable paths, docs/operations.md the settings.
+# scripts/proxy.bats and scripts/image/proxy.bats prove both.
+(global-automatic) {
+}
+
+# Without these the proxy would ask a public authority if the certificate is for another name, and the hosts that the
+# certificate names. If one of those never answers, the proxy never starts.
+(global-own) {
+	auto_https disable_certs
+	ocsp_stapling off
+}
+
+(global-behind-proxy) {
+}
+
 {
 	admin off
 	persist_config off
+	# Docker kills a container 10 seconds after asking it to stop.
+	grace_period 8s
+	import global-{$GOPURA_PROXY_CERTIFICATE}
+	http_port {$GOPURA_PROXY_HTTP_PORT:80}
+	https_port {$GOPURA_PROXY_HTTPS_PORT:443}
+	servers {
+		# Early data could be sent again by somebody else.
+		0rtt off
+		trusted_proxies static {$GOPURA_PROXY_TRUSTED}
+		trusted_proxies_strict
+	}
 }
 
 (forward) {
 	reverse_proxy {
 		# "to" with nothing behind it is refused, so a missing setting stops the start.
 		to {args[0]}
-		# The proxy sets For, Host and Proto itself. It would pass these on from the visitor.
+		# One address, the one of the visitor. The proxy sets Proto itself, and takes it only from a trusted proxy.
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Host {hostport}
+		# These would be passed on from the visitor.
 		header_up -Forwarded
 		header_up -X-Forwarded-Port
 		header_up -X-Forwarded-Prefix
@@ -21,8 +44,21 @@
 	}
 }
 
-{$GOPURA_PROXY_ADDRESS} {
+(installation) {
 	bind {$GOPURA_PROXY_BIND:0.0.0.0 [::]}
+
+	# Only for this host name: others below it may still need HTTP. The sign-in engine sends a header of its own.
+	header >Strict-Transport-Security max-age=31536000
+
+	handle_errors {
+		header Strict-Transport-Security max-age=31536000
+		respond {err.status_code}
+	}
+
+	# Pages and answers stay as they are: they contain secrets next to input of the visitor, and the compressed size
+	# would tell something about them.
+	@static path /assets/* /resources/*
+	encode @static
 
 	# The paths below are compared after decoding and cleaning, but the service gets the original. Whatever a service
 	# could read in another way is refused: dot segments, double slashes, parameters of a segment, backslashes, and
@@ -49,3 +85,64 @@
 		import forward {$GOPURA_PROXY_PORTAL}
 	}
 }
+
+# Another host name that leads to this server.
+(unknown) {
+	bind {$GOPURA_PROXY_BIND:0.0.0.0 [::]}
+	respond 421
+}
+
+(tls) {
+	protocols {$GOPURA_PROXY_TLS_MIN:tls1.3}
+}
+
+# What the two types that handle TLS have in common.
+(around-https) {
+	http://{$GOPURA_PROXY_HOST} {
+		bind {$GOPURA_PROXY_BIND:0.0.0.0 [::]}
+		redir https://{$GOPURA_PROXY_HOST}{uri} 308
+	}
+	http:// {
+		import unknown
+	}
+	https:// {
+		tls {
+			import tls
+		}
+		import unknown
+	}
+}
+
+(automatic) {
+	https://{$GOPURA_PROXY_HOST} {
+		tls {
+			import tls
+			# For an internal name the proxy would otherwise sign the certificate itself.
+			issuer acme
+		}
+		import installation
+	}
+	import around-https
+}
+
+(own) {
+	https://{$GOPURA_PROXY_HOST} {
+		# With the quotes a missing setting stops the start.
+		tls "{$GOPURA_PROXY_CERTIFICATE_FILE}" "{$GOPURA_PROXY_KEY_FILE}" {
+			import tls
+		}
+		import installation
+	}
+	import around-https
+}
+
+(behind-proxy) {
+	http://{$GOPURA_PROXY_HOST} {
+		import installation
+	}
+	http:// {
+		import unknown
+	}
+}
+
+import {$GOPURA_PROXY_CERTIFICATE}
