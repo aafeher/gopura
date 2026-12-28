@@ -17,12 +17,12 @@ flowchart LR
   keycloak --> mail
 ```
 
-| Service    | Task                                                                                                                                    | Data on disk |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `proxy`    | Only entry point. TLS, certificates, path filter.                                                                                       | Certificates |
-| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                                                          | None         |
-| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release, prepared for PostgreSQL. Our theme follows in M1.2. | None         |
-| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                                                                    | All data     |
+| Service    | Task                                                                                                                         | Data on disk |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `proxy`    | Only entry point. TLS, certificates, path filter.                                                                            | Certificates |
+| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                                               | None         |
+| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release, prepared for PostgreSQL, with our theme. | None         |
+| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                                                         | All data     |
 
 Two more containers do their work at every start and end: `databases` creates what is missing in `postgres`, then `migrate` updates the tables. Only then do `keycloak` and `gopura` start.
 
@@ -50,7 +50,7 @@ Everything runs on one host name. The proxy normalizes the path first, then appl
 
 Never reachable from outside: the admin console and admin API, the `master` realm, the account console, client registration, metrics and health endpoints. `gopura` answers health checks on a second, internal address that the proxy does not know. The admin console can be opened from the server itself, for emergencies only. This comes with M1.2.
 
-`scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight, over HTTP/1.1, HTTP/2 and HTTP/3. Requests for another host name are answered with 421. A test that walks through every sign-in page to prove it complete comes with [M1.2](../ROADMAP.md#m1-one-application-end-to-end).
+`scripts/proxy.bats` walks through encoded and `..` variants to prove the list tight, over HTTP/1.1, HTTP/2 and HTTP/3. Requests for another host name are answered with 421. `web/e2e/sign-in.spec.ts` walks through the sign-in pages behind the proxy to prove it complete, and names the pages that nobody can reach yet.
 
 ## Main flows
 
@@ -112,6 +112,8 @@ Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `acc
 - The portal starts without Keycloak and repeats the setup until it succeeds.
 - The display name of the realm is "Gopura". It appears in page titles and e-mails.
 - The theme extends the bundled one with styles, images and texts. **Page templates are not copied or edited**, because they change between releases.
+- Two small scripts belong to the theme: `theme.js` applies the choice between dark and light made in the portal, and `accessibility.js` adds what the pages leave out for people who use a keyboard or a screen reader. For everybody else the pages work without them.
+- Colors, fonts and icons in the theme are copies from `web/`, because the image is built without the interface. `mise run gen` writes them, and `mise run check` compares them.
 - The supported version is the one pinned in this repository. Contract tests run against exactly that image.
 
 ## Ready for Linux packages

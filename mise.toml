@@ -98,17 +98,17 @@ description = "Install a copy of this checkout with Docker, and try what a serve
 run = "bats scripts/install"
 
 [tasks.e2e]
-description = "Test the built program in a browser"
+description = "Test the built program and the sign-in pages in a browser"
 # By default the installation deletes browsers of other projects.
 env = { PLAYWRIGHT_SKIP_BROWSER_GC = "1" }
-depends = ["build"]
+depends = ["build", "build:image:keycloak"]
 dir = "web"
 run = ["node_modules/.bin/playwright install --only-shell chromium", "node_modules/.bin/playwright test"]
 
 [tasks.gen]
-description = "Generate the database code, the OpenAPI file and the TypeScript client"
+description = "Generate the database code, the OpenAPI file, the TypeScript client and what the sign-in pages share with the portal"
 depends = ["deps"]
-run = ["sqlc compile", "rm -f internal/store/generated/*.go", "sqlc generate", "scripts/generate-api.sh ."]
+run = ["sqlc compile", "rm -f internal/store/generated/*.go", "sqlc generate", "scripts/generate-api.sh .", "scripts/generate-theme.sh ."]
 
 [tasks.deps]
 description = "Install the packages of the interface"

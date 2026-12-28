@@ -1,0 +1,51 @@
+/* The colors of docs/design.md. A test compares both and checks the contrast. */
+:root,
+.light {
+  color-scheme: light;
+  --canvas: #f4f6f8;
+  --rail: #eef1f4;
+  --surface: #ffffff;
+  --raised: #e6eaee;
+  --raised-hover: #eceff3;
+  --field: #ffffff;
+  --line: #dde2e8;
+  --line-strong: #cfd6de;
+  --line-control: #888f97;
+  --fg: #0f172a;
+  --fg-secondary: #334155;
+  --muted: #475569;
+  --subtle: #5b6675;
+  --faint: #68727f;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --on-accent: #ffffff;
+  --success: #14793a;
+  --warning: #ab4f09;
+  --danger: #cc2323;
+  --info: #0369a1;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0a0c0f;
+  --rail: #0d1013;
+  --surface: #111418;
+  --raised: #161a20;
+  --raised-hover: #1d232b;
+  --field: #0d1013;
+  --line: #222831;
+  --line-strong: #2a313b;
+  --line-control: #5f666f;
+  --fg: #e7ebf0;
+  --fg-secondary: #c6cdd6;
+  --muted: #a9b2be;
+  --subtle: #8c96a4;
+  --faint: #798391;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --on-accent: #0a0c0f;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #38bdf8;
+}

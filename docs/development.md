@@ -65,12 +65,13 @@ The image of the portal is built with the same tools and the same task: `deploy/
 - The portal sets up the sign-in engine, as in an installation. If its messages say that its key is not known, the data is from before the key: run `mise run dev:reset`.
 - After a change of queries or of the API run `mise run gen`.
 - `mise run dev:reset` deletes the data. You need it after switching to a branch with fewer migrations, or after editing a migration that has already run.
+- A change in `keycloak/theme` shows after a reload. After a change of colors, fonts or icons in `web/` run `mise run gen`, because the theme has copies of them.
 - Vite serves the interface here, not the portal, so the security headers are missing. `mise run e2e` tests the built program with them.
 - If one service ends, all of them stop. To end the environment from a script, signal `scripts/dev.sh`, because `mise` does not pass a request to end on.
 
 ## Everyday tasks
 
-So far `e2e` runs the program with a database only, and `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
+So far `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
 | Task                    | Does                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------ |
@@ -148,7 +149,8 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
-- `mise run e2e` downloads its browser into the cache of Playwright in your home folder.
+- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal and proxy. It uses the ports 38481 to 38484, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
+- `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them.
 - Each permission has a test that it is refused without it.
 - No sleeping in tests, no dependence on order, no outside network.
 - Coverage is a hint, not a goal. In `internal/access` every branch is covered.

@@ -2,10 +2,12 @@
 
 setup() {
   root=$BATS_TEST_DIRNAME/..
-  mkdir -p "$BATS_TEST_TMPDIR/web/src"
+  mkdir -p "$BATS_TEST_TMPDIR/web/src" "$BATS_TEST_TMPDIR/keycloak"
   cp -R "$root/go.mod" "$root/go.sum" "$root/sqlc.yaml" "$root/api" "$root/internal" "$root/migrations" "$root/scripts" \
     "$BATS_TEST_TMPDIR/"
-  cp -R "$root/web/src/api" "$BATS_TEST_TMPDIR/web/src/"
+  cp -R "$root/keycloak/theme" "$BATS_TEST_TMPDIR/keycloak/"
+  cp -R "$root/web/src/api" "$root/web/src/styles" "$BATS_TEST_TMPDIR/web/src/"
+  cp -R "$root/web/public" "$root/web/scripts" "$root/web/package.json" "$BATS_TEST_TMPDIR/web/"
   ln -s "$(cd "$root/web/node_modules" && pwd)" "$BATS_TEST_TMPDIR/web/node_modules"
   cd "$BATS_TEST_TMPDIR" || return
 }
@@ -76,4 +78,27 @@ setup() {
   [ "$status" -ne 0 ]
   [ -s api/openapi.yaml ]
   [ -s web/src/api/generated/schema.ts ]
+}
+
+@test "a changed color without the copy for the sign-in pages is refused" {
+  echo '/* new */' >>web/src/styles/tokens.css
+  run scripts/check-generated.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"css/tokens.css"* ]]
+  scripts/generate-theme.sh .
+  run scripts/check-generated.sh
+  [ "$status" -eq 0 ]
+}
+
+@test "a changed style of the sign-in pages without a new address is refused" {
+  echo '/* new */' >>keycloak/theme/gopura/login/resources/css/gopura.css
+  run scripts/check-generated.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"theme.properties"* ]]
+}
+
+@test "a font that is no longer used is refused" {
+  touch keycloak/theme/gopura/login/resources/fonts/old.woff2
+  run scripts/check-generated.sh
+  [ "$status" -eq 1 ]
 }
