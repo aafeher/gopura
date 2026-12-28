@@ -111,7 +111,7 @@ fetch() {
   # There is no sign-in engine, and the portal starts nevertheless.
   printf '%064d\n' 0 >"$secrets/key"
   chmod 644 "$secrets/key"
-  options+=(--volume "$secrets/key:/run/secrets/key:ro" --env GOPURA_KEYCLOAK_URL=http://keycloak:8080
+  options+=(--volume "$secrets/key:/run/secrets/key:ro" --env GOPURA_KEYCLOAK_URL=http://keycloak:8080 --env GOPURA_URL=https://gopura.test
     --env GOPURA_KEY_FILE=/run/secrets/key --env GOPURA_KEYCLOAK_SETUP_SECRET_FILE=/run/secrets/key)
   docker run --detach --name "$name" "${hardened[@]}" "${options[@]}" \
     --health-interval 1s --health-retries 1 "$image"

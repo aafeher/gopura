@@ -5,15 +5,19 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aafeher/gopura/internal/config"
 )
 
 var noMail = config.Mail{}
+
+const testPortal = "https://gopura.test"
 
 func ensure(t *testing.T, cfg config.Keycloak) (string, error) {
 	t.Helper()
@@ -23,7 +27,7 @@ func ensure(t *testing.T, cfg config.Keycloak) (string, error) {
 func ensureWithMail(t *testing.T, cfg config.Keycloak, mail config.Mail) (string, error) {
 	t.Helper()
 	var log bytes.Buffer
-	s, err := New(cfg, mail, slog.New(slog.NewTextHandler(&log, nil)))
+	s, err := New(cfg, testPortal, mail, slog.New(slog.NewTextHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +47,7 @@ func mustEnsure(t *testing.T, cfg config.Keycloak) string {
 // portal signs in as the account of the portal.
 func portal(t *testing.T, cfg config.Keycloak) *session {
 	t.Helper()
-	s, err := New(cfg, noMail, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +294,7 @@ func TestAnEngineThatDoesNotAnswerIsAnError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	s, err := New(cfg, noMail, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,4 +389,194 @@ func TestAForgottenPasswordReplacesOnlyThePassword(t *testing.T) {
 		t.Errorf("log = %q, want both corrections", log)
 	}
 	check()
+}
+
+// ask opens the sign-in like a browser that the portal has sent. It returns the status and the address it is sent to.
+func ask(t *testing.T, cfg config.Keycloak, change map[string]string) (int, string) {
+	t.Helper()
+	form := url.Values{
+		"client_id": {portalClient}, "response_type": {"code"}, "scope": {"openid"}, "state": {"state"}, "nonce": {"nonce"},
+		"redirect_uri":   {testPortal + callbackPath},
+		"code_challenge": {encode(make([]byte, 32))}, "code_challenge_method": {"S256"},
+	}
+	for name, value := range change {
+		form.Set(name, value)
+		if value == "" {
+			form.Del(name)
+		}
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, cfg.URL+"/realms/gopura/protocol/openid-connect/auth?"+form.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := newClient(cfg.URL).http.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	return response.StatusCode, response.Header.Get("Location")
+}
+
+func TestPeopleSignInOnlyForThePortalAndWithPKCE(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	for name, change := range map[string]map[string]string{
+		"another host":     {"redirect_uri": "https://other.test" + callbackPath},
+		"another page":     {"redirect_uri": testPortal + "/"},
+		"a longer address": {"redirect_uri": testPortal + callbackPath + "/more"},
+		"a question":       {"redirect_uri": testPortal + callbackPath + "?next=x"},
+	} {
+		if status, location := ask(t, cfg, change); status != http.StatusBadRequest || location != "" {
+			t.Errorf("%s: %d to %q, want 400", name, status, location)
+		}
+	}
+	for name, change := range map[string]map[string]string{
+		"no PKCE":          {"code_challenge": "", "code_challenge_method": ""},
+		"PKCE in clear":    {"code_challenge_method": "plain"},
+		"a token directly": {"response_type": "token"},
+		"both at once":     {"response_type": "code id_token"},
+		"a lasting token":  {"scope": "openid offline_access"},
+		"more rights":      {"scope": "openid roles"},
+	} {
+		if status, location := ask(t, cfg, change); status != http.StatusFound || !strings.Contains(location, "error=") {
+			t.Errorf("%s: %d to %q, want an error for the portal", name, status, location)
+		}
+	}
+	if status, _ := ask(t, cfg, nil); status != http.StatusOK {
+		t.Errorf("the sign-in answers %d, want 200", status)
+	}
+}
+
+func TestThePortalSignsPeopleInOnlyWithItsOwnKey(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	c := newClient(cfg.URL)
+	audience, err := c.issuer(t.Context(), realm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// try sends a wrong code. The engine looks at it only after it has accepted the portal.
+	try := func(grant, key, purpose string) error {
+		s, err := newSigner(key, purpose)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertion, err := s.assertion(portalClient, audience, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.token(t.Context(), realm, url.Values{
+			"grant_type": {grant}, "client_id": {portalClient}, "code": {"wrong"}, "redirect_uri": {testPortal + callbackPath},
+			"code_verifier": {strings.Repeat("a", 43)}, "username": {"x"}, "password": {"x"},
+			"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}, "client_assertion": {assertion},
+		})
+		return err
+	}
+	for name, err := range map[string]error{
+		"another installation": try("authorization_code", strings.Repeat("b", 64), portalPurpose),
+		"the service account":  try("authorization_code", cfg.Key.Reveal(), servicePurpose),
+	} {
+		if !isStatus(err, http.StatusUnauthorized) && !isStatus(err, http.StatusBadRequest) || !strings.Contains(err.Error(), "invalid_client") {
+			t.Errorf("with the key of %s: %v, want invalid_client", name, err)
+		}
+	}
+	if err := try("authorization_code", cfg.Key.Reveal(), portalPurpose); !isStatus(err, http.StatusBadRequest) || !strings.Contains(err.Error(), "invalid_grant") {
+		t.Errorf("with its own key: %v, want only the code refused", err)
+	}
+	for _, grant := range []string{"password", "client_credentials"} {
+		if err := try(grant, cfg.Key.Reveal(), portalPurpose); err == nil || !strings.Contains(err.Error(), "unauthorized_client") {
+			t.Errorf("%s: %v, want unauthorized_client", grant, err)
+		}
+	}
+}
+
+func TestThePortalIsCorrectedInTheEngine(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	a := administrator(t)
+	path := "/admin/realms/gopura/clients/" + clientID(t, a, realm, portalClient)
+	var present object
+	do(t, a, http.MethodGet, path, nil, &present)
+	present["redirectUris"] = []any{"*"}
+	present["publicClient"] = true
+	present["directAccessGrantsEnabled"] = true
+	present["bearerOnly"] = true
+	var flows []object
+	do(t, a, http.MethodGet, "/admin/realms/gopura/authentication/flows", nil, &flows)
+	for _, flow := range flows {
+		if flow["alias"] == "direct grant" {
+			present["authenticationFlowBindingOverrides"] = object{"browser": flow["id"]}
+		}
+	}
+	for name, value := range map[string]string{
+		"pkce.code.challenge.method": "", "standard.token.exchange.enabled": "true",
+		"oauth2.device.authorization.grant.enabled": "true", "oidc.ciba.grant.enabled": "true",
+		// Whoever holds the key at this address would be the portal.
+		"use.jwks.url": "true", "jwks.url": "https://other.test/keys", "use.jwks.string": "false",
+	} {
+		present["attributes"].(object)[name] = value
+	}
+	// Something that somebody has added, and that is none of our business.
+	present["description"] = "ours"
+	do(t, a, http.MethodPut, path, present, nil)
+	var scopes []object
+	do(t, a, http.MethodGet, "/admin/realms/gopura/client-scopes", nil, &scopes)
+	for _, scope := range scopes {
+		id := scope["id"].(string)
+		switch scope["name"] {
+		case "email":
+			do(t, a, http.MethodDelete, path+"/default-client-scopes/"+id, nil, nil)
+		case adminScope:
+			do(t, a, http.MethodPut, path+"/default-client-scopes/"+id, nil, nil)
+		case "offline_access":
+			do(t, a, http.MethodPut, path+"/optional-client-scopes/"+id, nil, nil)
+		}
+	}
+	log := mustEnsure(t, cfg)
+	for _, name := range []string{
+		"redirectUris", "publicClient", "bearerOnly", "directAccessGrantsEnabled", "authenticationFlowBindingOverrides",
+		"pkce.code.challenge.method", "standard.token.exchange.enabled", "oauth2.device.authorization.grant.enabled",
+		"oidc.ciba.grant.enabled", "use.jwks.url", "use.jwks.string", "scope=email", "scope=" + adminScope, "scope=offline_access",
+	} {
+		if !strings.Contains(log, name) {
+			t.Errorf("log = %q, want it to name %s", log, name)
+		}
+	}
+	if status, _ := ask(t, cfg, map[string]string{"redirect_uri": "https://other.test/"}); status != http.StatusBadRequest {
+		t.Errorf("another address answers %d after the correction, want 400", status)
+	}
+	if status, location := ask(t, cfg, map[string]string{"scope": "openid offline_access"}); status != http.StatusFound || !strings.Contains(location, "error=invalid_scope") {
+		t.Errorf("a lasting token after the correction: %d to %q, want it refused", status, location)
+	}
+	if status, _ := ask(t, cfg, nil); status != http.StatusOK {
+		t.Errorf("the sign-in answers %d after the correction, want 200", status)
+	}
+	do(t, a, http.MethodGet, path, nil, &present)
+	if flows, _ := present["authenticationFlowBindingOverrides"].(object); len(flows) != 0 {
+		t.Errorf("the portal still has its own steps: %v", flows)
+	}
+	if present["description"] != "ours" {
+		t.Error("the correction removed another setting")
+	}
+	if log := mustEnsure(t, cfg); strings.Contains(log, "level=") {
+		t.Errorf("the next start logged %q, want no change", log)
+	}
+}
+
+// An installation from before the portal could sign people in has only its account, and one round must be enough.
+func TestAnUpdateAddsThePortal(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	a := administrator(t)
+	do(t, a, http.MethodDelete, "/admin/realms/gopura/clients/"+clientID(t, a, realm, portalClient), nil, nil)
+	mustEnsure(t, cfg)
+	if status, _ := ask(t, cfg, nil); status != http.StatusOK {
+		t.Errorf("the sign-in answers %d, want 200", status)
+	}
+	if status, location := ask(t, cfg, map[string]string{"scope": "openid offline_access"}); status != http.StatusFound || !strings.Contains(location, "error=invalid_scope") {
+		t.Errorf("a lasting token: %d to %q, want it refused", status, location)
+	}
+	if log := mustEnsure(t, cfg); strings.Contains(log, "level=") {
+		t.Errorf("the next start logged %q, want no change", log)
+	}
 }

@@ -49,7 +49,7 @@ func settings(t *testing.T, db config.Database) []string {
 	return []string{
 		"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0",
 		// Nothing listens on port 1.
-		"GOPURA_KEYCLOAK_URL=http://127.0.0.1:1", "GOPURA_KEY_FILE=" + key, "GOPURA_KEYCLOAK_SETUP_SECRET_FILE=" + key,
+		"GOPURA_KEYCLOAK_URL=http://127.0.0.1:1", "GOPURA_URL=https://gopura.test", "GOPURA_KEY_FILE=" + key, "GOPURA_KEYCLOAK_SETUP_SECRET_FILE=" + key,
 		"GOPURA_DATABASE_URL=" + db.URL, "GOPURA_DATABASE_PASSWORD_FILE=" + password,
 	}
 }

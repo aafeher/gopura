@@ -2,7 +2,6 @@ package keycloak
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,6 +21,10 @@ const (
 	setupClient = "gopura-setup"
 	// serviceClient is the account of the portal. It can do nothing outside of the realm.
 	serviceClient = "gopura-service"
+	// portalClient is the portal as an application where people sign in. It has no rights.
+	portalClient = "gopura-portal"
+	// callbackPath is the only address to which the engine sends people back.
+	callbackPath = "/api/v1/sign-in/callback"
 	// adminScope makes the engine accept a token for changes. A role alone is not enough.
 	adminScope = "kc-admin-api"
 )
@@ -127,21 +130,27 @@ var signingKeys = []struct {
 // Service sets up and uses the sign-in engine.
 type Service struct {
 	client      *client
+	portal      string
 	mail        config.Mail
 	signer      *signer
+	portalKey   *signer
 	setupSecret config.Secret
 	logger      *slog.Logger
 	now         func() time.Time
 }
 
-// New prepares the connection. It does not contact the engine yet.
-func New(cfg config.Keycloak, mail config.Mail, logger *slog.Logger) (*Service, error) {
-	signer, err := newSigner(cfg.Key.Reveal())
+// New prepares the connection. It does not contact the engine yet. The address of the portal is the one for browsers.
+func New(cfg config.Keycloak, portal string, mail config.Mail, logger *slog.Logger) (*Service, error) {
+	signer, err := newSigner(cfg.Key.Reveal(), servicePurpose)
+	if err != nil {
+		return nil, err
+	}
+	portalKey, err := newSigner(cfg.Key.Reveal(), portalPurpose)
 	if err != nil {
 		return nil, err
 	}
 	return &Service{
-		client: newClient(cfg.URL), mail: mail, signer: signer, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
+		client: newClient(cfg.URL), portal: portal, mail: mail, signer: signer, portalKey: portalKey, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
 	}, nil
 }
 
@@ -258,7 +267,7 @@ func (s *Service) setUpAccount(ctx context.Context, setup *session) error {
 			return err
 		}
 	}
-	keys, err := json.Marshal(object{"keys": []object{s.signer.jwk}})
+	keys, err := s.signer.keys()
 	if err != nil {
 		return err
 	}
@@ -277,7 +286,7 @@ func (s *Service) setUpAccount(ctx context.Context, setup *session) error {
 		"clientAuthenticatorType":   "client-jwt",
 		"attributes": object{
 			"use.jwks.string":                 "true",
-			"jwks.string":                     string(keys),
+			"jwks.string":                     keys,
 			"token.endpoint.auth.signing.alg": "ES256",
 		},
 	}, nil); err != nil {
@@ -348,7 +357,7 @@ func (s *Service) correct(ctx context.Context, own *session) error {
 			return err
 		}
 	}
-	return nil
+	return s.correctPortal(ctx, own)
 }
 
 func (s *Service) disable(ctx context.Context, own *session, name string) error {
@@ -368,6 +377,129 @@ func (s *Service) disable(ctx context.Context, own *session, name string) error 
 		return err
 	}
 	s.logger.Info("disabled an application of the sign-in engine", "client", name)
+	return nil
+}
+
+// portalScopes is what the portal learns about a person: the ID and the time of the sign-in, the names, the address. No
+// other scope may be asked for: "offline_access" would give a token that outlives every session.
+var portalScopes = []string{"basic", "profile", "email"}
+
+// correctPortal makes the application where people sign in to the portal.
+func (s *Service) correctPortal(ctx context.Context, own *session) error {
+	keys, err := s.portalKey.keys()
+	if err != nil {
+		return err
+	}
+	wanted := object{
+		"clientId":                  portalClient,
+		"name":                      "Gopura",
+		"protocol":                  "openid-connect",
+		"enabled":                   true,
+		"publicClient":              false,
+		"bearerOnly":                false,
+		"standardFlowEnabled":       true,
+		"implicitFlowEnabled":       false,
+		"directAccessGrantsEnabled": false,
+		"serviceAccountsEnabled":    false,
+		"consentRequired":           false,
+		"fullScopeAllowed":          false,
+		"redirectUris":              []any{s.portal + callbackPath},
+		"webOrigins":                []any{},
+		"clientAuthenticatorType":   "client-jwt",
+	}
+	attributes := object{
+		"use.jwks.string":                 "true",
+		"jwks.string":                     keys,
+		"use.jwks.url":                    "false",
+		"token.endpoint.auth.signing.alg": "ES256",
+		// Without PKCE the engine refuses.
+		"pkce.code.challenge.method": "S256",
+		// The other ways to a token.
+		"oauth2.device.authorization.grant.enabled": "false",
+		"oidc.ciba.grant.enabled":                   "false",
+		"standard.token.exchange.enabled":           "false",
+	}
+	const clients = "/admin/realms/" + realm + "/clients"
+	id, err := own.clientID(ctx, realm, portalClient)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		wanted["attributes"] = attributes
+		// Only a new application takes them from here.
+		wanted["defaultClientScopes"] = portalScopes
+		wanted["optionalClientScopes"] = []string{}
+		if err := own.call(ctx, http.MethodPost, clients, wanted, nil); err != nil {
+			return err
+		}
+		s.logger.Info("added the portal to the sign-in engine")
+		return nil
+	}
+	var present object
+	if err := own.call(ctx, http.MethodGet, clients+"/"+id, nil, &present); err != nil {
+		return err
+	}
+	have, _ := present["attributes"].(object)
+	wrong := append(different(present, wanted), different(have, attributes)...)
+	// Another sequence of steps for this application would go around the one of the realm. An empty text removes it.
+	if flows, _ := present["authenticationFlowBindingOverrides"].(object); len(flows) > 0 {
+		for name := range flows {
+			flows[name] = ""
+		}
+		wanted["authenticationFlowBindingOverrides"] = flows
+		wrong = append(wrong, "authenticationFlowBindingOverrides")
+	}
+	if err := s.correctScopes(ctx, own, clients+"/"+id); err != nil {
+		return err
+	}
+	if len(wrong) == 0 {
+		return nil
+	}
+	wanted["attributes"] = attributes
+	if err := own.call(ctx, http.MethodPut, clients+"/"+id, wanted, nil); err != nil {
+		return err
+	}
+	s.logger.Info("corrected the portal in the sign-in engine", "settings", wrong)
+	return nil
+}
+
+// correctScopes leaves the portal exactly its scopes.
+func (s *Service) correctScopes(ctx context.Context, own *session, client string) error {
+	missing := slices.Clone(portalScopes)
+	for _, kind := range []string{"default-client-scopes", "optional-client-scopes"} {
+		var present []object
+		if err := own.call(ctx, http.MethodGet, client+"/"+kind, nil, &present); err != nil {
+			return err
+		}
+		for _, scope := range present {
+			name, _ := scope["name"].(string)
+			if kind == "default-client-scopes" && slices.Contains(missing, name) {
+				missing = slices.DeleteFunc(missing, func(other string) bool { return other == name })
+				continue
+			}
+			if err := own.call(ctx, http.MethodDelete, fmt.Sprintf("%s/%s/%s", client, kind, scope["id"]), nil, nil); err != nil {
+				return err
+			}
+			s.logger.Info("removed a scope of the portal in the sign-in engine", "scope", name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	var all []object
+	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm+"/client-scopes", nil, &all); err != nil {
+		return err
+	}
+	for _, name := range missing {
+		i := slices.IndexFunc(all, func(scope object) bool { return scope["name"] == name })
+		if i < 0 {
+			return fmt.Errorf("the sign-in engine has no scope %q", name)
+		}
+		if err := own.call(ctx, http.MethodPut, fmt.Sprintf("%s/default-client-scopes/%s", client, all[i]["id"]), nil, nil); err != nil {
+			return err
+		}
+		s.logger.Info("added a scope of the portal in the sign-in engine", "scope", name)
+	}
 	return nil
 }
 
