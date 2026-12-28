@@ -1,0 +1,133 @@
+import { readonly, ref } from "vue";
+
+import { api } from "./api/client";
+import { errorText, language, t } from "./i18n";
+import { forgetPage, rememberPage } from "./storage";
+
+type Session =
+  | { state: "unknown" }
+  | { state: "open"; displayName: string }
+  | { state: "ended" }
+  | { state: "failed"; reason: string };
+
+const current = ref<Session>({ state: "unknown" });
+const leaving = ref(false);
+/** The person whose content this page has shown. */
+let person: string | undefined;
+
+/** Who is signed in, as far as this page knows. */
+export const session = readonly(current);
+/** True while a sign-out is running. */
+export const signingOut = readonly(leaving);
+
+// Every call can find out that the session is over.
+api.use({
+  onResponse({ response }) {
+    if (
+      response.status === 401 &&
+      current.value.state === "open" &&
+      !leaving.value
+    )
+      current.value = { state: "ended" };
+  },
+});
+
+const signInPage = () =>
+  `/api/v1/sign-in?${new URLSearchParams({ language: language() })}`;
+
+/** Leads to the sign-in page, and afterwards back to the remembered page. */
+export function signIn(): void {
+  location.assign(signInPage());
+}
+
+/** Leads to the sign-in page, and afterwards back to this one. */
+export function signInAndReturn(): void {
+  rememberPage();
+  signIn();
+}
+
+function open(found: { personId: string; displayName: string }): void {
+  if (person !== undefined && person !== found.personId) {
+    // Somebody else signed in, in another tab. Nothing of the first person may stay.
+    location.reload();
+    return;
+  }
+  person = found.personId;
+  current.value = { state: "open", displayName: found.displayName };
+}
+
+/** Finds out who is signed in. Somebody who is not goes to the sign-in page. */
+export async function openSession(): Promise<void> {
+  current.value = { state: "unknown" };
+  try {
+    const { data, error } = await api.GET("/api/v1/session");
+    if (data) open(data);
+    else if (error.code === "session.missing") {
+      rememberPage();
+      // Not in the history: the back button would only lead here again.
+      location.replace(signInPage());
+    } else current.value = { state: "failed", reason: errorText(error) };
+  } catch {
+    current.value = {
+      state: "failed",
+      reason: t("start.failed.connection"),
+    };
+  }
+}
+
+/** Looks whether something changed in another tab. Without an answer everything stays as it is. */
+export async function lookAgain(): Promise<void> {
+  const before = current.value;
+  try {
+    const { data, error } = await api.GET("/api/v1/session");
+    // In the meantime something newer was found out.
+    if (current.value !== before || leaving.value) return;
+    if (data) open(data);
+    else if (error.code === "session.missing")
+      current.value = { state: "ended" };
+  } catch {
+    // The page says that there is no connection.
+  }
+}
+
+/**
+ * Looks again when the person comes back to this tab. Never on a timer: every question counts as use, so an open tab
+ * would keep the session alive.
+ */
+export function watchSession(): void {
+  const look = () => {
+    if (["open", "ended"].includes(current.value.state)) void lookAgain();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") look();
+  });
+  // The browser brought back a page that it had kept.
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) look();
+  });
+}
+
+/**
+ * Signs out. Returns whether the session of the sign-in engine has ended too, or undefined if there is nothing to say:
+ * no connection, or a sign-out is already running.
+ */
+export async function signOut(): Promise<
+  { everywhere: boolean } | { problem: string } | undefined
+> {
+  if (leaving.value) return undefined;
+  leaving.value = true;
+  try {
+    const { data, error } = await api.DELETE("/api/v1/session");
+    if (error && error.code !== "session.missing")
+      return { problem: errorText(error) };
+    forgetPage();
+    current.value = { state: "ended" };
+    // Without data the session was over before, and nobody could tell the engine.
+    return { everywhere: data?.everywhere ?? false };
+  } catch {
+    // The page says that there is no connection.
+    return undefined;
+  } finally {
+    leaving.value = false;
+  }
+}

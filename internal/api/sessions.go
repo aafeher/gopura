@@ -37,7 +37,7 @@ const (
 
 // Engine is what the API needs from the sign-in engine.
 type Engine interface {
-	BeginSignIn(ctx context.Context) (string, keycloak.Attempt, error)
+	BeginSignIn(ctx context.Context, language string) (string, keycloak.Attempt, error)
 	FinishSignIn(ctx context.Context, answer keycloak.Answer, attempt keycloak.Attempt) (keycloak.SignedIn, error)
 	RenewSession(ctx context.Context, refreshToken string) (string, error)
 	EndSession(ctx context.Context, refreshToken string) error
@@ -88,7 +88,7 @@ func (s *Sessions) find(ctx context.Context, id string) (*session, error) {
 			return nil, err
 		}
 	}
-	return &session{hash: hash, displayName: open.DisplayName, tokens: open.TokensEncrypted}, nil
+	return &session{hash: hash, personID: open.PersonID, displayName: open.DisplayName, tokens: open.TokensEncrypted}, nil
 }
 
 // renew asks the sign-in engine whether the session still exists there. If the engine says no, the session is over here
@@ -173,12 +173,13 @@ var attemptPlace = secret.Place{Table: "cookie", Column: attemptCookie}
 
 type attempt struct {
 	keycloak.Attempt
-	Until time.Time
+	Language string
+	Until    time.Time
 }
 
 // remember returns the cookie that brings a sign-in back. It is encrypted, so the browser cannot make one.
-func (s *Sessions) remember(begun keycloak.Attempt) (http.Cookie, error) {
-	content, err := json.Marshal(attempt{Attempt: begun, Until: s.now().Add(attemptLifetime)})
+func (s *Sessions) remember(begun keycloak.Attempt, language string) (http.Cookie, error) {
+	content, err := json.Marshal(attempt{Attempt: begun, Language: language, Until: s.now().Add(attemptLifetime)})
 	if err != nil {
 		return http.Cookie{}, fmt.Errorf("remember the sign-in: %w", err)
 	}
@@ -186,20 +187,20 @@ func (s *Sessions) remember(begun keycloak.Attempt) (http.Cookie, error) {
 }
 
 // recall reads that cookie. Without a valid one the attempt is empty, and matches no answer.
-func (s *Sessions) recall(value string) keycloak.Attempt {
+func (s *Sessions) recall(value string) attempt {
 	sealed, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil {
-		return keycloak.Attempt{}
+		return attempt{}
 	}
 	content, err := s.box.Open(sealed, attemptPlace)
 	if err != nil {
-		return keycloak.Attempt{}
+		return attempt{}
 	}
 	var a attempt
 	if json.Unmarshal(content, &a) != nil || !s.now().Before(a.Until) {
-		return keycloak.Attempt{}
+		return attempt{}
 	}
-	return a.Attempt
+	return a
 }
 
 // cookie makes a cookie that no script can read. Without a lifetime it lasts until the browser closes.

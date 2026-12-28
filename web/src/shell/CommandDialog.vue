@@ -10,7 +10,7 @@ import { destinations } from "./destinations";
 import ShortcutKeys from "./ShortcutKeys.vue";
 
 const open = defineModel<boolean>("open", { required: true });
-const emit = defineEmits<{ shortcuts: [] }>();
+const emit = defineEmits<{ shortcuts: []; signOut: [] }>();
 
 const router = useRouter();
 const preferences = usePreferences();
@@ -83,6 +83,9 @@ const groups = computed(() => [
         },
         ["?"],
       ),
+      command(t("account.signOut"), "i-lucide-log-out", () => {
+        emit("signOut");
+      }),
     ],
   },
 ]);

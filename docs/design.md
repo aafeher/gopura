@@ -58,6 +58,7 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 - **List and detail** side by side for approvals, people, applications and reviews. The address contains the selection.
 - **Below 1024 px** list and detail become two steps. **Below 720 px** the rail becomes a bottom bar with at most five entries and the page scrolls as one.
 - **Settings** are one page with a sticky section index.
+- **Who is not signed in** goes straight to the sign-in page and then returns to the page they wanted. Signed out, session ended and failed sign-in are pages of their own, without the navigation.
 - Content width at most 1280 px, forms at most 640 px.
 
 ## Screens

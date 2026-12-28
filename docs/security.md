@@ -26,7 +26,8 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.
 - **Cookie:** `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`.
 - **Lifetime:** 30 minutes idle, 10 hours in total. Both can be shortened.
-- **Sign-out** ends the portal session and the sign-in session. If the engine does not answer, only the portal session ends, and the interface learns it: closing the browser ends the other one. The same is true if the portal session has run out before the person signs out.
+- **Sign-out** ends the portal session and the sign-in session. If the engine does not answer, only the portal session ends, and the interface says so: closing the browser ends the other one. The same is true if the portal session has run out before the person signs out.
+- **The interface never asks on a timer** who is signed in, because every request counts as use and would keep the session alive. It notices the end with the next request, or when the person comes back to the tab. Then it hides the page, also if somebody else has signed in in the meantime. A tab that stays in view shows what it had until then.
 - **The engine decides whether a session lives on.** While it is used, the portal renews it there once a minute. If the engine says that it is over, for example because the person was disabled, it ends at once. If the engine does not answer, the session goes on. The engine also tells the portal by itself when somebody signs out elsewhere (back-channel logout). Only its signature counts there, because the address is open to everybody.
 - **Second factor:** a passkey, or a password with a one-time code. Mandatory for administrators and approvers, and for everyone by default.
 

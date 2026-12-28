@@ -1,4 +1,9 @@
 {
+  "account": {
+    "signOut": "Kijelentkezés",
+    "signingOut": "Kijelentkezés folyamatban…",
+    "title": "A fiókod"
+  },
   "commands": {
     "actions": "Műveletek",
     "description": "Keress egy oldalt vagy műveletet, majd nyomj Entert.",
@@ -28,6 +33,10 @@
     "home": "Ugrás a kezdőlapra",
     "title": "Az oldal nem található"
   },
+  "sessionEnded": {
+    "description": "A munkameneted véget ért, például azért, mert egy ideje nem használtad a portált, vagy máshol kijelentkeztél. Jelentkezz be, és visszakerülsz erre az oldalra.",
+    "title": "Már nem vagy bejelentkezve"
+  },
   "settings": {
     "description": "A módosítások azonnal érvényesek. Ez a böngésző jegyzi meg őket.",
     "keyboard": {
@@ -56,5 +65,27 @@
     "singleKeysOff": "A Ctrl és ⌘ nélküli billentyűparancsok ki vannak kapcsolva a beállításokban.",
     "then": "majd",
     "title": "Billentyűparancsok"
+  },
+  "signIn": {
+    "action": "Bejelentkezés",
+    "again": "Próbáld újra",
+    "failed": {
+      "expired": "Túl sokáig tartott, vagy közben egy másikat kezdtél. Próbáld újra.",
+      "failed": "Nálunk történt hiba. Próbáld újra. Ha megint előfordul, szólj az adminisztrátornak.",
+      "title": "Nem sikerült a bejelentkezés",
+      "unavailable": "Most senki nem tud bejelentkezni. Próbáld újra néhány perc múlva."
+    }
+  },
+  "signedOut": {
+    "description": "Ezt az oldalt bezárhatod.",
+    "stillOpen": "A kijelentkezés nem teljes. Ebben a böngészőben jelszó nélkül még be lehet jelentkezni a nevedben. Zárd be a böngésző összes ablakát.",
+    "title": "Kijelentkeztél"
+  },
+  "start": {
+    "failed": {
+      "connection": "A portál nem válaszol. Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "title": "Nem sikerült megnyitni a portált"
+    },
+    "loading": "A portál betöltése"
   }
 }

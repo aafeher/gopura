@@ -60,6 +60,18 @@ export default defineConfig({
             },
           },
         },
+        dropdownMenu: {
+          slots: {
+            item: "min-h-10 items-center",
+            label: "min-h-10",
+            itemLabel: "whitespace-normal",
+          },
+          variants: {
+            active: {
+              false: { item: "data-highlighted:before:bg-raised-hover" },
+            },
+          },
+        },
         kbd: {
           base: "font-mono normal-case",
           variants: { size: { md: "text-11" } },

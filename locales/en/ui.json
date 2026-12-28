@@ -1,4 +1,9 @@
 {
+  "account": {
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "title": "Your account"
+  },
   "commands": {
     "actions": "Actions",
     "description": "Search for a page or an action, then press Enter.",
@@ -28,6 +33,10 @@
     "home": "Go to the home page",
     "title": "Page not found"
   },
+  "sessionEnded": {
+    "description": "Your session has ended, for example because you did not use the portal for a while or signed out somewhere else. Sign in, and you return to this page.",
+    "title": "You are no longer signed in"
+  },
   "settings": {
     "description": "Changes apply right away. This browser remembers them.",
     "keyboard": {
@@ -56,5 +65,27 @@
     "singleKeysOff": "Shortcuts without Ctrl or ⌘ are switched off in the settings.",
     "then": "then",
     "title": "Keyboard shortcuts"
+  },
+  "signIn": {
+    "action": "Sign in",
+    "again": "Try again",
+    "failed": {
+      "expired": "It took too long, or you started another one in the meantime. Try again.",
+      "failed": "Something went wrong on our side. Try again. If it happens again, tell your administrator.",
+      "title": "The sign-in did not work",
+      "unavailable": "Nobody can sign in at the moment. Try again in a few minutes."
+    }
+  },
+  "signedOut": {
+    "description": "You can close this page.",
+    "stillOpen": "The sign-out is not complete. Somebody could still sign in with your name in this browser, without a password. Close all its windows.",
+    "title": "You are signed out"
+  },
+  "start": {
+    "failed": {
+      "connection": "The portal does not answer. Check your connection and try again.",
+      "title": "The portal could not be opened"
+    },
+    "loading": "The portal is loading"
   }
 }

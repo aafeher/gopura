@@ -37,6 +37,7 @@ const permissionKey = "permission"
 
 // session is the person who sends a request.
 type session struct {
+	personID    string
 	displayName string
 	hash        store.TokenHash
 	tokens      []byte // Encrypted.

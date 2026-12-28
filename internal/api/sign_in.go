@@ -12,6 +12,7 @@ import (
 // Where the browser goes after a sign-in.
 const (
 	homePage   = "/"
+	signInPath = "/sign-in"
 	failedPage = "/sign-in-failed"
 )
 
@@ -25,6 +26,10 @@ const (
 type redirect struct {
 	Location  string        `header:"Location"`
 	SetCookie []http.Cookie `header:"Set-Cookie"`
+}
+
+type beginInput struct {
+	Language string `query:"language" pattern:"^[A-Za-z0-9-]*$" maxLength:"35" doc:"Language of the sign-in page. Without it the browser decides."`
 }
 
 // answerInput takes the parameters of the engine. The others are ignored, because a new release can add some.
@@ -45,7 +50,7 @@ func (s *server) registerSignIn() {
 	register(s, operation{
 		id:         "begin-sign-in",
 		method:     http.MethodGet,
-		path:       "/sign-in",
+		path:       signInPath,
 		summary:    "Go to the sign-in page",
 		permission: permissionPublic,
 		status:     http.StatusSeeOther,
@@ -73,36 +78,51 @@ func failedSignIn(reason string) *redirect {
 	return &redirect{Location: failedPage + "?reason=" + reason}
 }
 
-func (s *server) beginSignIn(ctx context.Context, _ *struct{}) (*redirect, error) {
+func (s *server) beginSignIn(ctx context.Context, input *beginInput) (*redirect, error) {
 	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
-	address, begun, err := s.sessions.engine.BeginSignIn(ctx)
+	address, begun, err := s.sessions.engine.BeginSignIn(ctx, input.Language)
 	if err != nil {
 		s.logger.Warn("nobody can sign in", "error", err)
 		return failedSignIn(reasonUnavailable), nil
 	}
-	remembered, err := s.sessions.remember(begun)
+	remembered, err := s.sessions.remember(begun, input.Language)
 	if err != nil {
 		return nil, err
 	}
 	return &redirect{Location: address, SetCookie: []http.Cookie{remembered}}, nil
 }
 
+// finishSignIn answers a person, not a script. So every failure leads to a page.
 func (s *server) finishSignIn(ctx context.Context, input *answerInput) (*redirect, error) {
+	next, err := s.signInWith(ctx, input)
+	if err != nil {
+		s.logger.Error("a sign-in failed", "error", err)
+		return failedSignIn(reasonFailed), nil
+	}
+	return next, nil
+}
+
+func (s *server) signInWith(ctx context.Context, input *answerInput) (*redirect, error) {
+	begun := s.sessions.recall(input.Attempt)
 	waiting, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
 	person, err := s.sessions.engine.FinishSignIn(waiting, keycloak.Answer{
 		State: input.State, Code: input.Code, Issuer: input.Issuer, Error: input.Error,
-	}, s.sessions.recall(input.Attempt))
+	}, begun.Attempt)
 	if errors.Is(err, keycloak.ErrStaleAnswer) {
-		// The same answer twice, for example with the back button. Or another tab has begun a sign-in since then: it can
-		// still finish.
+		// The same answer twice, for example with the back button.
 		current, err := s.sessions.find(ctx, input.Session)
 		if err != nil {
 			return nil, err
 		}
 		if current != nil {
 			return &redirect{Location: homePage}, nil
+		}
+		if begun.State != "" && begun.State != input.State {
+			// Another tab has begun a sign-in since then, and the browser remembers only the last one. Once more: the
+			// engine knows the person by now, and does not ask again.
+			return &redirect{Location: basePath + signInPath + "?" + url.Values{"language": {begun.Language}}.Encode()}, nil
 		}
 		return failedSignIn(reasonExpired), nil
 	}

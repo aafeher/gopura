@@ -8,7 +8,12 @@ import App from "./App.vue";
 import { watchConnection } from "./connection";
 import { i18n, startLanguage } from "./i18n";
 import { router } from "./router";
+import { watchSession } from "./session";
 
 watchConnection();
+watchSession();
 await startLanguage();
-createApp(App).use(createPinia()).use(router).use(i18n).use(ui).mount("#app");
+const app = createApp(App).use(createPinia()).use(router).use(i18n).use(ui);
+// Which page it is decides whether somebody has to sign in.
+await router.isReady();
+app.mount("#app");

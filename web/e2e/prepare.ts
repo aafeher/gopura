@@ -1,4 +1,7 @@
+import { chromium, expect } from "@playwright/test";
+
 import { administer } from "./engine";
+import { person, signedIn, signIn } from "./people";
 
 /** The applications of the tests. */
 export const applications = {
@@ -84,6 +87,20 @@ export default async function prepare() {
       "saml.client.signature": "false",
     },
   });
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ baseURL: base });
+  // The portal adds itself to the engine last, when the first page of the engine already works.
+  await expect(async () => {
+    await page.goto("/api/v1/sign-in");
+    await expect(page.locator("#username")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 60_000 });
+  await signIn(page, (await person()).username);
+  const context = page.context();
+  // The engine must not know the person: its tests begin with nobody signed in.
+  await context.clearCookies({ name: /^(?!__Host-gopura-session$)/ });
+  await context.storageState({ path: signedIn });
+  await browser.close();
 }
 
 interface Execution {

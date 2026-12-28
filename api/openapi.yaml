@@ -6,7 +6,11 @@ components:
         displayName:
           description: Name of the person who is signed in
           type: string
+        personId:
+          description: Stays the same at every sign-in of this person
+          type: string
       required:
+        - personId
         - displayName
       type: object
     InputError:
@@ -148,6 +152,16 @@ paths:
   /api/v1/sign-in:
     get:
       operationId: begin-sign-in
+      parameters:
+        - description: Language of the sign-in page. Without it the browser decides.
+          explode: false
+          in: query
+          name: language
+          schema:
+            description: Language of the sign-in page. Without it the browser decides.
+            maxLength: 35
+            pattern: ^[A-Za-z0-9-]*$
+            type: string
       responses:
         "303":
           description: See Other

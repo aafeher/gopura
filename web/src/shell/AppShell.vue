@@ -6,17 +6,22 @@ import { useRoute, useRouter } from "vue-router";
 import { connectionLost } from "../connection";
 import { t } from "../i18n";
 import { usePreferences } from "../preferences";
+import { signingOut, signOut } from "../session";
+import AccountMenu from "./AccountMenu.vue";
 import CommandDialog from "./CommandDialog.vue";
 import { destinations } from "./destinations";
 import NavigationEntry from "./NavigationEntry.vue";
 import { handleShortcuts, useShortcuts } from "./shortcuts";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
+defineProps<{ displayName: string }>();
+
 const router = useRouter();
 const route = useRoute();
 const preferences = usePreferences();
 const commandsOpen = ref(false);
 const shortcutsOpen = ref(false);
+const signOutProblem = ref("");
 let commandsNext = false;
 const [home, settings] = destinations;
 const commandKeys = ["mod", "K"];
@@ -51,6 +56,18 @@ onScopeDispose(handleShortcuts(() => preferences.singleKeys));
 function shortcutsClosed(): void {
   if (commandsNext) commandsOpen.value = true;
   commandsNext = false;
+}
+
+async function leave(): Promise<void> {
+  signOutProblem.value = "";
+  const result = await signOut();
+  if (!result) return;
+  if ("problem" in result) signOutProblem.value = result.problem;
+  else
+    await router.replace({
+      name: "signed-out",
+      query: result.everywhere ? {} : { everywhere: "false" },
+    });
 }
 
 function toggleTheme(): void {
@@ -102,6 +119,7 @@ function toggleTheme(): void {
         :label="settings.title()"
         :icon="settings.icon"
       />
+      <AccountMenu :display-name="displayName" @sign-out="leave" />
     </nav>
     <div class="min-w-0 flex-1 pb-14 rail:pb-0">
       <div role="status">
@@ -111,6 +129,19 @@ function toggleTheme(): void {
         >
           <UIcon name="i-lucide-wifi-off" class="size-4 shrink-0" />
           {{ t("connection.lost") }}
+        </p>
+        <p
+          v-if="signingOut"
+          class="border-b border-line bg-surface px-4 py-2 rail:px-8"
+        >
+          {{ t("account.signingOut") }}
+        </p>
+        <p
+          v-if="signOutProblem"
+          class="flex items-center gap-2 border-b border-line bg-surface px-4 py-2 text-danger rail:px-8"
+        >
+          <UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
+          {{ signOutProblem }}
         </p>
         <p
           v-if="preferences.languageFailed && route.name !== settings.name"
@@ -131,6 +162,7 @@ function toggleTheme(): void {
     <CommandDialog
       v-model:open="commandsOpen"
       @shortcuts="shortcutsOpen = true"
+      @sign-out="leave"
     />
     <ShortcutsDialog v-model:open="shortcutsOpen" @closed="shortcutsClosed" />
   </div>
