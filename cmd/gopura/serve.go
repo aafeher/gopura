@@ -12,6 +12,7 @@ import (
 
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
 	"github.com/aafeher/gopura/internal/ui"
 	"github.com/aafeher/gopura/web"
@@ -47,6 +48,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
+	engine, err := keycloak.New(cfg.Keycloak, logger)
+	if err != nil {
+		return err
+	}
 	public, err := publicHandler(logger, web.Files())
 	if err != nil {
 		return err
@@ -55,7 +60,47 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// In the background: without the sign-in engine the open sessions still work.
+	engineCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		setUpSignIn(engineCtx, logger, engine.EnsureRealm, time.Second)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
 	return s.run(ctx)
+}
+
+// Short, because nobody can sign in until then.
+const longestPause = 10 * time.Second
+
+// setUpSignIn repeats ensure until it succeeds or the context ends. The pauses get longer. The log names a reason
+// only when it changes, not at every attempt.
+func setUpSignIn(ctx context.Context, logger *slog.Logger, ensure func(context.Context) error, pause time.Duration) {
+	reason := ""
+	for {
+		err := ensure(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			logger.Info("the sign-in engine is ready")
+			return
+		}
+		if err.Error() != reason {
+			reason = err.Error()
+			logger.Warn("the sign-in engine is not ready, nobody can sign in. Trying again.", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+		pause = min(2*pause, longestPause)
+	}
 }
 
 // servers are the public and the internal HTTP server. The internal one answers health checks and has an address of

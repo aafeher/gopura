@@ -103,8 +103,8 @@ EOF
   rights data 700
 
   local name password all="" shown=$output
-  for name in postgres owner app keycloak; do
-    password=$(<"$top/secrets/database-$name")
+  for name in database-postgres database-owner database-app database-keycloak keycloak-setup portal-key; do
+    password=$(<"$top/secrets/$name")
     [[ $password =~ ^[0-9a-f]{64}$ ]]
     [[ $all != *"$password"* ]]
     all+=" $password"
@@ -112,7 +112,24 @@ EOF
     [[ $shown != *"$password"* ]]
     run ! grep -q "$password" "$top/.env"
   done
-  [ "$(<"$top/secrets/keycloak.conf")" = "db-password=$(<"$top/secrets/database-keycloak")" ]
+  diff "$top/secrets/keycloak.conf" - <<EOF
+db-password=$(<"$top/secrets/database-keycloak")
+bootstrap-admin-client-id=gopura-setup
+bootstrap-admin-client-secret=$(<"$top/secrets/keycloak-setup")
+EOF
+}
+
+@test "a new key for an old installation is not made silently" {
+  prepare --host gopura.test --certificate automatic
+  touch "$BATS_TEST_TMPDIR/volume-gopura_database"
+  run prepare
+  [ "$status" -eq 0 ]
+  [[ $output != *Warning* ]]
+  rm "$top/secrets/portal-key"
+  run prepare
+  [ "$status" -eq 0 ]
+  [[ $output == *"The portal is refused"* ]]
+  [ -s "$top/secrets/portal-key" ]
 }
 
 @test "a second run changes nothing" {

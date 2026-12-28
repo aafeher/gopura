@@ -1,0 +1,380 @@
+package keycloak
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"reflect"
+	"slices"
+	"time"
+
+	"github.com/aafeher/gopura/internal/config"
+)
+
+const (
+	realm = "gopura"
+	// setupClient is the temporary access with all rights. The engine creates it at its very first start.
+	setupClient = "gopura-setup"
+	// serviceClient is the account of the portal. It can do nothing outside of the realm.
+	serviceClient = "gopura-service"
+	// adminScope makes the engine accept a token for changes. A role alone is not enough.
+	adminScope = "kc-admin-api"
+)
+
+// The smallest set of rights that works.
+var serviceRoles = []string{"manage-clients", "manage-realm", "manage-users"}
+
+// Applications of the engine that nobody needs in our realm. The proxy does not let them through either.
+var unusedClients = []string{"account-console", "admin-cli", "security-admin-console"}
+
+// realmSettings says how the realm must be. What is not listed stays as the engine has it.
+func realmSettings() object {
+	return object{ //nolint:gosec // The policy for passwords, not a password.
+		"enabled":     true,
+		"displayName": "Gopura",
+		// Otherwise it would win over displayName.
+		"displayNameHtml": "",
+		// Requests of the services on the same server need no TLS, all others do.
+		"sslRequired": "external",
+
+		"registrationAllowed":    false,
+		"rememberMe":             false,
+		"editUsernameAllowed":    false,
+		"loginWithEmailAllowed":  true,
+		"duplicateEmailsAllowed": false,
+
+		"passwordPolicy":      "length(12) and maxLength(128) and notUsername and notEmail",
+		"bruteForceProtected": true,
+		// After 10 mistakes each further one makes the pause a minute longer, up to 15. Nobody is locked out for good:
+		// that would let anybody lock anybody out.
+		"bruteForceStrategy":    "LINEAR",
+		"waitIncrementSeconds":  60,
+		"maxFailureWaitSeconds": 900,
+		"permanentLockout":      false,
+		"failureFactor":         10,
+
+		// docs/security.md: 30 minutes idle, 10 hours in total.
+		"ssoSessionIdleTimeout": int((30 * time.Minute).Seconds()),
+		"ssoSessionMaxLifespan": int((10 * time.Hour).Seconds()),
+		"accessTokenLifespan":   int((5 * time.Minute).Seconds()),
+
+		"defaultSignatureAlgorithm": "ES256",
+
+		// The browser shows this name when it asks for a passkey.
+		"webAuthnPolicyRpEntityName":             "Gopura",
+		"webAuthnPolicyPasswordlessRpEntityName": "Gopura",
+	}
+}
+
+const keyProvider = "org.keycloak.keys.KeyProvider"
+
+// signingKeys are the keys of the realm, by the kind of their provider.
+var signingKeys = []struct {
+	provider string
+	config   object
+}{
+	{"ecdsa-generated", object{"ecdsaEllipticCurveKey": []any{"P-256"}, "active": []any{"true"}, "enabled": []any{"true"}, "priority": []any{"100"}}},
+	{"rsa-generated", object{"keySize": []any{"3072"}, "active": []any{"true"}, "enabled": []any{"true"}, "priority": []any{"100"}}},
+}
+
+// Service sets up and uses the sign-in engine.
+type Service struct {
+	client      *client
+	signer      *signer
+	setupSecret config.Secret
+	logger      *slog.Logger
+	now         func() time.Time
+}
+
+// New prepares the connection. It does not contact the engine yet.
+func New(cfg config.Keycloak, logger *slog.Logger) (*Service, error) {
+	signer, err := newSigner(cfg.Key.Reveal())
+	if err != nil {
+		return nil, err
+	}
+	return &Service{
+		client: newClient(cfg.URL), signer: signer, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
+	}, nil
+}
+
+// EnsureRealm makes the realm as it must be. It can be repeated: it changes only what is different, and says so in the log.
+func (s *Service) EnsureRealm(ctx context.Context) error {
+	setup, err := s.signInForSetup(ctx)
+	switch {
+	case err == nil:
+		// It exists before the first start is complete, or because somebody repairs a lost key.
+		if err := s.setUp(ctx, setup); err != nil {
+			return fmt.Errorf("set up the sign-in engine: %w", err)
+		}
+	case !refused(err):
+		return err
+	}
+	own, err := s.signIn(ctx)
+	if refused(err) {
+		return fmt.Errorf("the sign-in engine refuses the portal, see \"The portal is refused\" in docs/operations.md: %w", err)
+	}
+	if err != nil {
+		return err
+	}
+	return s.correct(ctx, own)
+}
+
+// refused says that the engine works, but does not accept the account or the realm.
+func refused(err error) bool {
+	return isStatus(err, http.StatusUnauthorized) || isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusBadRequest) || isStatus(err, http.StatusNotFound)
+}
+
+func (s *Service) signInForSetup(ctx context.Context) (*session, error) {
+	token, err := s.client.token(ctx, "master", url.Values{
+		"grant_type": {"client_credentials"}, "client_id": {setupClient}, "client_secret": {s.setupSecret.Reveal()},
+	})
+	return &session{client: s.client, token: token}, err
+}
+
+// signIn signs in as the portal.
+func (s *Service) signIn(ctx context.Context) (*session, error) {
+	audience, err := s.client.issuer(ctx, realm)
+	if err != nil {
+		return nil, err
+	}
+	assertion, err := s.signer.assertion(serviceClient, audience, s.now())
+	if err != nil {
+		return nil, err
+	}
+	token, err := s.client.token(ctx, realm, url.Values{
+		"grant_type":            {"client_credentials"},
+		"client_id":             {serviceClient},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {assertion},
+	})
+	return &session{client: s.client, token: token}, err
+}
+
+// setUp creates the realm and the account of the portal. Only when that account works, it removes the temporary access.
+func (s *Service) setUp(ctx context.Context, setup *session) error {
+	err := setup.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		settings := realmSettings()
+		settings["realm"] = realm
+		if err := setup.call(ctx, http.MethodPost, "/admin/realms", settings, nil); err != nil {
+			return err
+		}
+		// The rights for the new realm are only in a new token.
+		setup, err = s.signInForSetup(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	// Before the account, because nobody can sign in at a realm that is disabled.
+	if err := s.correct(ctx, setup); err != nil {
+		return err
+	}
+	// An account that works is kept: another portal may have just made it.
+	if err := s.tryAccount(ctx); err != nil {
+		if err := s.setUpAccount(ctx, setup); err != nil {
+			return err
+		}
+		if err := s.tryAccount(ctx); err != nil {
+			return err
+		}
+	}
+	id, err := setup.clientID(ctx, "master", setupClient)
+	if err != nil {
+		return err
+	}
+	if err := setup.call(ctx, http.MethodDelete, "/admin/realms/master/clients/"+id, nil, nil); err != nil {
+		return err
+	}
+	s.logger.Info("the portal has its own access to the sign-in engine, the temporary one is removed")
+	return nil
+}
+
+// tryAccount finds out whether the account of the portal works and has rights.
+func (s *Service) tryAccount(ctx context.Context) error {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return err
+	}
+	return own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, nil)
+}
+
+// setUpAccount makes the account of the portal anew, so that nothing is left of an earlier one.
+func (s *Service) setUpAccount(ctx context.Context, setup *session) error {
+	clients := "/admin/realms/" + realm + "/clients"
+	id, err := setup.clientID(ctx, realm, serviceClient)
+	if err != nil {
+		return err
+	}
+	if id != "" {
+		if err := setup.call(ctx, http.MethodDelete, clients+"/"+id, nil, nil); err != nil {
+			return err
+		}
+	}
+	keys, err := json.Marshal(object{"keys": []object{s.signer.jwk}})
+	if err != nil {
+		return err
+	}
+	if err := setup.call(ctx, http.MethodPost, clients, object{
+		"clientId":                  serviceClient,
+		"name":                      "Gopura",
+		"protocol":                  "openid-connect",
+		"serviceAccountsEnabled":    true,
+		"publicClient":              false,
+		"standardFlowEnabled":       false,
+		"implicitFlowEnabled":       false,
+		"directAccessGrantsEnabled": false,
+		"fullScopeAllowed":          false,
+		"defaultClientScopes":       []string{adminScope},
+		"optionalClientScopes":      []string{},
+		"clientAuthenticatorType":   "client-jwt",
+		"attributes": object{
+			"use.jwks.string":                 "true",
+			"jwks.string":                     string(keys),
+			"token.endpoint.auth.signing.alg": "ES256",
+		},
+	}, nil); err != nil {
+		return err
+	}
+	if id, err = setup.clientID(ctx, realm, serviceClient); err != nil {
+		return err
+	}
+	management, err := setup.clientID(ctx, realm, "realm-management")
+	if err != nil {
+		return err
+	}
+	if id == "" || management == "" {
+		return errors.New("a client is missing that was just there")
+	}
+	var roles []object
+	if err := setup.call(ctx, http.MethodGet, clients+"/"+management+"/roles", nil, &roles); err != nil {
+		return err
+	}
+	roles = slices.DeleteFunc(roles, func(role object) bool {
+		name, _ := role["name"].(string)
+		return !slices.Contains(serviceRoles, name)
+	})
+	if len(roles) != len(serviceRoles) {
+		return fmt.Errorf("the sign-in engine has %d of the %d rights that the portal needs", len(roles), len(serviceRoles))
+	}
+	var user struct {
+		ID string `json:"id"`
+	}
+	if err := setup.call(ctx, http.MethodGet, clients+"/"+id+"/service-account-user", nil, &user); err != nil {
+		return err
+	}
+	// The account has the rights, and its tokens may carry them.
+	for _, path := range []string{
+		"/admin/realms/" + realm + "/users/" + user.ID + "/role-mappings/clients/" + management,
+		clients + "/" + id + "/scope-mappings/clients/" + management,
+	} {
+		if err := setup.call(ctx, http.MethodPost, path, roles, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// correct compares the realm with what it must be, and changes what is different.
+func (s *Service) correct(ctx context.Context, own *session) error {
+	// The keys first, because a setting refers to them.
+	if err := s.correctKeys(ctx, own); err != nil {
+		return err
+	}
+	var present object
+	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, &present); err != nil {
+		return err
+	}
+	if wrong := different(present, realmSettings()); len(wrong) > 0 {
+		if err := own.call(ctx, http.MethodPut, "/admin/realms/"+realm, realmSettings(), nil); err != nil {
+			return err
+		}
+		s.logger.Info("corrected the sign-in engine", "settings", wrong)
+	}
+	for _, name := range unusedClients {
+		if err := s.disable(ctx, own, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) disable(ctx context.Context, own *session, name string) error {
+	id, err := own.clientID(ctx, realm, name)
+	if err != nil || id == "" {
+		return err
+	}
+	path := "/admin/realms/" + realm + "/clients/" + id
+	var present object
+	if err := own.call(ctx, http.MethodGet, path, nil, &present); err != nil {
+		return err
+	}
+	if present["enabled"] == false {
+		return nil
+	}
+	if err := own.call(ctx, http.MethodPut, path, object{"clientId": name, "enabled": false}, nil); err != nil {
+		return err
+	}
+	s.logger.Info("disabled an application of the sign-in engine", "client", name)
+	return nil
+}
+
+func (s *Service) correctKeys(ctx context.Context, own *session) error {
+	path := "/admin/realms/" + realm + "/components"
+	var components []object
+	if err := own.call(ctx, http.MethodGet, path+"?type="+keyProvider, nil, &components); err != nil {
+		return err
+	}
+	for _, key := range signingKeys {
+		found := false
+		for _, component := range components {
+			if component["providerId"] != key.provider {
+				continue
+			}
+			found = true
+			present, _ := component["config"].(object)
+			if len(different(present, key.config)) == 0 {
+				continue
+			}
+			component["config"] = key.config
+			if err := own.call(ctx, http.MethodPut, fmt.Sprintf("%s/%s", path, component["id"]), component, nil); err != nil {
+				return err
+			}
+			s.logger.Info("corrected a key of the sign-in engine", "key", component["name"])
+		}
+		if found {
+			continue
+		}
+		if err := own.call(ctx, http.MethodPost, path, object{
+			"name": key.provider, "providerId": key.provider, "providerType": keyProvider, "config": key.config,
+		}, nil); err != nil {
+			return err
+		}
+		s.logger.Info("added a key of the sign-in engine", "key", key.provider)
+	}
+	return nil
+}
+
+// different returns the names of the settings that are not as wanted, in order. An empty text and a missing one are the
+// same.
+func different(present, wanted object) []string {
+	var names []string
+	for name, want := range wanted {
+		have := present[name]
+		if number, ok := want.(int); ok {
+			// Numbers in JSON arrive as float64.
+			want = float64(number)
+		}
+		if have == nil && want == "" {
+			continue
+		}
+		if !reflect.DeepEqual(have, want) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}

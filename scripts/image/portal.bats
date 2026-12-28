@@ -108,6 +108,11 @@ fetch() {
   docker run --rm "${hardened[@]}" "${options[@]}" "$image" migrate
 
   mapfile -t options < <(database gopura_app app)
+  # There is no sign-in engine, and the portal starts nevertheless.
+  printf '%064d\n' 0 >"$secrets/key"
+  chmod 644 "$secrets/key"
+  options+=(--volume "$secrets/key:/run/secrets/key:ro" --env GOPURA_KEYCLOAK_URL=http://keycloak:8080
+    --env GOPURA_KEY_FILE=/run/secrets/key --env GOPURA_KEYCLOAK_SETUP_SECRET_FILE=/run/secrets/key)
   docker run --detach --name "$name" "${hardened[@]}" "${options[@]}" \
     --health-interval 1s --health-retries 1 "$image"
   wait_until 20 health_is healthy

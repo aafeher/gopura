@@ -70,6 +70,26 @@ answers() { [ "$(status "$1")" = "$2" ]; }
 # Runs SQL as the superuser of the database.
 sql() { docker compose exec -T postgres psql --username postgres --dbname gopura --no-align --tuples-only --command "$1"; }
 
+sql_keycloak() {
+  docker compose exec -T postgres psql --username postgres --dbname keycloak --no-align --tuples-only --command "$1"
+}
+
+accounts() { sql_keycloak "select username from user_entity order by username"; }
+
+no_temporary_access() {
+  [ "$(sql_keycloak "select count(*) from client where client_id = 'gopura-service'")" = 1 ] &&
+    [ "$(sql_keycloak "select count(*) from client where client_id = 'gopura-setup'")" = 0 ]
+}
+
+# Whether the portal has written $1 since its container exists.
+logged() { [[ $(docker compose logs gopura) == *"$1"* ]]; }
+
+# The command of the section "The portal is refused".
+recover() {
+  SETUP=$(cat secrets/keycloak-setup) docker compose run --rm --env SETUP keycloak \
+    bootstrap-admin service --optimized --no-prompt --client-id gopura-setup --client-secret:env SETUP
+}
+
 services() { docker compose ps --all --format '{{.Service}}'; }
 
 inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$2"; }
@@ -79,12 +99,25 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   answers /api/v1/session 401
   answers /admin/ 404
   answers /realms/master 404
-  # The realm comes later, but this answer is one of the sign-in engine.
-  local port
-  port=$(docker compose port proxy 443)
-  run curl --silent --cacert "$BATS_FILE_TMPDIR/certificate.pem" --resolve "gopura.test:${port##*:}:127.0.0.1" \
-    "https://gopura.test:${port##*:}/realms/gopura/.well-known/openid-configuration"
-  [[ $output == *"Realm does not exist"* ]]
+  # The portal makes the realm by itself.
+  wait_until 60 answers /realms/gopura/.well-known/openid-configuration 200
+}
+
+@test "nobody has all rights in the sign-in engine" {
+  wait_until 60 no_temporary_access
+  [ "$(accounts)" = service-account-gopura-service ]
+}
+
+@test "a lost key is replaced as the guide says" {
+  rm secrets/portal-key
+  ./setup.sh </dev/null
+  docker compose up --detach --wait --force-recreate gopura
+  wait_until 60 logged "the sign-in engine refuses the portal"
+  recover
+  docker compose up --detach --wait --force-recreate gopura
+  wait_until 90 logged '"the sign-in engine is ready"'
+  no_temporary_access
+  [ "$(accounts)" = service-account-gopura-service ]
 }
 
 @test "the proxy does not reach the database" {
@@ -136,7 +169,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   done | sort >"$BATS_TEST_TMPDIR/secrets"
   diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
 databases: database-app database-keycloak database-owner database-postgres
-gopura: database-app
+gopura: database-app keycloak-setup portal-key
 keycloak: keycloak.conf
 migrate: database-owner
 postgres: database-postgres
@@ -155,7 +188,7 @@ EOF
 
 @test "no password is in a log or in the description of a container" {
   local file
-  for file in secrets/database-*; do
+  for file in secrets/database-* secrets/keycloak-setup secrets/portal-key; do
     [ -s "$file" ]
     # shellcheck disable=SC2046 # Every word is one container.
     run ! grep -qF -f "$file" <(
@@ -221,4 +254,6 @@ EOF
   docker compose kill
   start
   answers /api/v1/session 401
+  wait_until 60 answers /realms/gopura/.well-known/openid-configuration 200
+  wait_until 30 no_temporary_access
 }

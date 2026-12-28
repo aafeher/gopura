@@ -64,7 +64,11 @@ services:
     environment:
       GOPURA_DATABASE_URL: postgres://gopura_app@postgres:5432/gopura?sslmode=disable
       GOPURA_DATABASE_PASSWORD_FILE: /run/secrets/database-app
-    secrets: [database-app]
+      GOPURA_KEYCLOAK_URL: http://keycloak:8080
+      GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
+      GOPURA_KEY_FILE: /run/secrets/portal-key
+    # It waits for the sign-in engine by itself, and works without it.
+    secrets: [database-app, keycloak-setup, portal-key]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -87,7 +91,7 @@ services:
       # One server, no cluster.
       KC_CACHE: local
     secrets:
-      # Only the password is in it.
+      # Only secrets are in it.
       - source: keycloak.conf
         target: /opt/keycloak/conf/keycloak.conf
     depends_on:
@@ -159,3 +163,5 @@ secrets:
   database-app: { file: ./secrets/database-app }
   database-keycloak: { file: ./secrets/database-keycloak }
   keycloak.conf: { file: ./secrets/keycloak.conf }
+  keycloak-setup: { file: ./secrets/keycloak-setup }
+  portal-key: { file: ./secrets/portal-key }

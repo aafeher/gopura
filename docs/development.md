@@ -40,7 +40,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 1. Install [mise](https://mise.jdx.dev/installing-mise.html), at least the version named in `mise.toml`.
 2. Run `mise trust` and `mise install` in the checkout.
 3. Run `mise run setup`. It installs a Git hook that checks commit messages.
-4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL.
+4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL and the real sign-in engine.
 5. Run `mise run dev` and open `http://localhost:8000`.
 
 `mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). Only govulncheck has none there: Go builds it from source and compares that with its public checksum database. `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
@@ -62,6 +62,7 @@ The image of the portal is built with the same tools and the same task: `deploy/
 
 - `GOPURA_DEV_PORT` moves all six ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
 - Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
+- The portal sets up the sign-in engine, as in an installation. If its messages say that its key is not known, the data is from before the key: run `mise run dev:reset`.
 - After a change of queries or of the API run `mise run gen`.
 - `mise run dev:reset` deletes the data. You need it after switching to a branch with fewer migrations, or after editing a migration that has already run.
 - Vite serves the interface here, not the portal, so the security headers are missing. `mise run e2e` tests the built program with them.
@@ -167,7 +168,7 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work
 
-Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 5 with M2.6, because it needs a release.
+One does not run yet: 5 with M2.6, because it needs a release.
 
 - The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
 - Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.

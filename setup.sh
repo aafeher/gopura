@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepares an installation: asks for what it cannot know, and makes .env, secrets/ and data/.
 # It can be run again. It adds what is missing and never changes what is there, except for secrets/keycloak.conf, which it
-# always derives from the password.
+# always derives from the other files.
 set -euo pipefail
 
 usage() {
@@ -239,17 +239,25 @@ create() {
   echo "Made $1"
 }
 
+if [[ ! -s secrets/portal-key ]] && docker volume inspect "$volume" >/dev/null 2>&1; then
+  echo "Warning: secrets/portal-key is made anew, but the sign-in engine of the earlier installation knows another one." >&2
+  echo "Bring it back from a copy, or see \"The portal is refused\" in docs/operations.md." >&2
+fi
+
 mkdir -p secrets/certificate data/proxy
 # Only the owner may enter the folder. The files in it are readable, because every service runs as a user of its own and
 # gets only its files.
 chmod 700 secrets data
-for name in postgres owner app keycloak; do
-  if [[ ! -s secrets/database-$name ]]; then
-    create "secrets/database-$name" 644 < <(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+for name in database-postgres database-owner database-app database-keycloak keycloak-setup portal-key; do
+  if [[ ! -s secrets/$name ]]; then
+    create "secrets/$name" 644 < <(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
   fi
 done
-# The same password again, in the form that the sign-in engine reads.
-keycloak_conf="db-password=$(<secrets/database-keycloak)"
+# Two of them again, in the form that the sign-in engine reads. The portal uses the temporary access once, to make its
+# own, and removes it.
+keycloak_conf="db-password=$(<secrets/database-keycloak)
+bootstrap-admin-client-id=gopura-setup
+bootstrap-admin-client-secret=$(<secrets/keycloak-setup)"
 if [[ ! -s secrets/keycloak.conf || $(<secrets/keycloak.conf) != "$keycloak_conf" ]]; then
   create secrets/keycloak.conf 644 <<<"$keycloak_conf"
 fi

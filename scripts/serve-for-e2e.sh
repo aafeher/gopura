@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Serves bin/gopura on the given port with an empty database, until it is asked to stop. For the browser tests.
+# Serves bin/gopura on the given port with an empty database and without the sign-in engine, until it is asked to stop. For the browser tests.
 set -euo pipefail
 port=$1
 cd "$(dirname "$0")/.."
@@ -21,6 +21,7 @@ trap 'exit 0' INT TERM
 echo owner-of-e2e >"$work/owner"
 echo app-of-e2e >"$work/app"
 echo keycloak-of-e2e >"$work/keycloak"
+printf '%064d\n' 0 >"$work/key"
 # The user of the database in the container has another number.
 chmod 755 "$work"
 chmod 644 "$work"/*
@@ -55,6 +56,7 @@ database="$address/gopura?sslmode=disable"
 env -i GOPURA_DATABASE_URL="postgres://gopura@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/owner" \
   bin/gopura migrate >&2
 env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/app" \
+  GOPURA_KEYCLOAK_URL=http://127.0.0.1:1 GOPURA_KEY_FILE="$work/key" GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$work/key" \
   GOPURA_LISTEN="127.0.0.1:$port" GOPURA_INTERNAL_LISTEN=127.0.0.1:0 bin/gopura serve >&2 &
 server=$!
 wait "$server"

@@ -71,9 +71,9 @@ if [[ ! -s $STATE/passwords/administrator ]] && docker volume inspect "${project
 fi
 mkdir -p "$STATE/passwords"
 chmod 755 "$STATE/passwords"
-for name in postgres owner app keycloak administrator; do
+for name in postgres owner app keycloak administrator keycloak-setup portal-key; do
   if [[ ! -s $STATE/passwords/$name ]]; then
-    od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >"$STATE/passwords/$name"
+    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$STATE/passwords/$name"
     chmod 644 "$STATE/passwords/$name"
   fi
 done
@@ -86,6 +86,8 @@ proxy-headers=xforwarded
 health-enabled=true
 bootstrap-admin-username=administrator
 bootstrap-admin-password=$(<"$STATE/passwords/administrator")
+bootstrap-admin-client-id=gopura-setup
+bootstrap-admin-client-secret=$(<"$STATE/passwords/keycloak-setup")
 EOF
 chmod 644 "$STATE/keycloak.conf"
 

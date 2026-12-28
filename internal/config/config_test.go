@@ -28,6 +28,67 @@ func withDatabase(t *testing.T, environ ...string) []string {
 	return append(environ, "GOPURA_DATABASE_URL="+databaseURL, "GOPURA_DATABASE_PASSWORD_FILE="+writeFile(t, "hunter2\n"))
 }
 
+const keycloakURL = "http://keycloak:8080"
+
+var installation = strings.Repeat("0f", 32)
+
+// withEverything adds the settings that the portal needs.
+func withEverything(t *testing.T, environ ...string) []string {
+	t.Helper()
+	return append(withDatabase(t, environ...), "GOPURA_KEYCLOAK_URL="+keycloakURL,
+		"GOPURA_KEY_FILE="+writeFile(t, installation+"\n"), "GOPURA_KEYCLOAK_SETUP_SECRET_FILE="+writeFile(t, "hunter3\n"))
+}
+
+func checkKeycloak(t *testing.T, got Keycloak) {
+	t.Helper()
+	if got.URL != keycloakURL || got.Key.Reveal() != installation || got.SetupSecret.Reveal() != "hunter3" {
+		t.Errorf("keycloak = %+v", got)
+	}
+}
+
+func TestLoadRefusesTheAddressOfTheEngine(t *testing.T) {
+	for name, address := range map[string]string{
+		"other scheme": "ftp://keycloak", "no scheme": "keycloak:8080", "no host": "http://:8080",
+		"password": "http://me:hunter4@keycloak:8080", "path": "http://keycloak/realms", "query": "http://keycloak?hunter4",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(withDatabase(t, "GOPURA_KEYCLOAK_URL="+address,
+				"GOPURA_KEY_FILE="+writeFile(t, installation), "GOPURA_KEYCLOAK_SETUP_SECRET_FILE="+writeFile(t, "x")))
+			if err == nil || !strings.Contains(err.Error(), "GOPURA_KEYCLOAK_URL") {
+				t.Fatalf("error = %v, want it to name GOPURA_KEYCLOAK_URL", err)
+			}
+			if strings.Contains(err.Error(), "hunter4") {
+				t.Errorf("error %q contains a password", err)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesAWeakKey(t *testing.T) {
+	for _, key := range []string{"hunter4", installation[1:], installation + "0", strings.Repeat("X", 64)} {
+		_, err := Load(withDatabase(t, "GOPURA_KEYCLOAK_URL="+keycloakURL,
+			"GOPURA_KEY_FILE="+writeFile(t, key), "GOPURA_KEYCLOAK_SETUP_SECRET_FILE="+writeFile(t, "x")))
+		if err == nil || !strings.Contains(err.Error(), "GOPURA_KEY_FILE") {
+			t.Fatalf("error = %v, want it to name GOPURA_KEY_FILE", err)
+		}
+		if strings.Contains(err.Error(), key) {
+			t.Errorf("error %q contains the key", err)
+		}
+	}
+}
+
+func TestLoadNeedsTheEngine(t *testing.T) {
+	_, err := Load(withDatabase(t))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, name := range []string{"GOPURA_KEYCLOAK_URL", "GOPURA_KEY_FILE", "GOPURA_KEYCLOAK_SETUP_SECRET_FILE"} {
+		if !strings.Contains(err.Error(), name+": not set") {
+			t.Errorf("error = %q, want it to name %s", err, name)
+		}
+	}
+}
+
 func checkDatabase(t *testing.T, got Database) {
 	t.Helper()
 	if got.URL != databaseURL || got.Password.Reveal() != "hunter2" {
@@ -53,7 +114,7 @@ func TestLoadRefuses(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := Load(withDatabase(t, test.environ...))
+			_, err := Load(withEverything(t, test.environ...))
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -77,19 +138,20 @@ func TestLoadNamesEveryProblem(t *testing.T) {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	got, err := Load(withDatabase(t, "HOME=/root"))
+	got, err := Load(withEverything(t, "HOME=/root"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkDatabase(t, got.Database)
-	want := Config{Database: got.Database, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
+	checkKeycloak(t, got.Keycloak)
+	want := Config{Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
 }
 
 func TestLoadValuesAndFiles(t *testing.T) {
-	got, err := Load(withDatabase(t,
+	got, err := Load(withEverything(t,
 		"GOPURA_LISTEN=[::]:80",
 		"GOPURA_INTERNAL_LISTEN_FILE="+writeFile(t, ":81\n"),
 		"GOPURA_LOG_LEVEL=debug",
@@ -98,7 +160,8 @@ func TestLoadValuesAndFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkDatabase(t, got.Database)
-	want := Config{Database: got.Database, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
+	checkKeycloak(t, got.Keycloak)
+	want := Config{Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}

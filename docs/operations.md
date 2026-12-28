@@ -57,7 +57,7 @@ Everything else belongs to the release. Local changes to it stop the update. Non
 
 The database is in the Docker volume `gopura_database`. It opens only with the passwords in `secrets/`, so keep a copy of that folder and of `.env` in a safe place.
 
-The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `keycloak.conf` in it is generated: `setup.sh` writes it again if it was changed.
+The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `portal-key` is the key of the installation: with it the portal proves itself to the sign-in engine. `keycloak-setup` opens the temporary access of the very first start and is useless afterwards. `keycloak.conf` is generated: `setup.sh` writes it again if it was changed.
 
 ## Settings of the installation
 
@@ -80,19 +80,24 @@ A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`,
 
 The `gopura` program reads its settings from environment variables. Instead of `NAME`, `NAME_FILE` can point to a file that contains the value. Secrets are accepted from files only. With a wrong or unknown setting the program does not start, and names every problem.
 
-| Variable                        | Default          | Meaning                                                            |
-| ------------------------------- | ---------------- | ------------------------------------------------------------------ |
-| `GOPURA_DATABASE_URL`           | required         | `postgres://user@host:5432/database?sslmode=…`, without a password |
-| `GOPURA_DATABASE_PASSWORD_FILE` | required         | File with the password of that user                                |
-| `GOPURA_LISTEN`                 | `127.0.0.1:8080` | Address for the proxy                                              |
-| `GOPURA_INTERNAL_LISTEN`        | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.     |
-| `GOPURA_LOG_LEVEL`              | `info`           | `debug`, `info`, `warn` or `error`                                 |
+| Variable                            | Default          | Meaning                                                                                                                     |
+| ----------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_DATABASE_URL`               | required         | `postgres://user@host:5432/database?sslmode=…`, without a password                                                          |
+| `GOPURA_DATABASE_PASSWORD_FILE`     | required         | File with the password of that user                                                                                         |
+| `GOPURA_KEY_FILE`                   | required         | File with the key of the installation: 64 hexadecimal digits                                                                |
+| `GOPURA_KEYCLOAK_URL`               | required         | Address of the sign-in engine for the portal, for example `http://keycloak:8080`. Use `https` if it runs on another server. |
+| `GOPURA_KEYCLOAK_SETUP_SECRET_FILE` | required         | File with the secret of the temporary access that the sign-in engine has at its first start                                 |
+| `GOPURA_LISTEN`                     | `127.0.0.1:8080` | Address for the proxy                                                                                                       |
+| `GOPURA_INTERNAL_LISTEN`            | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.                                                              |
+| `GOPURA_LOG_LEVEL`                  | `info`           | `debug`, `info`, `warn` or `error`                                                                                          |
 
 The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 
 `gopura health` asks the running portal on `GOPURA_INTERNAL_LISTEN` whether it is ready, and fails if it is not. It needs no other setting. The image uses it as its health check, because it contains no other program.
 
 `gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
+
+At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings` in the code lists is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
 
 In the image `GOPURA_LISTEN` is `:8080`, and the health checks stay on `127.0.0.1` inside the container. The program runs as the user 65532, needs no right and no writable folder, and must be able to read the files with secrets.
 
@@ -207,4 +212,28 @@ Worth an alert: a service is unhealthy, the last backup is older than two days, 
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | No administrator can sign in             | Emergency administrator, from the server only. Steps are printed by `gopura doctor --emergency`. |
 | An application cannot use single sign-on | Its guide lists a local way in                                                                   |
+| The portal cannot use the sign-in engine | [The portal is refused](#the-portal-is-refused)                                                  |
 | Server lost                              | New server, same release, restore                                                                |
+
+### The portal is refused
+
+The log of the portal says `the sign-in engine refuses the portal`. People, passwords and applications are not affected. Look for the cause in this order:
+
+1. **Address:** `GOPURA_KEYCLOAK_URL` must lead to the sign-in engine. In an installation it does.
+2. **Clock:** if the engine runs on another server, the two clocks may differ by a few seconds only.
+3. **Key:** `secrets/portal-key` was lost or replaced. Without the file the portal does not even start again, and Docker names the missing file. Bring it back from a copy, then run `docker compose up --detach --wait --force-recreate gopura`.
+4. **Realm:** somebody disabled the realm `gopura` in the engine.
+
+If the key is lost for good, or the realm is disabled, the portal needs temporary access:
+
+1. Run `./setup.sh`. It makes a new key if there is none.
+2. Create the access:
+
+   ```sh
+   SETUP=$(cat secrets/keycloak-setup) docker compose run --rm --env SETUP keycloak \
+     bootstrap-admin service --optimized --no-prompt --client-id gopura-setup --client-secret:env SETUP
+   ```
+
+3. Run `docker compose up --detach --wait --force-recreate gopura`. The portal repairs the realm, registers its key and removes the temporary access. The log then says `the sign-in engine is ready`. Do not stop before that: until then the temporary access has all rights.
+
+If the command says that the client exists, an earlier attempt was not finished, and step 3 is enough. It works only with the `secrets/keycloak-setup` of that attempt.
