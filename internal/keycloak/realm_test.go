@@ -413,7 +413,10 @@ func TestEverybodyNeedsASecondFactor(t *testing.T) {
 		{"direct%20grant", "Condition - user configured"}:    "DISABLED",
 		{"direct%20grant", "OTP"}:                            "REQUIRED",
 	}
-	tasks := map[string]bool{"CONFIGURE_TOTP": true, "delete_credential": false, "webauthn-register": false, "CONFIGURE_RECOVERY_AUTHN_CODES": false}
+	tasks := map[string]bool{
+		"CONFIGURE_TOTP": true, "UPDATE_PASSWORD": true, "webauthn-register-passwordless": true,
+		"delete_credential": false, "webauthn-register": false, "CONFIGURE_RECOVERY_AUTHN_CODES": false,
+	}
 	// The last step of a name counts: an earlier group of the browser has a condition of the same name.
 	steps := func() map[key]object {
 		found := map[key]object{}
@@ -446,6 +449,9 @@ func TestEverybodyNeedsASecondFactor(t *testing.T) {
 			if task["enabled"] != want {
 				t.Errorf("task %s: enabled = %v, want %v", alias, task["enabled"], want)
 			}
+			if config, _ := task["config"].(object); want && config["max_auth_age"] != "300" {
+				t.Errorf("task %s: it opens %v seconds after a sign-in, want 300", alias, config["max_auth_age"])
+			}
 		}
 	}
 	check()
@@ -470,10 +476,10 @@ func TestEverybodyNeedsASecondFactor(t *testing.T) {
 	for alias, want := range tasks {
 		var task object
 		do(t, a, http.MethodGet, path+"/required-actions/"+alias, nil, &task)
-		task["enabled"] = !want
+		task["enabled"], task["config"] = !want, object{"max_auth_age": "36000"}
 		do(t, a, http.MethodPut, path+"/required-actions/"+alias, task, nil)
 	}
-	if log := mustEnsure(t, cfg); strings.Count(log, "second factor") != 12 {
+	if log := mustEnsure(t, cfg); strings.Count(log, "second factor") != 14 {
 		t.Errorf("log = %q, want all corrections", log)
 	}
 	check()

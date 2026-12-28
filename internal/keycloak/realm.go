@@ -600,13 +600,19 @@ var secondFactor = []struct {
 	}},
 }
 
-// secondFactorActions are the tasks of the engine around the second factor.
+// recently is how old the last sign-in may be when somebody changes the password or adds a second factor. Otherwise a
+// computer that was left alone would be enough.
+var recently = object{"max_auth_age": strconv.Itoa(int((5 * time.Minute).Seconds()))}
+
+// secondFactorActions are the tasks of the engine around the password and the second factor.
 var secondFactorActions = []struct {
 	alias    string
 	settings object
 }{
 	// Before every other task: whoever knows only the password must not change the address, for example.
-	{"CONFIGURE_TOTP", object{"enabled": true, "priority": 1}},
+	{"CONFIGURE_TOTP", object{"enabled": true, "priority": 1, "config": recently}},
+	{"UPDATE_PASSWORD", object{"enabled": true, "config": recently}},
+	{"webauthn-register-passwordless", object{"enabled": true, "config": recently}},
 	// With a passkey alone left, the password would be enough to set up a new authenticator app.
 	{"delete_credential", object{"enabled": false}},
 	// The sign-in accepts neither of them.
@@ -634,7 +640,7 @@ func (s *Service) correctSecondFactor(ctx context.Context, own *session) error {
 		if err := own.call(ctx, http.MethodPut, path, action, nil); err != nil {
 			return err
 		}
-		s.logger.Info("corrected a task for the second factor", "task", wanted.alias)
+		s.logger.Info("corrected a task for the password or the second factor", "task", wanted.alias)
 	}
 	return nil
 }

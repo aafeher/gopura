@@ -162,6 +162,17 @@ paths:
             maxLength: 35
             pattern: ^[A-Za-z0-9-]*$
             type: string
+        - description: What to change on the way. Without it the person only signs in.
+          explode: false
+          in: query
+          name: task
+          schema:
+            description: What to change on the way. Without it the person only signs in.
+            enum:
+              - password
+              - authenticator
+              - passkey
+            type: string
       responses:
         "303":
           description: See Other
@@ -213,6 +224,11 @@ paths:
         - explode: false
           in: query
           name: error
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: kc_action_status
           schema:
             type: string
         - in: cookie

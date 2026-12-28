@@ -1,8 +1,9 @@
 import { readonly, ref } from "vue";
 
 import { api } from "./api/client";
+import type { operations } from "./api/generated/schema";
 import { errorText, language, t } from "./i18n";
-import { forgetPage, rememberPage } from "./storage";
+import { forgetPage, rememberPage, rememberTask } from "./storage";
 
 type Session =
   | { state: "unknown" }
@@ -38,6 +39,17 @@ const signInPage = () =>
 /** Leads to the sign-in page, and afterwards back to the remembered page. */
 export function signIn(): void {
   location.assign(signInPage());
+}
+
+/** What a person changes on the pages of the sign-in. */
+export type Task = NonNullable<
+  NonNullable<operations["begin-sign-in"]["parameters"]["query"]>["task"]
+>;
+
+/** Leads to the page for a task, and afterwards back to the settings, which say how it ended. */
+export function startTask(task: Task): void {
+  rememberTask(task);
+  location.assign(`${signInPage()}&${new URLSearchParams({ task })}`);
 }
 
 /** Leads to the sign-in page, and afterwards back to this one. */

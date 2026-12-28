@@ -38,7 +38,7 @@
     "title": "You are no longer signed in"
   },
   "settings": {
-    "description": "Changes apply right away. This browser remembers them.",
+    "description": "Changes apply right away. This browser remembers the theme, the language and the keyboard.",
     "keyboard": {
       "description": "For example G then H for the home page. Shortcuts with Ctrl or ⌘ always work.",
       "singleKeys": "Shortcuts without Ctrl or ⌘",
@@ -50,6 +50,30 @@
       "title": "Language"
     },
     "sections": "Sections of the settings",
+    "security": {
+      "authenticator": {
+        "action": "Add app",
+        "description": "Shows the code for the sign-in. Add a new phone here. The earlier one keeps working until an administrator removes it.",
+        "done": "The authenticator app is added.",
+        "title": "Authenticator app"
+      },
+      "description": "Each of these opens a page of the sign-in, and then you come back here. If you signed in more than a few minutes ago, you confirm first that it is you.",
+      "failed": "That did not work. Try again. If it happens again, tell your administrator.",
+      "passkey": {
+        "action": "Add passkey",
+        "description": "Signs you in with your fingerprint, your face or the PIN of the device, without a password and a code.",
+        "done": "The passkey is added. You can sign in with it from now on.",
+        "title": "Passkey"
+      },
+      "password": {
+        "action": "Change password",
+        "description": "You need it together with a code.",
+        "done": "Your password is changed.",
+        "title": "Password"
+      },
+      "title": "Sign-in security",
+      "unknown": "It is not clear whether that worked. Try again, or check it at your next sign-in."
+    },
     "theme": {
       "dark": "Dark",
       "light": "Light",

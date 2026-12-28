@@ -35,14 +35,57 @@ const (
 	protocolPath = realmPath + "/protocol/openid-connect"
 )
 
+// Task is something that a person changes in the engine, on the way through a sign-in.
+type Task string
+
+const (
+	TaskPassword      Task = "password"
+	TaskAuthenticator Task = "authenticator"
+	TaskPasskey       Task = "passkey"
+)
+
+// actions are the names of the tasks in the engine. If the last sign-in is too old, it asks for
+// the password and the second factor again: see recently.
+var actions = map[Task]string{ //nolint:gosec // Names, not passwords.
+	TaskPassword:      "UPDATE_PASSWORD",
+	TaskAuthenticator: "CONFIGURE_TOTP",
+	TaskPasskey:       "webauthn-register-passwordless",
+}
+
+// Outcome says how a task ended. Without a task it is empty.
+type Outcome string
+
+const (
+	OutcomeDone      Outcome = "done"
+	OutcomeCancelled Outcome = "cancelled"
+	OutcomeFailed    Outcome = "failed"
+	// OutcomeUnknown is for a task that may have changed something, but whose answer got lost.
+	OutcomeUnknown Outcome = "unknown"
+)
+
+// outcomeOf reads the word of the engine for how a task ended.
+func outcomeOf(task Task, status string) Outcome {
+	switch {
+	case task == "":
+		return ""
+	case status == "success":
+		return OutcomeDone
+	case status == "cancelled":
+		return OutcomeCancelled
+	default:
+		return OutcomeFailed
+	}
+}
+
 // Attempt is a sign-in that has begun. Only the browser that began it may bring it back.
 type Attempt struct {
 	State, Nonce, Verifier string
+	Task                   Task
 }
 
 // Answer is what the engine sends back through the browser. Nothing in it can be trusted.
 type Answer struct {
-	State, Code, Issuer, Error string
+	State, Code, Issuer, Error, TaskStatus string
 }
 
 // SignedIn is a person who has proved who they are.
@@ -53,6 +96,8 @@ type SignedIn struct {
 	RefreshToken config.Secret
 	// At is when the person proved it. That can be before this sign-in.
 	At time.Time
+	// Outcome is that of the task in the attempt.
+	Outcome Outcome
 }
 
 // newVerifier checks the tokens for the portal: who signed them, for whom, and until when.
@@ -68,12 +113,17 @@ func random() string {
 }
 
 // BeginSignIn returns the address of the sign-in page. It asks the engine first, because without it the browser would
-// show an error of the proxy. The page appears in the given language, or without one in that of the browser.
-func (s *Service) BeginSignIn(ctx context.Context, language string) (string, Attempt, error) {
+// show an error of the proxy. The page appears in the given language, or without one in that of the browser. With a task the
+// person changes something there, and does not sign in again if that was a moment ago.
+func (s *Service) BeginSignIn(ctx context.Context, language string, task Task) (string, Attempt, error) {
+	action, known := actions[task]
+	if task != "" && !known {
+		return "", Attempt{}, fmt.Errorf("the sign-in engine has no task %.100q", task)
+	}
 	if err := s.client.send(ctx, http.MethodGet, protocolPath+"/certs", "", "", nil, nil); err != nil {
 		return "", Attempt{}, err
 	}
-	attempt := Attempt{State: random(), Nonce: random(), Verifier: random()}
+	attempt := Attempt{State: random(), Nonce: random(), Verifier: random(), Task: task}
 	challenge := sha256.Sum256([]byte(attempt.Verifier))
 	query := url.Values{
 		"client_id": {portalClient}, "response_type": {"code"}, "scope": {"openid"},
@@ -82,6 +132,9 @@ func (s *Service) BeginSignIn(ctx context.Context, language string) (string, Att
 	}
 	if language != "" {
 		query.Set("ui_locales", language)
+	}
+	if known {
+		query.Set("kc_action", action)
 	}
 	return s.portal + protocolPath + "/auth?" + query.Encode(), attempt, nil
 }
@@ -143,6 +196,7 @@ func (s *Service) FinishSignIn(ctx context.Context, answer Answer, attempt Attem
 	return SignedIn{
 		UserID: token.Subject, Username: claims.Username, Email: claims.Email, DisplayName: strings.TrimSpace(claims.Name),
 		SessionID: claims.SessionID, RefreshToken: config.NewSecret(tokens.Refresh), At: time.Unix(claims.At, 0),
+		Outcome: outcomeOf(attempt.Task, answer.TaskStatus),
 	}, nil
 }
 
