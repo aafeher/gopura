@@ -25,18 +25,31 @@ var settings = []string{
 	"GOPURA_DATABASE_PASSWORD",
 	"GOPURA_DATABASE_URL",
 	"GOPURA_INTERNAL_LISTEN",
+	"GOPURA_KEY",
+	"GOPURA_KEYCLOAK_SETUP_SECRET",
+	"GOPURA_KEYCLOAK_URL",
 	"GOPURA_LISTEN",
 	"GOPURA_LOG_LEVEL",
 }
 
 // These are accepted from files only.
-var secrets = []string{"GOPURA_DATABASE_PASSWORD"}
+var secrets = []string{"GOPURA_DATABASE_PASSWORD", "GOPURA_KEY", "GOPURA_KEYCLOAK_SETUP_SECRET"}
 
 // Database says how to reach PostgreSQL.
 type Database struct {
 	// URL contains the user, but never the password.
 	URL      string
 	Password Secret
+}
+
+// Keycloak says how to reach and set up the sign-in engine.
+type Keycloak struct {
+	// URL is the address that the portal uses, not the one for browsers.
+	URL string
+	// Key belongs to the installation. The keys of the portal are derived from it.
+	Key Secret
+	// SetupSecret opens the temporary access that the engine has at its first start.
+	SetupSecret Secret
 }
 
 // Migrate holds the settings of the command migrate.
@@ -84,6 +97,7 @@ type Config struct {
 	// InternalListen is the address for health checks. It must not be reachable from outside.
 	InternalListen string
 	Database       Database
+	Keycloak       Keycloak
 	LogLevel       slog.Level
 }
 
@@ -95,6 +109,7 @@ func Load(environ []string) (Config, error) {
 		Listen:         r.address("GOPURA_LISTEN", "127.0.0.1:8080"),
 		InternalListen: r.internalListen(),
 		Database:       r.database(),
+		Keycloak:       r.keycloak(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
 	if c.Listen == c.InternalListen && !strings.HasSuffix(c.Listen, ":0") {
@@ -252,6 +267,33 @@ func checkDatabaseURL(value string) error {
 		return errors.New("sslmode must be verify-full, or disable if the database is on the same server")
 	}
 	return nil
+}
+
+// A random value of 32 bytes, as setup.sh writes it.
+var installationKey = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (r *reader) keycloak() Keycloak {
+	const name, key = "GOPURA_KEYCLOAK_URL", "GOPURA_KEY"
+	k := Keycloak{Key: r.secret(key), SetupSecret: r.secret("GOPURA_KEYCLOAK_SETUP_SECRET")}
+	if value := k.Key.Reveal(); value != "" && !installationKey.MatchString(value) {
+		r.fail("%s: the file does not contain 64 hexadecimal digits", key+fileSuffix)
+	}
+	value, ok := r.text(name)
+	if !ok {
+		if _, given := r.values[name]; !given && r.values[name+fileSuffix] == "" {
+			r.fail("%s: not set", name)
+		}
+		return k
+	}
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		// Without the value, because somebody may have put a password there.
+		r.fail("%s: not an address like http://keycloak:8080", name)
+		return k
+	}
+	k.URL = value
+	return k
 }
 
 func (r *reader) internalListen() string {

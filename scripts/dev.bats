@@ -155,7 +155,7 @@ listen() {
   person "Ready: " SIGINT
   [[ $(ls -ld "$repository/.dev") == drwx------* ]]
   first=$(cat "$repository"/.dev/passwords/*)
-  [ "${#first}" -eq $((5 * 48)) ]
+  [ "${#first}" -eq $((7 * 64)) ]
   VOLUME_MISSING=0 person "Ready: " SIGINT
   [[ $output == *"ended with 130" ]]
   [ "$(cat "$repository"/.dev/passwords/*)" = "$first" ]

@@ -109,3 +109,8 @@ The proxy forwards nearly every path to the portal, so one mistake in its config
 
 A mistake in the portal must not be able to change tables or the log.
 **Consequence:** `gopura` owns the database and only migrates. `gopura_app` runs the portal. Each migration grants the rights that its tables need. The portal refuses to start with a role that belongs to another role, owns or creates something, or can empty tables.
+
+### D-23 One key for the portal, with others derived from it
+
+The portal must prove itself to the sign-in engine, and later encrypt secrets. One random file is easier to keep and to restore than several keys, and `setup.sh` can make it without OpenSSL.
+**Consequence:** `internal/keycloak` derives an ES256 key with HKDF-SHA-256. The derivation never changes, a test guards it. A lost file is replaced as `docs/operations.md` describes.

@@ -19,7 +19,8 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 - **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly.
 - **No password form in the portal.** Password change and second factor setup open the sign-in engine and return.
-- **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret.
+- **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
+- **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
 - **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.
 - **Cookie:** `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`.
 - **Lifetime:** 30 minutes idle, 10 hours in total. Both can be shortened.
@@ -43,7 +44,7 @@ Only the Go standard library and Keycloak. No own algorithms, no own protocols.
 | Public traffic                  | TLS 1.3 only, with hybrid post-quantum key exchange (X25519MLKEM768). TLS 1.2 is an explicit setting for old applications. Early data is refused, because it can be sent twice. |
 | Traffic to an external database | TLS with full certificate check                                                                                                                                                 |
 | Secrets at rest                 | AES-256-GCM, random nonce, bound to table, row and column. Key ID stored next to the data, so keys can be rotated.                                                              |
-| Encryption keys                 | From a file with restricted rights, never from the database. Purpose keys derived with HKDF-SHA-256.                                                                            |
+| Encryption keys                 | From a file with restricted rights, never from the database. Purpose keys, also the one with which the portal signs, are derived with HKDF-SHA-256.                             |
 | Passwords                       | Argon2id, in Keycloak                                                                                                                                                           |
 | Portal tokens                   | ES256                                                                                                                                                                           |
 | Tokens for applications         | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback.                                                                                |
@@ -80,7 +81,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - `gopura` image without shell or package manager.
 - Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.
-- Secrets are mounted as files, not passed as environment variables. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.
+- Secrets are mounted as files, not passed as environment variables. The one exception is the repair in [operations](operations.md#the-portal-is-refused): its secret is useless again afterwards. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.
 - `scripts/install/install.bats` proves these rules on a running installation.
 
 ## Logging

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -41,8 +42,14 @@ func settings(t *testing.T, db config.Database) []string {
 	if err := os.WriteFile(password, []byte(db.Password.Reveal()), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte(strings.Repeat("a", 64)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return []string{
 		"GOPURA_LISTEN=127.0.0.1:0", "GOPURA_INTERNAL_LISTEN=localhost:0",
+		// Nothing listens on port 1.
+		"GOPURA_KEYCLOAK_URL=http://127.0.0.1:1", "GOPURA_KEY_FILE=" + key, "GOPURA_KEYCLOAK_SETUP_SECRET_FILE=" + key,
 		"GOPURA_DATABASE_URL=" + db.URL, "GOPURA_DATABASE_PASSWORD_FILE=" + password,
 	}
 }
@@ -263,6 +270,54 @@ func TestServeLogsJSON(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			t.Errorf("log line %q: %v", line, err)
 		}
+	}
+}
+
+func TestTheSignInEngineIsTriedUntilItAnswers(t *testing.T) {
+	var log bytes.Buffer
+	attempts := 0
+	setUpSignIn(t.Context(), slog.New(slog.NewTextHandler(&log, nil)), func(context.Context) error {
+		attempts++
+		if attempts < 4 {
+			return errors.New("closed")
+		}
+		return nil
+	}, time.Microsecond)
+	if attempts != 4 {
+		t.Errorf("attempts = %d, want 4", attempts)
+	}
+	if got := strings.Count(log.String(), "closed"); got != 1 {
+		t.Errorf("the reason is %d times in the log, want once: %s", got, log.String())
+	}
+	if !strings.Contains(log.String(), "engine is ready") {
+		t.Errorf("log = %q, want the good end", log.String())
+	}
+}
+
+// closer is a log that closes the channel at its first line.
+type closer chan struct{}
+
+func (c closer) Write(line []byte) (int, error) {
+	close(c)
+	return len(line), nil
+}
+
+func TestTheSignInEngineIsNotWaitedForAtTheEnd(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	tried, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		setUpSignIn(ctx, slog.New(slog.NewTextHandler(closer(tried), nil)), func(context.Context) error {
+			return errors.New("closed")
+		}, time.Hour)
+	}()
+	// The pause begins right after the log says why.
+	<-tried
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("it still waits")
 	}
 }
 

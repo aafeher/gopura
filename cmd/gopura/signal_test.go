@@ -93,8 +93,13 @@ func TestSecondSignalEndsTheProcessAtOnce(t *testing.T) {
 	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	if !log.Scan() || !strings.Contains(log.Text(), `"stopping"`) {
-		t.Fatalf("log line = %q, want \"stopping\"", log.Text())
+	stopping := false
+	// Another line may come first, for example that the sign-in engine does not answer.
+	for !stopping && log.Scan() {
+		stopping = strings.Contains(log.Text(), `"stopping"`)
+	}
+	if !stopping {
+		t.Fatal("the process did not say that it stops")
 	}
 
 	ended := make(chan error, 1)
