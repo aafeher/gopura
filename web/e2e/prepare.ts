@@ -1,4 +1,4 @@
-import { chromium, expect } from "@playwright/test";
+import { chromium } from "@playwright/test";
 
 import { administer } from "./engine";
 import { person, signedIn, signIn } from "./people";
@@ -20,14 +20,6 @@ export const base = `http://localhost:${process.env["E2E_PORT"] ?? "38481"}`;
 
 /** Runs once before all tests. */
 export default async function prepare() {
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ baseURL: base });
-  // The portal adds itself to the engine last, and corrects before that what is changed here.
-  await expect(async () => {
-    await page.goto("/api/v1/sign-in");
-    await expect(page.locator("#username")).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 60_000 });
-
   // Tasks that are switched off, but whose pages exist.
   for (const alias of ["webauthn-register", "CONFIGURE_RECOVERY_AUTHN_CODES"]) {
     const path = `/authentication/required-actions/${alias}`;
@@ -120,6 +112,8 @@ export default async function prepare() {
     },
   });
 
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ baseURL: base });
   await signIn(page, (await person()).username);
   const context = page.context();
   // The engine must not know the person: its tests begin with nobody signed in.
