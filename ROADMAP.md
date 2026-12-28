@@ -31,7 +31,7 @@ A colleague asks for a role in an application, their manager approves, they sign
 
 - [x] **M1.1 Setup.** Setup script, configuration and secrets, four services from pinned images. CI builds the image of the portal for both architectures. A clean server runs after one command and one start.
 - [x] **M1.2 Built-in sign-in.** Realm configured automatically and repeatably. Own theme for every sign-in page and e-mail. Only the needed paths reachable from outside. Missing Hungarian texts added. CI builds the image of the sign-in engine for both architectures and runs the contract tests. The development environment gets a mail catcher. Setup asks for the mail server. A command makes an emergency administrator for as long as it runs. The sign-in engine gets a read-only file system.
-- [ ] **M1.3 Portal sign-in.** Code flow with PKCE, server-side session, sign-out, password change and second factor started from the portal.
+- [x] **M1.3 Portal sign-in.** Code flow with PKCE, server-side session, sign-out, password change and second factor started from the portal.
 - [ ] **M1.4 People.** Invite, edit and deactivate people, set their manager. Setup asks for the default language and creates the first administrator.
 - [ ] **M1.5 Connect an application.** A form creates the client, roles and groups of an OIDC application, and shows exactly what to configure on its side. A small example application in this repository shows the roles it receives. The development environment gets demo data.
 - [ ] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry. Setup asks for the time zone.

@@ -46,9 +46,13 @@ export async function fillInCode(page: Page) {
 }
 
 /** Fills in the sign-in pages. */
-export async function fillIn(page: Page, username: string) {
+export async function fillIn(
+  page: Page,
+  username: string,
+  secretWord = password,
+) {
   await page.locator("#username").fill(username);
-  await page.locator("#password").fill(password);
+  await page.locator("#password").fill(secretWord);
   await page.locator("[type=submit]:visible").first().click();
   await fillInCode(page);
 }

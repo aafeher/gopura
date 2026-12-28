@@ -38,7 +38,7 @@
     "title": "Már nem vagy bejelentkezve"
   },
   "settings": {
-    "description": "A módosítások azonnal érvényesek. Ez a böngésző jegyzi meg őket.",
+    "description": "A módosítások azonnal érvényesek. A témát, a nyelvet és a billentyűzet beállítását ez a böngésző jegyzi meg.",
     "keyboard": {
       "description": "Például G, majd H a kezdőlaphoz. A Ctrl vagy ⌘ billentyűvel induló parancsok mindig működnek.",
       "singleKeys": "Billentyűparancsok Ctrl és ⌘ nélkül",
@@ -50,6 +50,30 @@
       "title": "Nyelv"
     },
     "sections": "A beállítások részei",
+    "security": {
+      "authenticator": {
+        "action": "Alkalmazás felvétele",
+        "description": "A bejelentkezéshez szükséges kódot mutatja. Itt vehetsz fel új telefont. A korábbi is működik, amíg egy adminisztrátor el nem távolítja.",
+        "done": "A hitelesítő alkalmazás felvétele sikerült.",
+        "title": "Hitelesítő alkalmazás"
+      },
+      "description": "Mindegyik a bejelentkezés egyik oldalát nyitja meg, utána ide térsz vissza. Ha néhány percnél régebben jelentkeztél be, előbb igazolnod kell magad.",
+      "failed": "Ez nem sikerült. Próbáld újra. Ha megint előfordul, szólj az adminisztrátornak.",
+      "passkey": {
+        "action": "Azonosítókulcs felvétele",
+        "description": "Ujjlenyomattal, arccal vagy az eszköz PIN-kódjával jelentkezhetsz be, jelszó és kód nélkül.",
+        "done": "Az azonosítókulcs felvétele sikerült. Mostantól ezzel is bejelentkezhetsz.",
+        "title": "Azonosítókulcs"
+      },
+      "password": {
+        "action": "Jelszó módosítása",
+        "description": "Egy kóddal együtt van rá szükséged.",
+        "done": "A jelszavad megváltozott.",
+        "title": "Jelszó"
+      },
+      "title": "A bejelentkezés biztonsága",
+      "unknown": "Nem derült ki, hogy ez sikerült-e. Próbáld újra, vagy ellenőrizd a következő bejelentkezéskor."
+    },
     "theme": {
       "dark": "Sötét",
       "light": "Világos",

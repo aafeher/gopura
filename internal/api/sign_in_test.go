@@ -44,9 +44,9 @@ func (e *fakeEngine) limited(ctx context.Context) {
 	}
 }
 
-func (e *fakeEngine) BeginSignIn(ctx context.Context, language string) (string, keycloak.Attempt, error) {
+func (e *fakeEngine) BeginSignIn(ctx context.Context, language string, task keycloak.Task) (string, keycloak.Attempt, error) {
 	e.limited(ctx)
-	return "https://gopura.test/sign-in-page" + language, keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret"}, e.failure
+	return "https://gopura.test/sign-in-page" + language + string(task), keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret", Task: task}, e.failure
 }
 
 func (e *fakeEngine) FinishSignIn(ctx context.Context, answer keycloak.Answer, attempt keycloak.Attempt) (keycloak.SignedIn, error) {
@@ -59,6 +59,7 @@ func (e *fakeEngine) FinishSignIn(ctx context.Context, answer keycloak.Answer, a
 	}
 	return keycloak.SignedIn{
 		UserID: "engine-jane", Username: "jane", DisplayName: "Jane Doe", SessionID: e.sessionID, RefreshToken: config.NewSecret("refresh-secret-0"), At: began,
+		Outcome: keycloak.Outcome(answer.TaskStatus),
 	}, errors.Join(e.failure, e.signIn)
 }
 
@@ -395,6 +396,46 @@ func TestTheSignInPageLearnsTheLanguage(t *testing.T) {
 	}
 	p.wantRedirect(p.send(http.MethodGet, "/sign-in?language=hu", ""), "https://gopura.test/sign-in-pagehu")
 	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=wrong", 1), ""), "/api/v1/sign-in?language=hu")
+}
+
+func TestATaskLeadsBackToTheSettings(t *testing.T) {
+	p := newPortal(t)
+	if got := p.send(http.MethodGet, "/sign-in?task=delete_account", ""); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an unknown task: %d", got.Code)
+	}
+	p.signIn()
+	for outcome, want := range map[string]string{
+		"done":      "/settings?outcome=done&task=passkey#security",
+		"failed":    "/settings?outcome=failed&task=passkey#security",
+		"cancelled": "/settings#security",
+	} {
+		earlier := p.cookies[sessionCookie]
+		p.wantRedirect(p.send(http.MethodGet, "/sign-in?task=passkey", ""), "https://gopura.test/sign-in-pagepasskey")
+		p.wantRedirect(p.send(http.MethodGet, goodAnswer+"&kc_action_status="+outcome, ""), want)
+		p.wantSignedIn(outcome, true)
+		if p.cookies[sessionCookie] == earlier {
+			t.Errorf("%s: the session is still the earlier one", outcome)
+		}
+	}
+	// The task of another tab, or the same answer twice: the portal cannot know how it ended.
+	p.send(http.MethodGet, "/sign-in?task=passkey", "")
+	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=earlier", 1)+"&kc_action_status=done", ""),
+		"/settings?outcome=unknown&task=passkey#security")
+	// The engine has the new password, but the portal gets no token.
+	p.engine.signIn = errors.New("lost")
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer+"&kc_action_status=done", ""), "/settings?outcome=unknown&task=passkey#security")
+	p.engine.signIn, p.engine.failure = nil, errors.New("down")
+	p.wantRedirect(p.send(http.MethodGet, "/sign-in?task=password", ""), "/settings?outcome=failed&task=password#security")
+	p.engine.failure = nil
+	p.wantSignedIn("after the failures", true)
+	// Without a task the address cannot claim one.
+	p.wantRedirect(p.send(http.MethodGet, "/sign-in", ""), "https://gopura.test/sign-in-page")
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer+"&kc_action_status=done", ""), "/")
+
+	// Two tabs: the task is not lost.
+	p.cookies = map[string]string{}
+	p.send(http.MethodGet, "/sign-in?task=password&language=hu", "")
+	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=wrong", 1), ""), "/api/v1/sign-in?language=hu&task=password")
 }
 
 func TestNobodyWaitsLongForTheEngine(t *testing.T) {

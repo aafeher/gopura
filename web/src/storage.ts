@@ -30,6 +30,28 @@ export function returnToPage(): void {
   }
 }
 
+const taskOfTab = "task";
+
+/** Remembers that this tab has begun a task, so that no link from elsewhere can claim that one is done. */
+export function rememberTask(task: string): void {
+  try {
+    sessionStorage.setItem(taskOfTab, task);
+  } catch {
+    // The person sees no message afterwards.
+  }
+}
+
+/** Returns the task that this tab has begun, and forgets it. */
+export function takeTask(): string | null {
+  try {
+    const task = sessionStorage.getItem(taskOfTab);
+    sessionStorage.removeItem(taskOfTab);
+    return task;
+  } catch {
+    return null;
+  }
+}
+
 /** What the browser remembers. It can forbid that, and then the choice lasts as long as the page. */
 export function remembered(key: string): string | null {
   try {

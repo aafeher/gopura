@@ -243,6 +243,8 @@ export interface operations {
             query?: {
                 /** @description Language of the sign-in page. Without it the browser decides. */
                 language?: string;
+                /** @description What to change on the way. Without it the person only signs in. */
+                task?: "password" | "authenticator" | "passkey";
             };
             header?: never;
             path?: never;
@@ -295,6 +297,7 @@ export interface operations {
                 code?: string;
                 iss?: string;
                 error?: string;
+                kc_action_status?: string;
             };
             header?: never;
             path?: never;

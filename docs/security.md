@@ -18,7 +18,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 ## Sign-in and sessions
 
 - **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly. What the portal must remember until the answer waits in an encrypted cookie for one hour, so only the browser that asked can use the answer.
-- **No password form in the portal.** Password change and second factor setup open the sign-in engine and return.
+- **No password form in the portal.** Password change and second factor setup open the sign-in engine and return. If the last sign-in is older than 5 minutes, the engine first asks for the password and the code, or a passkey, again.
 - **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
 - **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
 - **A forgotten password** is replaced through a link by e-mail, which works once and for 15 minutes. It replaces the password only: afterwards the person signs in with it and the second factor. Otherwise a stolen mailbox would be enough to get in, as it is for an account that has no second factor. The answer says the same whether an account exists or not. Its time can tell the difference, because the engine sends the mail before it answers: the slower the mail server, the clearer. Use one that is close.

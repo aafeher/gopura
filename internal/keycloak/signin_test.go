@@ -134,7 +134,7 @@ func visit(t *testing.T, s *Service, address string) Answer {
 
 func begin(t *testing.T, s *Service) (Answer, Attempt) {
 	t.Helper()
-	address, attempt, err := s.BeginSignIn(t.Context(), "")
+	address, attempt, err := s.BeginSignIn(t.Context(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestATroubleOfTheEngineIsNotTheEndOfASession(t *testing.T) {
 			t.Errorf("%s: EndSession() reports success", name)
 		}
 	}
-	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context(), ""); err == nil {
+	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context(), "", ""); err == nil {
 		t.Error("the browser is sent to an engine that does not answer")
 	}
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"enabled": false}, nil)
@@ -321,7 +321,7 @@ func TestAPasswordAloneDoesNotSignIn(t *testing.T) {
 	}
 	// Other tasks wait: they could change the address, for example.
 	do(t, a, http.MethodPut, person, object{"requiredActions": []string{"UPDATE_PROFILE", "VERIFY_EMAIL", "UPDATE_PASSWORD"}}, nil)
-	address, _, err := s.BeginSignIn(t.Context(), "")
+	address, _, err := s.BeginSignIn(t.Context(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,5 +331,99 @@ func TestAPasswordAloneDoesNotSignIn(t *testing.T) {
 	location, err := back.Location()
 	if err != nil || !strings.Contains(location.String(), "/required-action?execution=CONFIGURE_TOTP") {
 		t.Errorf("after the password: %d to %v, %v, want the page to set up an authenticator app", back.StatusCode, location, err)
+	}
+}
+
+var jane = url.Values{"username": {"jane"}, "password": {testPassword}}
+
+func TestATaskOpensInTheEngine(t *testing.T) {
+	s, _, _ := withJane(t)
+	if _, _, err := s.BeginSignIn(t.Context(), "", "delete_account"); err == nil {
+		t.Error("an unknown task was accepted")
+	}
+	//nolint:gosec // Names of fields, not passwords.
+	for task, field := range map[Task]string{TaskPassword: "password-new", TaskAuthenticator: "totpSecret", TaskPasskey: "attestationObject"} {
+		address, attempt, err := s.BeginSignIn(t.Context(), "", task)
+		if err != nil || attempt.Task != task {
+			t.Fatalf("task = %q, %v, want %q", attempt.Task, err, task)
+		}
+		request := browse(t, s)
+		page := request(http.MethodPost, form(t, request(http.MethodGet, address, nil)), jane)
+		page = request(http.MethodPost, form(t, page), url.Values{"otp": {code()}})
+		_ = page.Body.Close()
+		location, err := page.Location()
+		if err != nil {
+			t.Fatalf("%s: %d, %v", task, page.StatusCode, err)
+		}
+		page = request(http.MethodGet, location.String(), nil)
+		content, err := io.ReadAll(page.Body)
+		_ = page.Body.Close()
+		if err != nil || !strings.Contains(string(content), field) {
+			t.Errorf("%s: the page has no field %s", task, field)
+			continue
+		}
+		cancelled := request(http.MethodPost, strings.ReplaceAll(string(action.FindSubmatch(content)[1]), "&amp;", "&"), url.Values{"cancel-aia": {"true"}})
+		_ = cancelled.Body.Close()
+		if location, err = cancelled.Location(); err != nil {
+			t.Fatalf("%s: %d, %v", task, cancelled.StatusCode, err)
+		}
+		query := location.Query()
+		person, err := s.FinishSignIn(t.Context(), Answer{
+			State: query.Get("state"), Code: query.Get("code"), Issuer: query.Get("iss"), TaskStatus: query.Get("kc_action_status"),
+		}, attempt)
+		if err != nil || person.Outcome != OutcomeCancelled {
+			t.Errorf("%s: outcome = %q, %v, want cancelled", task, person.Outcome, err)
+		}
+	}
+}
+
+func TestOnlyTheEngineSaysThatATaskIsDone(t *testing.T) {
+	for _, test := range []struct {
+		task   Task
+		status string
+		want   Outcome
+	}{
+		{"", "success", ""},
+		{TaskPassword, "", OutcomeFailed},
+		{TaskPassword, "error", OutcomeFailed},
+		{TaskPassword, "cancelled", OutcomeCancelled},
+		{TaskPassword, "success", OutcomeDone},
+	} {
+		if have := outcomeOf(test.task, test.status); have != test.want {
+			t.Errorf("outcomeOf(%q, %q) = %q, want %q", test.task, test.status, have, test.want)
+		}
+	}
+}
+
+func TestATaskNeedsARecentSignIn(t *testing.T) {
+	s, a, _ := withJane(t)
+	// Another limit than recently, so that nobody has to wait for 5 minutes.
+	for _, alias := range actions {
+		path := authentication + "/required-actions/" + alias
+		var task object
+		do(t, a, http.MethodGet, path, nil, &task)
+		task["config"] = object{"max_auth_age": "1"}
+		do(t, a, http.MethodPut, path, task, nil)
+	}
+	address, _, err := s.BeginSignIn(t.Context(), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := browse(t, s)
+	page := request(http.MethodPost, form(t, request(http.MethodGet, address, nil)), jane)
+	page = request(http.MethodPost, form(t, page), url.Values{"otp": {code()}})
+	_ = page.Body.Close()
+	time.Sleep(2500 * time.Millisecond)
+	for task := range actions {
+		address, _, err := s.BeginSignIn(t.Context(), "", task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := request(http.MethodGet, address, nil)
+		content, err := io.ReadAll(page.Body)
+		_ = page.Body.Close()
+		if err != nil || page.StatusCode != http.StatusOK || !strings.Contains(string(content), `name="password"`) {
+			t.Errorf("%s: %d, %v, want the question for the password", task, page.StatusCode, err)
+		}
 	}
 }

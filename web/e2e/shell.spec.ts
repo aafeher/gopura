@@ -504,7 +504,7 @@ test("only the chosen section of the settings is the current one", async ({
 }) => {
   await page.goto("/settings");
   const sections = page.getByRole("navigation", { name: "Sections" });
-  await expect(sections.getByRole("link")).toHaveCount(3);
+  await expect(sections.getByRole("link")).toHaveCount(4);
   await expect(sections.locator("[aria-current]")).toHaveCount(0);
   await sections.getByRole("link", { name: "Language" }).click();
   await expect(page).toHaveURL("/settings#language");
