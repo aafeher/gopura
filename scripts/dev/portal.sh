@@ -15,5 +15,6 @@ env -i GOPURA_DATABASE_URL="postgres://gopura@$database" GOPURA_DATABASE_PASSWOR
 exec env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$STATE/passwords/app" \
   GOPURA_KEYCLOAK_URL="http://127.0.0.1:$KEYCLOAK_PORT" GOPURA_KEY_FILE="$STATE/passwords/portal-key" \
   GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$STATE/passwords/keycloak-setup" \
+  GOPURA_MAIL_HOST=mail GOPURA_MAIL_PORT=1025 GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
   GOPURA_LISTEN="127.0.0.1:$PORTAL_PORT" GOPURA_INTERNAL_LISTEN="127.0.0.1:$HEALTH_PORT" \
   "$STATE/gopura" serve

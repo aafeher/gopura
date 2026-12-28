@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"regexp"
@@ -30,6 +31,11 @@ var settings = []string{
 	"GOPURA_KEYCLOAK_URL",
 	"GOPURA_LISTEN",
 	"GOPURA_LOG_LEVEL",
+	"GOPURA_MAIL_ENCRYPTION",
+	"GOPURA_MAIL_FROM",
+	"GOPURA_MAIL_HOST",
+	"GOPURA_MAIL_PORT",
+	"GOPURA_MAIL_USER",
 }
 
 // These are accepted from files only.
@@ -50,6 +56,24 @@ type Keycloak struct {
 	Key Secret
 	// SetupSecret opens the temporary access that the engine has at its first start.
 	SetupSecret Secret
+}
+
+// The ways to protect the connection to the mail server.
+const (
+	MailStartTLS = "starttls" // Begins in the clear and must switch to TLS.
+	MailTLS      = "tls"      // TLS from the first byte.
+	MailNone     = "none"
+)
+
+// Mail says how to reach the mail server. Without a host there is none, and nothing is sent.
+type Mail struct {
+	Host       string
+	Port       int
+	Encryption string
+	// User is empty if the server asks for no password. The password itself stays with the service that sends.
+	User string
+	// From is the address of the sender.
+	From string
 }
 
 // Migrate holds the settings of the command migrate.
@@ -98,6 +122,7 @@ type Config struct {
 	InternalListen string
 	Database       Database
 	Keycloak       Keycloak
+	Mail           Mail
 	LogLevel       slog.Level
 }
 
@@ -110,6 +135,7 @@ func Load(environ []string) (Config, error) {
 		InternalListen: r.internalListen(),
 		Database:       r.database(),
 		Keycloak:       r.keycloak(),
+		Mail:           r.mail(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
 	if c.Listen == c.InternalListen && !strings.HasSuffix(c.Listen, ":0") {
@@ -294,6 +320,59 @@ func (r *reader) keycloak() Keycloak {
 	}
 	k.URL = value
 	return k
+}
+
+var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*$`)
+
+func (r *reader) mail() Mail {
+	const host, port, encryption, user, from = "GOPURA_MAIL_HOST", "GOPURA_MAIL_PORT", "GOPURA_MAIL_ENCRYPTION", "GOPURA_MAIL_USER", "GOPURA_MAIL_FROM"
+	m := Mail{Encryption: MailStartTLS}
+	var ok bool
+	if m.Host, ok = r.text(host); !ok {
+		for _, name := range []string{port, encryption, user, from} {
+			_, direct := r.values[name]
+			_, inFile := r.values[name+fileSuffix]
+			if direct || inFile {
+				r.fail("%s: useless without %s", name, host)
+			}
+		}
+		return Mail{}
+	}
+	if !hostName.MatchString(m.Host) && net.ParseIP(m.Host) == nil {
+		r.fail("%s: %q is not a host name like mail.example.org", host, m.Host)
+	}
+	if value, ok := r.text(encryption); ok {
+		m.Encryption = value
+	}
+	switch m.Encryption {
+	case MailStartTLS:
+		m.Port = 587
+	case MailTLS:
+		m.Port = 465
+	case MailNone:
+		m.Port = 25
+	default:
+		r.fail("%s: %q is none of starttls, tls, none", encryption, m.Encryption)
+	}
+	if value, ok := r.text(port); ok {
+		number, err := strconv.ParseUint(value, 10, 16)
+		if err != nil || number == 0 {
+			r.fail("%s: %q is not a port", port, value)
+		}
+		m.Port = int(number)
+	}
+	m.User, _ = r.text(user)
+	if m.User != "" && m.Encryption == MailNone {
+		r.fail("%s: the password would be sent without encryption, see %s", user, encryption)
+	}
+	if m.From, ok = r.text(from); !ok {
+		if _, given := r.values[from]; !given && r.values[from+fileSuffix] == "" {
+			r.fail("%s: not set", from)
+		}
+	} else if address, err := mail.ParseAddress(m.From); err != nil || address.Address != m.From {
+		r.fail("%s: %q is not an address like gopura@example.org", from, m.From)
+	}
+	return m
 }
 
 func (r *reader) internalListen() string {

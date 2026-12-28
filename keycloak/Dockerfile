@@ -3,8 +3,9 @@
 FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
 # The look of the pages: styles, images and texts.
 COPY --chown=1000:0 theme /opt/keycloak/themes
-# These are fixed in the image. compose.yaml sets the others.
-ENV KC_DB=postgres KC_HEALTH_ENABLED=true
+# These are fixed in the image. compose.yaml sets the others. The vault reads
+# passwords from files, KC_VAULT_DIR names their folder.
+ENV KC_DB=postgres KC_HEALTH_ENABLED=true KC_VAULT=file
 RUN ["/opt/keycloak/bin/kc.sh", "build"]
 USER 1000:0
 # The image has no HTTP client. The answer says that the start is complete, not whether the database can be reached.

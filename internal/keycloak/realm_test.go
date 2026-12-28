@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,10 +13,17 @@ import (
 	"github.com/aafeher/gopura/internal/config"
 )
 
+var noMail = config.Mail{}
+
 func ensure(t *testing.T, cfg config.Keycloak) (string, error) {
 	t.Helper()
+	return ensureWithMail(t, cfg, noMail)
+}
+
+func ensureWithMail(t *testing.T, cfg config.Keycloak, mail config.Mail) (string, error) {
+	t.Helper()
 	var log bytes.Buffer
-	s, err := New(cfg, slog.New(slog.NewTextHandler(&log, nil)))
+	s, err := New(cfg, mail, slog.New(slog.NewTextHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +43,7 @@ func mustEnsure(t *testing.T, cfg config.Keycloak) string {
 // portal signs in as the account of the portal.
 func portal(t *testing.T, cfg config.Keycloak) *session {
 	t.Helper()
-	s, err := New(cfg, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, noMail, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,17 +194,18 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	cfg := fresh(t)
 	mustEnsure(t, cfg)
 	a := administrator(t)
+	do(t, a, http.MethodPost, "/admin/realms/gopura/authentication/flows/reset%20credentials/copy", object{"newName": "copy"}, nil)
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{
-		"bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
+		"resetCredentialsFlow": "copy", "actionTokenGeneratedByUserLifespan": 999999, "bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
 		"passwordPolicy": "length(1)", "displayNameHtml": "Keycloak", "defaultSignatureAlgorithm": "RS256",
-		"loginTheme": "", "supportedLocales": []any{"de"},
+		"loginTheme": "", "emailTheme": "", "resetPasswordAllowed": true, "supportedLocales": []any{"de"},
 	}, nil)
 	console := clientID(t, a, "gopura", "account-console")
 	do(t, a, http.MethodPut, "/admin/realms/gopura/clients/"+console, object{"clientId": "account-console", "enabled": true}, nil)
 	log := mustEnsure(t, cfg)
 	for _, name := range []string{
 		"bruteForceProtected", "waitIncrementSeconds", "registrationAllowed", "ssoSessionMaxLifespan", "passwordPolicy", "displayNameHtml",
-		"defaultSignatureAlgorithm", "loginTheme", "supportedLocales", "account-console",
+		"resetCredentialsFlow", "actionTokenGeneratedByUserLifespan", "defaultSignatureAlgorithm", "loginTheme", "emailTheme", "resetPasswordAllowed", "supportedLocales", "account-console",
 	} {
 		if !strings.Contains(log, name) {
 			t.Errorf("log = %q, want it to name %s", log, name)
@@ -204,7 +213,7 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	}
 	var realm, client object
 	do(t, a, http.MethodGet, "/admin/realms/gopura", nil, &realm)
-	if wrong := different(realm, realmSettings()); len(wrong) != 0 {
+	if wrong := different(realm, realmSettings(noMail)); len(wrong) != 0 {
 		t.Errorf("still different: %v", wrong)
 	}
 	do(t, a, http.MethodGet, "/admin/realms/gopura/clients/"+console, nil, &client)
@@ -281,11 +290,99 @@ func TestAnEngineThatDoesNotAnswerIsAnError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	s, err := New(cfg, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, noMail, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.EnsureRealm(ctx); err == nil {
 		t.Error("EnsureRealm() with an ended context = nil, want an error")
 	}
+}
+
+func TestTheMailServerIsPassedOnWithoutItsPassword(t *testing.T) {
+	cfg := fresh(t)
+	mail := config.Mail{
+		Host: "mail.example.org", Port: 587, Encryption: config.MailStartTLS, User: "gopura", From: "gopura@example.org",
+	}
+	if log, err := ensureWithMail(t, cfg, mail); err != nil {
+		t.Fatalf("EnsureRealm() = %v, log: %s", err, log)
+	}
+	a := administrator(t)
+	var present object
+	do(t, a, http.MethodGet, "/admin/realms/gopura", nil, &present)
+	want := object{ //nolint:gosec // The place of the password, not a password.
+		"host": "mail.example.org", "port": "587", "starttls": "true", "auth": "true", "user": "gopura",
+		"password": "${vault.mail}", "from": "gopura@example.org", "fromDisplayName": "Gopura",
+	}
+	if !reflect.DeepEqual(present["smtpServer"], want) {
+		t.Errorf("smtpServer = %v, want %v", present["smtpServer"], want)
+	}
+	if present["resetPasswordAllowed"] != true {
+		t.Error("nobody can ask for a new password")
+	}
+	if log, err := ensureWithMail(t, cfg, mail); err != nil || strings.Contains(log, "level=") {
+		t.Errorf("the second start: %v, logged %q, want no change", err, log)
+	}
+
+	// Somebody removes the mail server.
+	mustEnsure(t, cfg)
+	do(t, a, http.MethodGet, "/admin/realms/gopura", nil, &present)
+	if len(present["smtpServer"].(object)) != 0 || present["resetPasswordAllowed"] != false {
+		t.Errorf("without a mail server: smtpServer = %v, resetPasswordAllowed = %v", present["smtpServer"], present["resetPasswordAllowed"])
+	}
+}
+
+func TestMailServer(t *testing.T) {
+	for _, test := range []struct{ encryption, ssl, starttls string }{
+		{config.MailStartTLS, "", "true"}, {config.MailTLS, "true", ""}, {config.MailNone, "", ""},
+	} {
+		server := mailServer(config.Mail{Host: "mail", Port: 25, Encryption: test.encryption, From: "a@example.org"})
+		for name, want := range map[string]string{"ssl": test.ssl, "starttls": test.starttls, "auth": "", "password": ""} {
+			if have, _ := server[name].(string); have != want {
+				t.Errorf("%s: %s = %q, want %q", test.encryption, name, have, want)
+			}
+		}
+	}
+}
+
+func TestAForgottenPasswordReplacesOnlyThePassword(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	a := administrator(t)
+	const authentication = "/admin/realms/gopura/authentication"
+	const flow = authentication + "/flows/reset%20credentials/executions"
+	steps := func() map[string]object {
+		var list []object
+		do(t, a, http.MethodGet, flow, nil, &list)
+		found := map[string]object{}
+		for _, step := range list {
+			found[step["displayName"].(string)] = step
+		}
+		return found
+	}
+	check := func() {
+		t.Helper()
+		found := steps()
+		if have := found["Reset - Conditional OTP"]["requirement"]; have != "DISABLED" {
+			t.Errorf("a new second factor is %v, want DISABLED", have)
+		}
+		var settings object
+		do(t, a, http.MethodGet, authentication+"/config/"+found["Send Reset Email"]["authenticationConfig"].(string), nil, &settings)
+		if have := settings["config"].(object)["force-login"]; have != "true" {
+			t.Errorf("force-login = %v, want true", have)
+		}
+	}
+	check()
+
+	// Somebody changes it by hand.
+	found := steps()
+	found["Reset - Conditional OTP"]["requirement"] = "CONDITIONAL"
+	do(t, a, http.MethodPut, flow, found["Reset - Conditional OTP"], nil)
+	id := found["Send Reset Email"]["authenticationConfig"].(string)
+	do(t, a, http.MethodPut, authentication+"/config/"+id,
+		object{"id": id, "alias": "gopura-reset", "config": object{"force-login": "false"}}, nil)
+	if log := mustEnsure(t, cfg); strings.Count(log, "forgotten password") != 2 {
+		t.Errorf("log = %q, want both corrections", log)
+	}
+	check()
 }

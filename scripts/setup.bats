@@ -124,7 +124,7 @@ EOF
   touch "$BATS_TEST_TMPDIR/volume-gopura_database"
   run prepare
   [ "$status" -eq 0 ]
-  [[ $output != *Warning* ]]
+  [[ $output != *"Warning: "*key* && $output != *"Warning: the certificate"* ]]
   rm "$top/secrets/portal-key"
   run prepare
   [ "$status" -eq 0 ]
@@ -177,7 +177,7 @@ EOF
   cd "$BATS_TEST_TMPDIR"
   run prepare --host gopura.test --certificate own --certificate-file certificate.pem --key-file key.pem
   [ "$status" -eq 0 ]
-  [[ $output != *Warning* ]]
+  [[ $output != *"Warning: "*key* && $output != *"Warning: the certificate"* ]]
   cmp certificate.pem "$top/secrets/certificate/certificate.pem"
   cmp key.pem "$top/secrets/certificate/key.pem"
   rights secrets/certificate/key.pem 600
@@ -338,6 +338,17 @@ EOF
   grep -q '^GOPURA_HOST=gopura.test$' "$BATS_TEST_TMPDIR/settings"
 }
 
+@test "a person is asked for the mail server and its password" {
+  [[ $(uname) == Linux ]] || skip "only on Linux"
+  # Slowly, because the password is read after the terminal has forgotten what was typed before.
+  { printf 'gopura.test\n\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
+    script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen"
+  [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
+  [ "$(setting GOPURA_MAIL_USER)" = me ]
+  printf ' secret ' | cmp - "$top/secrets/mail-password"
+  run ! grep -q ' secret ' "$BATS_TEST_TMPDIR/screen"
+}
+
 @test "settings that Docker Compose refuses are reported" {
   touch "$BATS_TEST_TMPDIR/refuse"
   run prepare --host gopura.test --certificate automatic
@@ -348,7 +359,151 @@ EOF
 @test "a person is asked again after a wrong answer" {
   # "script" makes a terminal. The one of macOS works differently.
   [[ $(uname) == Linux ]] || skip "only on Linux"
-  printf 'https://x\ngopura.test\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
+  printf 'https://x\ngopura.test\n\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
   [ "$(setting GOPURA_HOST)" = gopura.test ]
   [ "$(setting GOPURA_CERTIFICATE)" = automatic ]
+}
+
+# The line that Docker Compose reads must arrive unchanged in the portal.
+with_mail() {
+  prepare --host gopura.test --certificate automatic --mail-host mail.test --mail-from gopura@gopura.test "$@"
+}
+
+@test "without a mail server it says what does not work" {
+  run prepare --host gopura.test --certificate automatic
+  [ "$status" -eq 0 ]
+  [[ $output == *"Warning: there is no mail server"* ]]
+  run ! grep -q GOPURA_MAIL "$top/.env"
+  # Docker needs the file anyway, and the sign-in engine has a user of its own.
+  rights secrets/mail-password 644
+  [ -e "$top/secrets/mail-password" ] && [ ! -s "$top/secrets/mail-password" ]
+}
+
+@test "wrong answers about the mail server are refused before anything is made" {
+  local -a wrong
+  local expected line
+  echo secret >"$BATS_TEST_TMPDIR/password"
+  printf 'two\nlines\n' >"$BATS_TEST_TMPDIR/lines"
+  : >"$BATS_TEST_TMPDIR/empty"
+  cd "$BATS_TEST_TMPDIR"
+  while IFS='|' read -r expected line; do
+    read -r -a wrong <<<"$line"
+    echo "${wrong[*]}"
+    run prepare --host gopura.test --certificate automatic "${wrong[@]}"
+    [ "$status" -eq 1 ]
+    [[ $output == *"$expected"* ]]
+    nothing_made
+  done <<'EOF'
+is not a host name|--mail-host smtp://mail.test --mail-from a@gopura.test
+is not a host name|--mail-host mail.test:25 --mail-from a@gopura.test
+is not a host name|--mail-host mail..test --mail-from a@gopura.test
+is not a host name|--mail-host mail.-x.test --mail-from a@gopura.test
+is not an address|--mail-host mail.test --mail-from a..b@gopura.test
+is not an address|--mail-host mail.test --mail-from .a@gopura.test
+is not an address|--mail-host mail.test --mail-from a@gopura..test
+--mail-from is missing|--mail-host mail.test
+is not an address|--mail-host mail.test --mail-from gopura
+is not a port|--mail-host mail.test --mail-from a@gopura.test --mail-port 0
+is not a port|--mail-host mail.test --mail-from a@gopura.test --mail-port 65536
+is none of|--mail-host mail.test --mail-from a@gopura.test --mail-encryption ssl
+--mail-password-file is missing|--mail-host mail.test --mail-from a@gopura.test --mail-user me
+The user name contains|--mail-host mail.test --mail-from a@gopura.test --mail-user a$b --mail-password-file password
+cannot be read|--mail-host mail.test --mail-from a@gopura.test --mail-user me --mail-password-file missing
+is empty|--mail-host mail.test --mail-from a@gopura.test --mail-user me --mail-password-file empty
+more than one line|--mail-host mail.test --mail-from a@gopura.test --mail-user me --mail-password-file lines
+Without encryption|--mail-host mail.test --mail-from a@gopura.test --mail-user me --mail-password-file password --mail-encryption none
+needs --mail-user|--mail-host mail.test --mail-from a@gopura.test --mail-password-file password
+need --mail-host|--mail-from a@gopura.test
+need --mail-host|--mail-host none --mail-from a@gopura.test
+EOF
+}
+
+@test "the mail server can be added later, and its password is only in its file" {
+  prepare --host gopura.test --certificate automatic
+  local inode
+  inode=$(ls -i "$top/secrets/mail-password")
+  echo ' pass#word ' >"$BATS_TEST_TMPDIR/password"
+  run with_mail --mail-user me@gopura.test --mail-password-file "$BATS_TEST_TMPDIR/password"
+  [ "$status" -eq 0 ]
+  [[ $output != *Warning* && $output != *'pass#word'* ]]
+  [ "$(setting GOPURA_MAIL_HOST)" = mail.test ]
+  [ "$(setting GOPURA_MAIL_ENCRYPTION)" = starttls ]
+  [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
+  [ "$(setting GOPURA_MAIL_USER)" = me@gopura.test ]
+  [ "$(setting GOPURA_MAIL_FROM)" = gopura@gopura.test ]
+  run ! grep -qF 'pass#word' "$top/.env"
+  # Without the end of the line, and in the same file, because a running service has it open.
+  printf ' pass#word ' | cmp - "$top/secrets/mail-password"
+  [ "$(ls -i "$top/secrets/mail-password")" = "$inode" ]
+
+  local before
+  before=$(state)
+  prepare
+  with_mail --mail-user me@gopura.test --mail-password-file "$BATS_TEST_TMPDIR/password"
+  [ "$(state)" = "$before" ]
+  echo other >"$BATS_TEST_TMPDIR/password"
+  run prepare --mail-password-file "$BATS_TEST_TMPDIR/password"
+  [ "$status" -eq 1 ]
+  [ "$(state)" = "$before" ]
+  # As the message says, and also with an editor that leaves the end of the line. The new one can come from a pipe.
+  echo >"$top/secrets/mail-password"
+  prepare --mail-password-file <(printf 'other\r\n')
+  [ "$(<"$top/secrets/mail-password")" = other ]
+}
+
+@test "the end of the line that an editor adds to the password is removed" {
+  echo secret >"$BATS_TEST_TMPDIR/password"
+  with_mail --mail-user me --mail-password-file "$BATS_TEST_TMPDIR/password"
+  echo changed >"$top/secrets/mail-password"
+  prepare
+  printf changed | cmp - "$top/secrets/mail-password"
+}
+
+@test "settings that would keep the portal from starting are refused" {
+  local line
+  with_mail
+  cp "$top/.env" "$BATS_TEST_TMPDIR/good"
+  while IFS= read -r line; do
+    echo "$line"
+    sed "$line" "$BATS_TEST_TMPDIR/good" >"$top/.env"
+    run prepare
+    [ "$status" -eq 1 ]
+    [[ $output == *"Delete "* ]]
+  done <<'EOF'
+/^GOPURA_MAIL_HOST=/d
+s/^GOPURA_MAIL_HOST=.*/GOPURA_MAIL_HOST=none/
+s/^GOPURA_MAIL_HOST=.*/GOPURA_MAIL_HOST=/
+s/^GOPURA_MAIL_PORT=.*/GOPURA_MAIL_USER=/
+s/^GOPURA_MAIL_PORT=.*/GOPURA_MAIL_USER=none/
+EOF
+  # Without all of them there is no mail server any more.
+  sed '/^GOPURA_MAIL_/d' "$BATS_TEST_TMPDIR/good" >"$top/.env"
+  prepare
+}
+
+@test "a mail server without a password is not asked about again" {
+  local encryption port
+  while read -r encryption port; do
+    rm -rf "$top/.env" "$top/secrets" "$top/data"
+    with_mail --mail-encryption "$encryption"
+    [ "$(setting GOPURA_MAIL_PORT)" = "$port" ]
+    run ! grep -q GOPURA_MAIL_USER "$top/.env"
+    local before
+    before=$(state)
+    prepare
+    [ "$(state)" = "$before" ]
+  done <<'EOF'
+starttls 587
+tls 465
+none 25
+EOF
+}
+
+@test "a password is never sent without encryption, also after a change by hand" {
+  echo secret >"$BATS_TEST_TMPDIR/password"
+  with_mail --mail-user me --mail-password-file "$BATS_TEST_TMPDIR/password"
+  sed -i.old 's/^GOPURA_MAIL_ENCRYPTION=.*/GOPURA_MAIL_ENCRYPTION=none/' "$top/.env"
+  run prepare
+  [ "$status" -eq 1 ]
+  [[ $output == *"Without encryption"* ]]
 }

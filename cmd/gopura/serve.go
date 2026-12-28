@@ -48,7 +48,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	engine, err := keycloak.New(cfg.Keycloak, logger)
+	engine, err := keycloak.New(cfg.Keycloak, cfg.Mail, logger)
 	if err != nil {
 		return err
 	}

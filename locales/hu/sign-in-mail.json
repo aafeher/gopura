@@ -1,0 +1,23 @@
+{
+  "passwordReset": {
+    "subject": "Válassz új jelszót",
+    "text": "Valaki új jelszót kért a Gopura-fiókodhoz. Ha te voltál, itt választhatsz újat:",
+    "button": "Új jelszó választása",
+    "expiry": "Ez a hivatkozás {duration} múlva lejár.",
+    "note": "Ha nem te voltál, nincs teendőd. A jelszavad nem változik."
+  },
+  "emailVerification": {
+    "subject": "Erősítsd meg az e-mail-címed",
+    "text": "Erősítsd meg, hogy ez az e-mail-cím a Gopura-fiókodhoz tartozik:",
+    "button": "E-mail-cím megerősítése",
+    "expiry": "Ez a hivatkozás {duration} múlva lejár.",
+    "note": "Ha nincs fiókod, hagyd figyelmen kívül ezt a levelet."
+  },
+  "executeActions": {
+    "subject": "Teendőd van a fiókodban",
+    "text": "A rendszergazda arra kér, hogy végezd el ezeket a Gopura-fiókodban: {actions}.",
+    "button": "Tovább",
+    "expiry": "Ez a hivatkozás {duration} múlva lejár.",
+    "note": "Ha nem számítottál erre a levélre, kérdezd meg a rendszergazdát, mielőtt megnyitod a hivatkozást."
+  }
+}

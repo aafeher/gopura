@@ -358,3 +358,57 @@ func TestLoadHealthNeedsNoDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadReadsTheMailServer(t *testing.T) {
+	const from = "GOPURA_MAIL_FROM=gopura@example.org"
+	for name, test := range map[string]struct {
+		environ []string
+		want    Mail
+	}{
+		"none":     {nil, Mail{}},
+		"smallest": {[]string{"GOPURA_MAIL_HOST=mail.example.org", from}, Mail{"mail.example.org", 587, "starttls", "", "gopura@example.org"}},
+		"tls": {
+			[]string{"GOPURA_MAIL_HOST=192.0.2.1", "GOPURA_MAIL_ENCRYPTION=tls", "GOPURA_MAIL_USER=me@example.org", from},
+			Mail{"192.0.2.1", 465, "tls", "me@example.org", "gopura@example.org"},
+		},
+		"no encryption": {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_ENCRYPTION=none", from}, Mail{"mail", 25, "none", "", "gopura@example.org"}},
+		"own port":      {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_PORT=2525", from}, Mail{"mail", 2525, "starttls", "", "gopura@example.org"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, err := Load(withEverything(t, test.environ...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Mail != test.want {
+				t.Errorf("mail = %+v, want %+v", c.Mail, test.want)
+			}
+		})
+	}
+}
+
+func TestLoadRefusesAWrongMailServer(t *testing.T) {
+	const host, from = "GOPURA_MAIL_HOST=mail.example.org", "GOPURA_MAIL_FROM=gopura@example.org"
+	for name, test := range map[string]struct {
+		environ []string
+		want    string
+	}{
+		"password in the clear": {[]string{host, from, "GOPURA_MAIL_USER=me", "GOPURA_MAIL_ENCRYPTION=none"}, "GOPURA_MAIL_USER: the password"},
+		"no sender":             {[]string{host}, "GOPURA_MAIL_FROM: not set"},
+		"sender with a name":    {[]string{host, "GOPURA_MAIL_FROM=Gopura <gopura@example.org>"}, "GOPURA_MAIL_FROM"},
+		"sender without a host": {[]string{host, "GOPURA_MAIL_FROM=gopura"}, "GOPURA_MAIL_FROM"},
+		"address, not a name":   {[]string{"GOPURA_MAIL_HOST=smtp://mail.example.org", from}, "GOPURA_MAIL_HOST"},
+		"port in the name":      {[]string{"GOPURA_MAIL_HOST=mail.example.org:25", from}, "GOPURA_MAIL_HOST"},
+		"port zero":             {[]string{host, from, "GOPURA_MAIL_PORT=0"}, "GOPURA_MAIL_PORT"},
+		"port too high":         {[]string{host, from, "GOPURA_MAIL_PORT=65536"}, "GOPURA_MAIL_PORT"},
+		"unknown encryption":    {[]string{host, from, "GOPURA_MAIL_ENCRYPTION=ssl"}, "GOPURA_MAIL_ENCRYPTION"},
+		"forgotten host":        {[]string{from}, "GOPURA_MAIL_FROM: useless without GOPURA_MAIL_HOST"},
+		"password":              {[]string{host, from, "GOPURA_MAIL_PASSWORD=x"}, "GOPURA_MAIL_PASSWORD: unknown setting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Load(withEverything(t, test.environ...))
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}

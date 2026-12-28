@@ -113,7 +113,8 @@ Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `acc
 - The display name of the realm is "Gopura". It appears in page titles and e-mails.
 - The theme extends the bundled one with styles, images and texts. **Page templates are not copied or edited**, because they change between releases.
 - Two small scripts belong to the theme: `theme.js` applies the choice between dark and light made in the portal, and `accessibility.js` adds what the pages leave out for people who use a keyboard or a screen reader. For everybody else the pages work without them.
-- Colors, fonts and icons in the theme are copies from `web/`, because the image is built without the interface. `mise run gen` writes them, and `mise run check` compares them.
+- Its e-mails keep the frame of the engine. Our look is a part of each text, because the frame has no place for a style. `web/scripts/sign-in-mail.ts` puts them together.
+- Colors, fonts and icons in the theme are copies from `web/`, and the e-mails are made from `locales/`, because the image is built without the interface. `mise run gen` writes them, and `mise run check` compares them.
 - The supported version is the one pinned in this repository. Contract tests run against exactly that image.
 
 ## Ready for Linux packages
