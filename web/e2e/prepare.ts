@@ -10,14 +10,30 @@ export const applications = {
   consent: "consent-of-e2e",
   // Asks for the name first and for the password on a second page.
   steps: "steps-of-e2e",
+  // Accepts every kind of second factor, and only from those who have one.
+  factors: "factors-of-e2e",
   saml: "saml-of-e2e",
 };
 
 /** The address of the installation. */
 export const base = `http://localhost:${process.env["E2E_PORT"] ?? "38481"}`;
 
-/** Runs once before all tests: applications, and every kind of second factor allowed. */
+/** Runs once before all tests. */
 export default async function prepare() {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ baseURL: base });
+  // The portal adds itself to the engine last, and corrects before that what is changed here.
+  await expect(async () => {
+    await page.goto("/api/v1/sign-in");
+    await expect(page.locator("#username")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 60_000 });
+
+  // Tasks that are switched off, but whose pages exist.
+  for (const alias of ["webauthn-register", "CONFIGURE_RECOVERY_AUTHN_CODES"]) {
+    const path = `/authentication/required-actions/${alias}`;
+    const task = (await administer("GET", path)) as object;
+    await administer("PUT", path, { ...task, enabled: true });
+  }
   await administer("POST", "/authentication/flows", {
     alias: "steps",
     providerId: "basic-flow",
@@ -32,18 +48,33 @@ export default async function prepare() {
     );
   for (const execution of await executions("steps"))
     await require("steps", execution, "REQUIRED");
+  await administer("POST", "/authentication/flows/browser/copy", {
+    newName: "factors",
+  });
+  for (const execution of await executions("factors"))
+    switch (execution.providerId) {
+      case "conditional-user-configured":
+        await require("factors", execution, "REQUIRED");
+        break;
+      case "auth-otp-form":
+      case "webauthn-authenticator":
+      case "auth-recovery-authn-code-form":
+        await require("factors", execution, "ALTERNATIVE");
+    }
   const flows = (await administer("GET", "/authentication/flows")) as {
     id: string;
     alias: string;
   }[];
-
-  for (const execution of await executions("browser"))
-    if (
-      ["webauthn-authenticator", "auth-recovery-authn-code-form"].includes(
-        execution.providerId ?? "",
-      )
-    )
-      await require("browser", execution, "ALTERNATIVE");
+  // Some people sign in more often than their app has a new code. The engine ignores this without the other settings.
+  await administer("PUT", "", {
+    otpPolicyCodeReusable: true,
+    otpPolicyType: "totp",
+    otpPolicyAlgorithm: "HmacSHA1",
+    otpPolicyDigits: 6,
+    otpPolicyInitialCounter: 0,
+    otpPolicyLookAheadWindow: 1,
+    otpPolicyPeriod: 30,
+  });
 
   const client = {
     publicClient: true,
@@ -69,13 +100,14 @@ export default async function prepare() {
     consentRequired: true,
     attributes: { tosUri: `${base}/terms`, policyUri: `${base}/privacy` },
   });
-  await administer("POST", "/clients", {
-    ...client,
-    clientId: applications.steps,
-    authenticationFlowBindingOverrides: {
-      browser: flows.find((flow) => flow.alias === "steps")?.id,
-    },
-  });
+  for (const alias of ["steps", "factors"] as const)
+    await administer("POST", "/clients", {
+      ...client,
+      clientId: applications[alias],
+      authenticationFlowBindingOverrides: {
+        browser: flows.find((flow) => flow.alias === alias)?.id,
+      },
+    });
   await administer("POST", "/clients", {
     clientId: applications.saml,
     protocol: "saml",
@@ -88,13 +120,6 @@ export default async function prepare() {
     },
   });
 
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ baseURL: base });
-  // The portal adds itself to the engine last, when the first page of the engine already works.
-  await expect(async () => {
-    await page.goto("/api/v1/sign-in");
-    await expect(page.locator("#username")).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 60_000 });
   await signIn(page, (await person()).username);
   const context = page.context();
   // The engine must not know the person: its tests begin with nobody signed in.

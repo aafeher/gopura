@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -85,6 +86,14 @@ func realmSettings(mail config.Mail) object {
 		// The browser shows this name when it asks for a passkey.
 		"webAuthnPolicyRpEntityName":             "Gopura",
 		"webAuthnPolicyPasswordlessRpEntityName": "Gopura",
+		// A passkey replaces the password and the code. So the device must know the person and check who holds it.
+		"webAuthnPolicyPasswordlessPasskeysEnabled":             true,
+		"webAuthnPolicyPasswordlessResidentKey":                 "required",
+		"webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+
+		// The one that correctSecondFactor corrects, not a copy.
+		"browserFlow":     "browser",
+		"directGrantFlow": "direct grant",
 
 		// The one that correctReset corrects, not a copy.
 		"resetCredentialsFlow": "reset credentials",
@@ -354,6 +363,9 @@ func (s *Service) correct(ctx context.Context, own *session) error {
 	if err := s.correctReset(ctx, own); err != nil {
 		return err
 	}
+	if err := s.correctSecondFactor(ctx, own); err != nil {
+		return err
+	}
 	var present object
 	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, &present); err != nil {
 		return err
@@ -523,69 +535,207 @@ func (s *Service) correctScopes(ctx context.Context, own *session, client string
 	return nil
 }
 
+const authentication = "/admin/realms/" + realm + "/authentication"
+
 // correctReset makes a forgotten password replace only the password. As the engine is delivered, whoever can read the
 // mailbox also sets up a new second factor and is signed in at once.
 func (s *Service) correctReset(ctx context.Context, own *session) error {
-	const (
-		flow     = "/admin/realms/" + realm + "/authentication/flows/reset%20credentials/executions"
-		settings = "/admin/realms/" + realm + "/authentication"
-	)
+	const flow = authentication + "/flows/reset%20credentials/executions"
 	var steps []object
 	if err := own.call(ctx, http.MethodGet, flow, nil, &steps); err != nil {
 		return err
 	}
 	mailed, replaced := false, false
 	for i, step := range steps {
+		var changed bool
+		var err error
 		switch step["providerId"] {
 		case "reset-otp":
 			replaced = true
 			// The group around it, not only the step: the engine refuses everybody in a group where nothing is left to do.
-			for _, earlier := range slices.Backward(steps[:i]) {
-				if level(earlier) < level(step) {
-					step = earlier
-					break
-				}
+			if group := groupOf(steps, i); group >= 0 {
+				step = steps[group]
 			}
-			if step["requirement"] == "DISABLED" {
-				continue
-			}
-			step["requirement"] = "DISABLED"
-			if err := own.call(ctx, http.MethodPut, flow, step, nil); err != nil {
-				return err
-			}
+			changed, err = requireStep(ctx, own, flow, step, "DISABLED")
 		case "reset-credential-email":
 			mailed = true
 			// Afterwards the person signs in as always, with the second factor.
-			wanted := object{"force-login": "true"}
-			id, _ := step["authenticationConfig"].(string)
-			if id == "" {
-				if err := own.call(ctx, http.MethodPost, fmt.Sprintf("%s/executions/%s/config", settings, step["id"]),
-					object{"alias": "gopura-reset", "config": wanted}, nil); err != nil {
-					return err
-				}
-				break
-			}
-			var present object
-			if err := own.call(ctx, http.MethodGet, settings+"/config/"+id, nil, &present); err != nil {
-				return err
-			}
-			config, _ := present["config"].(object)
-			if len(different(config, wanted)) == 0 {
-				continue
-			}
-			present["config"] = wanted
-			if err := own.call(ctx, http.MethodPut, settings+"/config/"+id, present, nil); err != nil {
-				return err
-			}
-		default:
-			continue
+			changed, err = configureStep(ctx, own, step, "gopura-reset", object{"force-login": "true"})
 		}
-		s.logger.Info("corrected what a forgotten password can replace", "step", step["displayName"])
+		if err != nil {
+			return err
+		}
+		if changed {
+			s.logger.Info("corrected what a forgotten password can replace", "step", step["displayName"])
+		}
 	}
 	if !mailed || !replaced {
 		return errors.New("the sign-in engine resets passwords in an unknown way")
 	}
 	return nil
+}
+
+// passkeyIsEnough is the condition of the second factor: it is skipped only after a sign-in with a passkey.
+var passkeyIsEnough = object{"credentials": "webauthn-passwordless"} //nolint:gosec // The name of a kind, not a secret.
+
+// secondFactor says for each flow what the group of the second factor must be, and each step in it, by its provider.
+var secondFactor = []struct {
+	flow, code, group string
+	steps             map[string]string
+}{
+	{"browser", "auth-otp-form", "CONDITIONAL", map[string]string{
+		// The engine skips a group whose conditions are all disabled, so this one has to stay.
+		"conditional-credential": "REQUIRED",
+		// Whoever has no authenticator app has to set one up.
+		"auth-otp-form": "REQUIRED",
+		// As delivered, only those are asked who have a second factor already.
+		"conditional-user-configured":   "DISABLED",
+		"webauthn-authenticator":        "DISABLED",
+		"auth-recovery-authn-code-form": "DISABLED",
+	}},
+	// An application that sends the password itself. Nothing can be set up there, so whoever has no app is refused.
+	{"direct%20grant", "direct-grant-validate-otp", "REQUIRED", map[string]string{
+		"direct-grant-validate-otp":   "REQUIRED",
+		"conditional-user-configured": "DISABLED",
+	}},
+}
+
+// secondFactorActions are the tasks of the engine around the second factor.
+var secondFactorActions = []struct {
+	alias    string
+	settings object
+}{
+	// Before every other task: whoever knows only the password must not change the address, for example.
+	{"CONFIGURE_TOTP", object{"enabled": true, "priority": 1}},
+	// With a passkey alone left, the password would be enough to set up a new authenticator app.
+	{"delete_credential", object{"enabled": false}},
+	// The sign-in accepts neither of them.
+	{"webauthn-register", object{"enabled": false}},
+	{"CONFIGURE_RECOVERY_AUTHN_CODES", object{"enabled": false}},
+}
+
+// correctSecondFactor makes everybody use a passkey, or a password and a code.
+func (s *Service) correctSecondFactor(ctx context.Context, own *session) error {
+	for _, wanted := range secondFactor {
+		if err := s.correctFactorSteps(ctx, own, authentication+"/flows/"+wanted.flow+"/executions", wanted.code, wanted.group, wanted.steps); err != nil {
+			return err
+		}
+	}
+	for _, wanted := range secondFactorActions {
+		path := authentication + "/required-actions/" + wanted.alias
+		var action object
+		if err := own.call(ctx, http.MethodGet, path, nil, &action); err != nil {
+			return err
+		}
+		if len(different(action, wanted.settings)) == 0 {
+			continue
+		}
+		maps.Copy(action, wanted.settings)
+		if err := own.call(ctx, http.MethodPut, path, action, nil); err != nil {
+			return err
+		}
+		s.logger.Info("corrected a task for the second factor", "task", wanted.alias)
+	}
+	return nil
+}
+
+func (s *Service) correctFactorSteps(ctx context.Context, own *session, flow, code, around string, wanted map[string]string) error {
+	var steps []object
+	if err := own.call(ctx, http.MethodGet, flow, nil, &steps); err != nil {
+		return err
+	}
+	group := groupOf(steps, slices.IndexFunc(steps, func(step object) bool { return step["providerId"] == code }))
+	if group < 0 {
+		return errors.New("the sign-in engine asks for the second factor in an unknown way")
+	}
+	inside := steps[group+1:]
+	if end := slices.IndexFunc(inside, func(step object) bool { return level(step) <= level(steps[group]) }); end >= 0 {
+		inside = inside[:end]
+	}
+	found := map[string]bool{}
+	for _, step := range inside {
+		provider, _ := step["providerId"].(string)
+		if wanted[provider] == "" || found[provider] {
+			return fmt.Errorf("the sign-in engine has an unknown step for the second factor: %q", step["displayName"])
+		}
+		found[provider] = true
+	}
+	if len(found) != len(wanted) {
+		return fmt.Errorf("the sign-in engine has %d of the %d steps for the second factor", len(found), len(wanted))
+	}
+
+	correct := func(step object, change func() (bool, error)) error {
+		changed, err := change()
+		if changed && err == nil {
+			s.logger.Info("corrected when a second factor is needed", "step", step["displayName"])
+		}
+		return err
+	}
+	require := func(step object, requirement string) error {
+		return correct(step, func() (bool, error) { return requireStep(ctx, own, flow, step, requirement) })
+	}
+	for _, step := range inside {
+		if step["providerId"] == "conditional-credential" {
+			if err := correct(step, func() (bool, error) {
+				return configureStep(ctx, own, step, "gopura-second-factor", passkeyIsEnough)
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	// What is switched off comes last. Otherwise the group could be without any condition for a moment, and be skipped.
+	for _, requirement := range []string{"REQUIRED", "DISABLED"} {
+		for _, step := range inside {
+			if provider, _ := step["providerId"].(string); wanted[provider] != requirement {
+				continue
+			}
+			if err := require(step, requirement); err != nil {
+				return err
+			}
+		}
+		if err := require(steps[group], around); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// requireStep sets whether a step of a flow is needed, and says whether that was a change.
+func requireStep(ctx context.Context, own *session, flow string, step object, requirement string) (bool, error) {
+	if step["requirement"] == requirement {
+		return false, nil
+	}
+	step["requirement"] = requirement
+	return true, own.call(ctx, http.MethodPut, flow, step, nil)
+}
+
+// configureStep gives a step of a flow exactly these settings, and says whether that was a change.
+func configureStep(ctx context.Context, own *session, step object, alias string, wanted object) (bool, error) {
+	id, _ := step["authenticationConfig"].(string)
+	if id == "" {
+		return true, own.call(ctx, http.MethodPost, fmt.Sprintf("%s/executions/%s/config", authentication, step["id"]),
+			object{"alias": alias, "config": wanted}, nil)
+	}
+	var present object
+	if err := own.call(ctx, http.MethodGet, authentication+"/config/"+id, nil, &present); err != nil {
+		return false, err
+	}
+	config, _ := present["config"].(object)
+	if len(config) == len(wanted) && len(different(config, wanted)) == 0 {
+		return false, nil
+	}
+	present["config"] = wanted
+	return true, own.call(ctx, http.MethodPut, authentication+"/config/"+id, present, nil)
+}
+
+// groupOf returns the index of the group around a step, or -1.
+func groupOf(steps []object, i int) int {
+	for group := i - 1; group >= 0; group-- {
+		if level(steps[group]) < level(steps[i]) {
+			return group
+		}
+	}
+	return -1
 }
 
 // level says how deep a step is inside of groups.

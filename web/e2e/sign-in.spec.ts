@@ -10,10 +10,10 @@ import type { Page } from "@playwright/test";
 
 import { administer } from "./engine";
 import { link, message, received } from "./mail";
+import { fillInCode, otp, password } from "./people";
 import { applications, base } from "./prepare";
 import { expect, test } from "./test";
-
-const password = "correct horse battery staple";
+import { totp } from "./totp";
 
 /** Creates a person and returns the name to sign in with. */
 async function person(more: object = {}) {
@@ -24,30 +24,20 @@ async function person(more: object = {}) {
     firstName: "Anna",
     lastName: "Szabó-Kovács",
     enabled: true,
-    credentials: [{ type: "password", value: password }],
+    credentials: [{ type: "password", value: password }, otp],
     ...more,
   });
   return username;
 }
 
-const otp = {
-  type: "otp",
-  userLabel: "Phone",
-  secretData: JSON.stringify({ value: "secret-of-e2e-secret" }),
-  credentialData: JSON.stringify({
-    subType: "totp",
-    digits: 6,
-    period: 30,
-    counter: 0,
-    algorithm: "HmacSHA1",
-  }),
-};
-const withOtp = {
-  credentials: [{ type: "password", value: password }, otp],
-};
+const withoutOtp = { credentials: [{ type: "password", value: password }] };
 
 const withTwoOtps = {
-  credentials: [...withOtp.credentials, { ...otp, userLabel: "Tablet" }],
+  credentials: [
+    ...withoutOtp.credentials,
+    otp,
+    { ...otp, userLabel: "Tablet" },
+  ],
 };
 
 const addressOf = (username: string) => `${username}@example.org`;
@@ -90,6 +80,7 @@ async function send(page: Page) {
   await page.locator("[type=submit]:visible").first().click();
 }
 
+/** Signs in with the password, up to the question for the second factor. */
 async function signIn(
   page: Page,
   username: string,
@@ -101,24 +92,38 @@ async function signIn(
   await send(page);
 }
 
-/** Opens the page on which the person has to do something before the sign-in is complete. */
-async function task(page: Page, action: string) {
-  await signIn(page, await person({ requiredActions: [action] }));
+/** Signs in with the password and the code. */
+async function enter(...parameters: Parameters<typeof signIn>) {
+  await signIn(...parameters);
+  await fillInCode(parameters[0]);
 }
 
-/** Gives the browser a device for passkeys that always agrees. */
+/** Opens the page on which the person has to do something before the sign-in is complete. */
+async function task(page: Page, action: string) {
+  await enter(page, await person({ requiredActions: [action] }));
+}
+
+/** Gives the browser a device for passkeys that agrees. The function that it returns decides whether it still does. */
 async function device(page: Page) {
   const session = await page.context().newCDPSession(page);
   await session.send("WebAuthn.enable");
-  await session.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
+  const { authenticatorId } = await session.send(
+    "WebAuthn.addVirtualAuthenticator",
+    {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
     },
-  });
+  );
+  return (enabled: boolean) =>
+    session.send("WebAuthn.setAutomaticPresenceSimulation", {
+      authenticatorId,
+      enabled,
+    });
 }
 
 async function signedOut(page: Page, parameters: Record<string, string> = {}) {
@@ -127,15 +132,21 @@ async function signedOut(page: Page, parameters: Record<string, string> = {}) {
   );
 }
 
-async function passkey(page: Page) {
+const factors = { client_id: applications.factors };
+
+/** Opens the question for a device that is the second factor. */
+async function securityKey(page: Page) {
   await device(page);
-  const username = await person({ requiredActions: ["webauthn-register"] });
+  const username = await person({
+    ...withoutOtp,
+    requiredActions: ["webauthn-register"],
+  });
   page.once("dialog", (dialog) => void dialog.accept("Laptop"));
-  await signIn(page, username);
+  await signIn(page, username, factors);
   await page.locator("#registerWebAuthn").click();
   await page.waitForURL("**/?**");
   await page.context().clearCookies();
-  await signIn(page, username);
+  await signIn(page, username, factors);
 }
 
 /** How to get to a page, named after the template of the engine. */
@@ -152,13 +163,13 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await send(page);
   },
   "login-otp": async (page) => {
-    await signIn(page, await person(withOtp));
+    await signIn(page, await person());
   },
   "login-otp with two devices": async (page) => {
     await signIn(page, await person(withTwoOtps));
   },
   "login-otp with an error": async (page) => {
-    await signIn(page, await person(withOtp));
+    await signIn(page, await person());
     await page.locator("#otp").fill("000000");
     await send(page);
     await expect(mistake(page)).toBeVisible();
@@ -206,6 +217,9 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await expect(mistake(page)).toBeVisible();
   },
   "login-config-totp": (page) => task(page, "CONFIGURE_TOTP"),
+  "login-config-totp at the first sign-in": async (page) => {
+    await signIn(page, await person(withoutOtp));
+  },
   "login-config-totp by hand": async (page) => {
     await task(page, "CONFIGURE_TOTP");
     await page.locator("#mode-manual").click();
@@ -215,19 +229,20 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     task(page, "CONFIGURE_RECOVERY_AUTHN_CODES"),
   "login-recovery-authn-code-input": async (page) => {
     const username = await person({
+      ...withoutOtp,
       requiredActions: ["CONFIGURE_RECOVERY_AUTHN_CODES"],
     });
-    await signIn(page, username);
+    await signIn(page, username, factors);
     await page.locator("#kcRecoveryCodesConfirmationCheck").check();
     await send(page);
     await page.waitForURL("**/?**");
     await page.context().clearCookies();
-    await signIn(page, username);
+    await signIn(page, username, factors);
   },
-  "webauthn-register": (page) => task(page, "webauthn-register"),
-  "webauthn-authenticate": passkey,
+  "webauthn-register": (page) => task(page, "webauthn-register-passwordless"),
+  "webauthn-authenticate": securityKey,
   "webauthn-error": async (page) => {
-    await passkey(page);
+    await securityKey(page);
     // The device refuses.
     await page.evaluate(() => {
       navigator.credentials.get = () =>
@@ -237,39 +252,18 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
   },
   "select-authenticator": async (page) => {
     const username = await person({
-      ...withOtp,
       requiredActions: ["CONFIGURE_RECOVERY_AUTHN_CODES"],
     });
-    await signIn(page, username);
-    const { totp } = await import("./totp");
-    await page.locator("#otp").fill(totp("secret-of-e2e-secret"));
-    await send(page);
+    await enter(page, username, factors);
     await page.locator("#kcRecoveryCodesConfirmationCheck").check();
     await send(page);
     await page.waitForURL("**/?**");
     await page.context().clearCookies();
-    await signIn(page, username);
+    await signIn(page, username, factors);
     await page.locator("#try-another-way").click();
   },
-  "delete-credential": async (page) => {
-    const username = await person(withOtp);
-    const [user] = (await administer("GET", `/users?username=${username}`)) as {
-      id: string;
-    }[];
-    const credentials = (await administer(
-      "GET",
-      `/users/${user?.id ?? ""}/credentials`,
-    )) as { id: string; type: string }[];
-    const id = credentials.find(({ type }) => type === "otp")?.id ?? "";
-    const { totp } = await import("./totp");
-    await signIn(page, username, {
-      kc_action: `delete_credential:${id}`,
-    });
-    await page.locator("#otp").fill(totp("secret-of-e2e-secret"));
-    await send(page);
-  },
   "login-oauth-grant": async (page) => {
-    await signIn(page, await person(), {
+    await enter(page, await person(), {
       client_id: applications.consent,
       scope: "openid profile email",
     });
@@ -284,7 +278,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await page.goto(step.href);
   },
   "logout-confirm": async (page) => {
-    await signIn(page, await person());
+    await enter(page, await person());
     await page.waitForURL("**/?**");
     await signedOut(page);
   },
@@ -304,7 +298,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await page.route("**/signed-out-here?*", (route) =>
       route.fulfill({ contentType: "text/html", body: "" }),
     );
-    await signIn(page, await person());
+    await enter(page, await person());
     await page.waitForURL("**/?**");
     await signedOut(page);
     await page.locator("#kc-logout").click();
@@ -321,6 +315,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await page.locator("#username").fill(username);
     await page.locator("#password").fill(password);
     await send(page);
+    await fillInCode(page);
   },
   error: (page) => open(page, { client_id: "nobody-knows-it" }),
 };
@@ -330,6 +325,7 @@ const unreachable: Record<string, string[]> = {
   "a mailbox must not be enough to replace the second factor": [
     "login-reset-otp",
   ],
+  "only an administrator removes a second factor": ["delete-credential"],
   "people cannot register or delete themselves": [
     "register",
     "delete-account-confirm",
@@ -489,7 +485,7 @@ test("one of two devices can be chosen with the keyboard", async ({ page }) => {
 test("somebody who can only read the mailbox does not get in", async ({
   page,
 }) => {
-  const username = await person(withOtp);
+  const username = await person();
   await forget(page, username);
   await page.goto(link(await message(addressOf(username))));
   const chosen = "another long password";
@@ -506,6 +502,83 @@ test("somebody who can only read the mailbox does not get in", async ({
   await page.locator("#password").fill(chosen);
   await send(page);
   await expect(page.locator("#otp")).toBeVisible();
+});
+
+// A page that sends nobody on, unless the portal knows the person.
+const elsewhere = { redirect_uri: `${base}/signed-out` };
+
+test("nobody gets in without a second factor", async ({ page, problems }) => {
+  problems.allow(/status of 401/);
+  await page.context().clearCookies();
+  const username = await person(withoutOtp);
+  for (const attempt of ["first", "second"]) {
+    await signIn(page, username, elsewhere);
+    await expect(page.locator("#totp"), attempt).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    // An application does not find a session either.
+    await open(page, { ...elsewhere, prompt: "none" });
+    await page.waitForURL("**/signed-out?**error=login_required**");
+  }
+  await signIn(page, username, elsewhere);
+  await page.locator("#mode-manual").click();
+  const shown = await page.locator("#totpSecret").inputValue();
+  await page.locator("#totp").fill(totp(shown));
+  await send(page);
+  await page.waitForURL("**/signed-out?**code=**");
+});
+
+test("a passkey replaces the password and the code, but not for others", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of 401/);
+  await page.context().clearCookies();
+  const agree = await device(page);
+  const username = await person();
+  await enter(page, username, {
+    ...elsewhere,
+    kc_action: "webauthn-register-passwordless",
+  });
+  page.once("dialog", (dialog) => void dialog.accept("Laptop"));
+  await page.locator("#registerWebAuthn").click();
+  await page.waitForURL("**/signed-out?**code=**");
+
+  // The page also offers passkeys in the field for the name, and a device that agrees at once needs no button.
+  await agree(false);
+  await page.context().clearCookies();
+  await open(page, elsewhere);
+  const button = page.getByRole("link", { name: "Sign in with a passkey" });
+  await expect(button).toBeVisible();
+  await agree(true);
+  await button.click();
+  await page.waitForURL("**/signed-out?**code=**");
+
+  // Whoever knows only the password still needs the code.
+  await agree(false);
+  await page.context().clearCookies();
+  await signIn(page, username, elsewhere);
+  await expect(page.locator("#otp")).toBeVisible();
+});
+
+test("nobody can remove the own second factor", async ({ page, problems }) => {
+  problems.allow(/status of 401/);
+  await page.context().clearCookies();
+  const username = await person();
+  const [user] = (await administer("GET", `/users?username=${username}`)) as {
+    id: string;
+  }[];
+  const address = `/users/${user?.id ?? ""}/credentials`;
+  const before = (await administer("GET", address)) as {
+    id: string;
+    type: string;
+  }[];
+  const id = before.find(({ type }) => type === "otp")?.id ?? "";
+  await enter(page, username, {
+    ...elsewhere,
+    kc_action: `delete_credential:${id}`,
+  });
+  await page.waitForURL("**/signed-out?**");
+  expect(await administer("GET", address)).toEqual(before);
 });
 
 test("no page tells whether an account exists", async ({ page }) => {
@@ -533,7 +606,7 @@ for (const language of ["en", "hu"] as const)
       },
       emailVerification: async (page) => {
         const username = await person({ requiredActions: ["VERIFY_EMAIL"] });
-        await signIn(page, username);
+        await enter(page, username);
         return username;
       },
       executeActions: async () => {

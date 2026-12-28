@@ -3,6 +3,8 @@ package keycloak
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -200,7 +202,9 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	a := administrator(t)
 	do(t, a, http.MethodPost, "/admin/realms/gopura/authentication/flows/reset%20credentials/copy", object{"newName": "copy"}, nil)
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{
-		"resetCredentialsFlow": "copy", "actionTokenGeneratedByUserLifespan": 999999, "bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
+		"resetCredentialsFlow": "copy", "browserFlow": "copy", "directGrantFlow": "copy", "webAuthnPolicyPasswordlessRpEntityName": "Gopura",
+		"webAuthnPolicyPasswordlessPasskeysEnabled": false, "webAuthnPolicyPasswordlessUserVerificationRequirement": "discouraged",
+		"actionTokenGeneratedByUserLifespan": 999999, "bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
 		"passwordPolicy": "length(1)", "displayNameHtml": "Keycloak", "defaultSignatureAlgorithm": "RS256",
 		"loginTheme": "", "emailTheme": "", "resetPasswordAllowed": true, "supportedLocales": []any{"de"},
 	}, nil)
@@ -209,6 +213,7 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	log := mustEnsure(t, cfg)
 	for _, name := range []string{
 		"bruteForceProtected", "waitIncrementSeconds", "registrationAllowed", "ssoSessionMaxLifespan", "passwordPolicy", "displayNameHtml",
+		"browserFlow", "directGrantFlow", "webAuthnPolicyPasswordlessPasskeysEnabled", "webAuthnPolicyPasswordlessUserVerificationRequirement",
 		"resetCredentialsFlow", "actionTokenGeneratedByUserLifespan", "defaultSignatureAlgorithm", "loginTheme", "emailTheme", "resetPasswordAllowed", "supportedLocales", "account-console",
 	} {
 		if !strings.Contains(log, name) {
@@ -389,6 +394,135 @@ func TestAForgottenPasswordReplacesOnlyThePassword(t *testing.T) {
 		t.Errorf("log = %q, want both corrections", log)
 	}
 	check()
+}
+
+func TestEverybodyNeedsASecondFactor(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	a := administrator(t)
+	const path = "/admin/realms/gopura/authentication"
+	type key struct{ flow, step string }
+	wanted := map[key]string{
+		{"browser", "Browser - Conditional 2FA"}:             "CONDITIONAL",
+		{"browser", "Condition - user configured"}:           "DISABLED",
+		{"browser", "Condition - credential"}:                "REQUIRED",
+		{"browser", "OTP Form"}:                              "REQUIRED",
+		{"browser", "WebAuthn Authenticator"}:                "DISABLED",
+		{"browser", "Recovery Authentication Code Form"}:     "DISABLED",
+		{"direct%20grant", "Direct Grant - Conditional OTP"}: "REQUIRED",
+		{"direct%20grant", "Condition - user configured"}:    "DISABLED",
+		{"direct%20grant", "OTP"}:                            "REQUIRED",
+	}
+	tasks := map[string]bool{"CONFIGURE_TOTP": true, "delete_credential": false, "webauthn-register": false, "CONFIGURE_RECOVERY_AUTHN_CODES": false}
+	// The last step of a name counts: an earlier group of the browser has a condition of the same name.
+	steps := func() map[key]object {
+		found := map[key]object{}
+		for _, flow := range []string{"browser", "direct%20grant"} {
+			var list []object
+			do(t, a, http.MethodGet, path+"/flows/"+flow+"/executions", nil, &list)
+			for _, step := range list {
+				found[key{flow, step["displayName"].(string)}] = step
+			}
+		}
+		return found
+	}
+	check := func() {
+		t.Helper()
+		found := steps()
+		for step, want := range wanted {
+			if have := found[step]["requirement"]; have != want {
+				t.Errorf("%v is %v, want %s", step, have, want)
+			}
+		}
+		var settings object
+		id := found[key{"browser", "Condition - credential"}]["authenticationConfig"].(string)
+		do(t, a, http.MethodGet, path+"/config/"+id, nil, &settings)
+		if !reflect.DeepEqual(settings["config"], passkeyIsEnough) {
+			t.Errorf("who needs no code: %v", settings["config"])
+		}
+		for alias, want := range tasks {
+			var task object
+			do(t, a, http.MethodGet, path+"/required-actions/"+alias, nil, &task)
+			if task["enabled"] != want {
+				t.Errorf("task %s: enabled = %v, want %v", alias, task["enabled"], want)
+			}
+		}
+	}
+	check()
+
+	// Somebody changes it by hand.
+	found := steps()
+	for step, requirement := range map[key]string{
+		{"browser", "Browser - Conditional 2FA"}:             "DISABLED",
+		{"browser", "Condition - user configured"}:           "REQUIRED",
+		{"browser", "Condition - credential"}:                "DISABLED",
+		{"browser", "OTP Form"}:                              "ALTERNATIVE",
+		{"browser", "WebAuthn Authenticator"}:                "ALTERNATIVE",
+		{"direct%20grant", "Direct Grant - Conditional OTP"}: "CONDITIONAL",
+		{"direct%20grant", "Condition - user configured"}:    "REQUIRED",
+	} {
+		found[step]["requirement"] = requirement
+		do(t, a, http.MethodPut, path+"/flows/"+step.flow+"/executions", found[step], nil)
+	}
+	id := found[key{"browser", "Condition - credential"}]["authenticationConfig"].(string)
+	do(t, a, http.MethodPut, path+"/config/"+id,
+		object{"id": id, "alias": "changed", "config": object{"credentials": "webauthn-passwordless", "included": "true"}}, nil) //nolint:gosec // The name of a kind, not a secret.
+	for alias, want := range tasks {
+		var task object
+		do(t, a, http.MethodGet, path+"/required-actions/"+alias, nil, &task)
+		task["enabled"] = !want
+		do(t, a, http.MethodPut, path+"/required-actions/"+alias, task, nil)
+	}
+	if log := mustEnsure(t, cfg); strings.Count(log, "second factor") != 12 {
+		t.Errorf("log = %q, want all corrections", log)
+	}
+	check()
+}
+
+func TestAnUnknownWayToASecondFactorIsRefused(t *testing.T) {
+	step := func(level int, provider, requirement string) object {
+		return object{"level": level, "providerId": provider, "displayName": provider, "requirement": requirement}
+	}
+	group := step(0, "", "CONDITIONAL")
+	condition, code := step(1, "condition", "REQUIRED"), step(1, "code", "ALTERNATIVE")
+	for name, test := range map[string]struct {
+		steps []object
+		known bool
+	}{
+		"as expected":        {[]object{group, condition, code, step(0, "after", "REQUIRED")}, true},
+		"nothing":            {nil, false},
+		"without a group":    {[]object{code}, false},
+		"with a further one": {[]object{group, condition, code, step(1, "new", "ALTERNATIVE")}, false},
+		"one is missing":     {[]object{group, code}, false},
+		"one is there twice": {[]object{group, condition, code, code}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var changes []string
+			own := answering(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					_ = json.NewEncoder(w).Encode(test.steps)
+					return
+				}
+				var step object
+				_ = json.NewDecoder(r.Body).Decode(&step)
+				changes = append(changes, fmt.Sprint(step["providerId"], " ", step["requirement"]))
+				w.WriteHeader(http.StatusNoContent)
+			})
+			s := &Service{logger: slog.New(slog.DiscardHandler)}
+			err := s.correctFactorSteps(t.Context(), own, "/", "code", "CONDITIONAL", map[string]string{"condition": "DISABLED", "code": "REQUIRED"})
+			if (err == nil) != test.known {
+				t.Errorf("error = %v", err)
+			}
+			// What is switched off comes last, and nothing changes in an unknown flow.
+			want := []string{"code REQUIRED", "condition DISABLED"}
+			if !test.known {
+				want = nil
+			}
+			if !slices.Equal(changes, want) {
+				t.Errorf("changes = %q, want %q", changes, want)
+			}
+		})
+	}
 }
 
 // ask opens the sign-in like a browser that the portal has sent. It returns the status and the address it is sent to.

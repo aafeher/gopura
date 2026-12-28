@@ -119,3 +119,8 @@ The portal must prove itself to the sign-in engine, and later encrypt secrets. O
 
 A permanent account with all rights is a risk every day, and its password would have to wait on the server until the sign-in engine starts for the first time. It would not protect more either: whoever may use Docker on the server can make such an account at any time.
 **Consequence:** `emergency.sh` makes the account, opens the admin console on the server itself and removes both at the end. There is no password to keep in a safe. An emergency needs somebody who may use Docker on the server.
+
+### D-25 The second factor uses the sign-in flow of the engine, not one of our own
+
+As delivered, the engine asks only those for a second factor who already have one. A flow of our own could change that, but it would have to follow every new version of the engine.
+**Consequence:** the portal corrects the steps of the second factor in the built-in flows at every start, and refuses to start if it does not recognize them. At the first sign-in everybody sets up an authenticator app. A passkey comes afterwards, because the engine offers no choice between the two at that point.
