@@ -22,7 +22,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 | `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                 |
 | `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                            |
 | `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                               |
-| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`)                                                                                                                                 |
+| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                     |
 
 Empty fields have a meaning:
 
@@ -31,7 +31,7 @@ Empty fields have a meaning:
 - `approver_id`: filled only if `approver_kind` is `person`.
 - `on_behalf_of_id`: filled only if a deputy decided.
 
-A person is added at the first sign-in. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
+A person is added at the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
 
 ### Process
 
@@ -51,6 +51,8 @@ A person is added at the first sign-in. The sign-in engine is the source of `use
 | `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                            |
 | `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`, `previous_hash`, `hash`    |
 | `audit_checkpoint` | `sequence`, `hash`, `signature`, `key_id`, `at`                                                                   |
+
+The columns `previous_hash` and `hash` of `audit_event` come with [M1.8](../ROADMAP.md#m1-one-application-end-to-end).
 
 ### Technical
 

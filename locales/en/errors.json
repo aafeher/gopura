@@ -3,6 +3,7 @@
     "foreign_origin": "This request came from another website. Open Gopura directly and try again.",
     "invalid": "Something is missing or not valid. Check the fields and try again.",
     "malformed": "The portal could not read this request. Reload the page and try again.",
+    "not_allowed": "You are not allowed to do this. If you need it, ask an administrator.",
     "not_found": "This does not exist or is no longer available. Go back and try again.",
     "refused": "The portal could not process this request. Reload the page and try again.",
     "timeout": "Sending took too long. Check your connection and try again.",

@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> The parts up to "E-mail" and "Emergencies" work. "Update", "Backup and restore" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. There is no release either: nobody can sign in before [M1.3](../ROADMAP.md#m1-one-application-end-to-end).
+> The parts up to "E-mail" and "Emergencies" work. "Update", "Backup and restore" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. There is no release either.
 
 ## Requirements
 
@@ -15,9 +15,9 @@
 ## Install
 
 1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
-2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates) and the [mail server](#e-mail).
+2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). At the end it shows the start password of the administrator.
 3. Run `docker compose up --detach --wait`. The first time it builds the images of the portal and of the sign-in engine, which takes a few minutes and needs the internet. It ends when every service is healthy.
-4. Open `https://` and the host name.
+4. Open `https://` and the host name, and sign in with the start password.
 
 `setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
 
@@ -25,9 +25,21 @@
 ./setup.sh --host gopura.example.org --certificate own --certificate-file full-chain.pem --key-file key.pem
 ```
 
-Later it also asks for the default language and the first administrator (M1.4) and the time zone (M1.6), and shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
+Later it also asks for the time zone (M1.6), and shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
 
 After an interruption run the same command again. If the very first start is killed in the seconds in which the database is created, the next one can fail. `docker compose logs postgres databases` then says why. As long as the installation has never worked, nothing is lost: run `docker compose down --volumes` and start again.
+
+### The first administrator
+
+The first administrator signs in with the user name and the start password that `setup.sh` has shown. It is also in `secrets/administrator-password`. The sign-in at once sets up an authenticator app and then asks for a password of their own. After that the start password opens nothing. This works without a mail server.
+
+Sign in soon after the start. Until then whoever knows the start password can become the administrator.
+
+The portal reads these settings only as long as there has never been an administrator. A later change of them has no effect. Leave the lines in `.env`, otherwise `setup.sh` asks for them again. If the user name exists in the sign-in engine already, that account becomes the administrator and keeps its password.
+
+An installation that was made without an administrator, for example an automated one, says so in the log of the portal. Run `./setup.sh` in a terminal, or with the options that begin with `--administrator`, then `docker compose up --detach --wait`.
+
+An installation that is older than these settings needs one run of `./setup.sh` before its next start, because the file with the start password is missing.
 
 ## Everyday commands
 
@@ -57,27 +69,32 @@ Everything else belongs to the release. Local changes to it stop the update. Non
 
 The database is in the Docker volume `gopura_database`. It opens only with the passwords in `secrets/`, so keep a copy of that folder and of `.env` in a safe place.
 
-The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `portal-key` is the key of the installation. The portal encrypts its stored sessions with a key made from it, so keep it apart from copies of the database. With it the portal also proves itself to the sign-in engine. `keycloak-setup` opens the temporary access of the very first start and is useless afterwards. `mail-password` is the password for the mail server, or empty. `keycloak.conf` is generated: `setup.sh` writes it again if it was changed.
+The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `portal-key` is the key of the installation. The portal encrypts its stored sessions with a key made from it, so keep it apart from copies of the database. With it the portal also proves itself to the sign-in engine. `keycloak-setup` opens the temporary access of the very first start and is useless afterwards. `administrator-password` is the start password of the [first administrator](#the-first-administrator), useless after their first sign-in. The file must stay as it is, because Docker and the portal look for it at every start. `mail-password` is the password for the mail server, or empty. `keycloak.conf` is generated: `setup.sh` writes it again if it was changed.
 
 ## Settings of the installation
 
 `setup.sh` writes these to `.env`. After a change run `docker compose up --detach --wait`.
 
-| Variable                 | Default            | Meaning                                                                                                                                                                |
-| ------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOPURA_HOST`            | asked              | Host name, without `https://` and port                                                                                                                                 |
-| `GOPURA_CERTIFICATE`     | asked              | `automatic`, `own` or `behind-proxy`                                                                                                                                   |
-| `GOPURA_TRUSTED_PROXY`   | asked              | With `behind-proxy`: addresses or networks of that proxy, separated by spaces                                                                                          |
-| `GOPURA_TLS_MIN`         | `tls1.3`           | `tls1.2` lets old applications connect                                                                                                                                 |
-| `GOPURA_HTTP_PORT`       | `80`               | Port on the server, also with an address in front: `192.0.2.1:80`                                                                                                      |
-| `GOPURA_HTTPS_PORT`      | `443`              | The same for HTTPS. Links always lead to 443, so another port only helps behind a port forwarding.                                                                     |
-| `GOPURA_SUBNET`          | `198.18.71.0/28`   | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
-| `GOPURA_PROXY_USER`      | who ran `setup.sh` | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
-| `GOPURA_MAIL_HOST`       | asked              | Name of the mail server. Without it no e-mail is sent.                                                                                                                 |
-| `GOPURA_MAIL_ENCRYPTION` | `starttls`         | `starttls`, `tls` or `none`                                                                                                                                            |
-| `GOPURA_MAIL_PORT`       | by encryption      | 587 with `starttls`, 465 with `tls`, 25 with `none`                                                                                                                    |
-| `GOPURA_MAIL_USER`       | no user            | User name at the mail server. Not possible with `none`.                                                                                                                |
-| `GOPURA_MAIL_FROM`       | asked              | Address of the sender                                                                                                                                                  |
+| Variable                           | Default            | Meaning                                                                                                                                                                |
+| ---------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_HOST`                      | asked              | Host name, without `https://` and port                                                                                                                                 |
+| `GOPURA_CERTIFICATE`               | asked              | `automatic`, `own` or `behind-proxy`                                                                                                                                   |
+| `GOPURA_TRUSTED_PROXY`             | asked              | With `behind-proxy`: addresses or networks of that proxy, separated by spaces                                                                                          |
+| `GOPURA_TLS_MIN`                   | `tls1.3`           | `tls1.2` lets old applications connect                                                                                                                                 |
+| `GOPURA_HTTP_PORT`                 | `80`               | Port on the server, also with an address in front: `192.0.2.1:80`                                                                                                      |
+| `GOPURA_HTTPS_PORT`                | `443`              | The same for HTTPS. Links always lead to 443, so another port only helps behind a port forwarding.                                                                     |
+| `GOPURA_SUBNET`                    | `198.18.71.0/28`   | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
+| `GOPURA_PROXY_USER`                | who ran `setup.sh` | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
+| `GOPURA_LANGUAGE`                  | `en`               | Language for whoever has not chosen one and whose browser asks for none that exists: `en` or `hu`                                                                      |
+| `GOPURA_ADMINISTRATOR_USERNAME`    | asked              | User name of the [first administrator](#the-first-administrator): small letters, digits, dots, hyphens, underscores                                                    |
+| `GOPURA_ADMINISTRATOR_GIVEN_NAME`  | asked              | Their given name                                                                                                                                                       |
+| `GOPURA_ADMINISTRATOR_FAMILY_NAME` | asked              | Their family name                                                                                                                                                      |
+| `GOPURA_ADMINISTRATOR_EMAIL`       | asked              | Their e-mail address                                                                                                                                                   |
+| `GOPURA_MAIL_HOST`                 | asked              | Name of the mail server. Without it no e-mail is sent.                                                                                                                 |
+| `GOPURA_MAIL_ENCRYPTION`           | `starttls`         | `starttls`, `tls` or `none`                                                                                                                                            |
+| `GOPURA_MAIL_PORT`                 | by encryption      | 587 with `starttls`, 465 with `tls`, 25 with `none`                                                                                                                    |
+| `GOPURA_MAIL_USER`                 | no user            | User name at the mail server. Not possible with `none`.                                                                                                                |
+| `GOPURA_MAIL_FROM`                 | asked              | Address of the sender                                                                                                                                                  |
 
 A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself.
 
@@ -85,20 +102,21 @@ A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`,
 
 The `gopura` program reads its settings from environment variables. Instead of `NAME`, `NAME_FILE` can point to a file that contains the value. Secrets are accepted from files only. With a wrong or unknown setting the program does not start, and names every problem.
 
-| Variable                            | Default          | Meaning                                                                                                                                                                                                    |
-| ----------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOPURA_DATABASE_URL`               | required         | `postgres://user@host:5432/database?sslmode=…`, without a password                                                                                                                                         |
-| `GOPURA_DATABASE_PASSWORD_FILE`     | required         | File with the password of that user                                                                                                                                                                        |
-| `GOPURA_KEY_FILE`                   | required         | File with the key of the installation: 64 hexadecimal digits                                                                                                                                               |
-| `GOPURA_KEYCLOAK_URL`               | required         | Address of the sign-in engine for the portal, for example `http://keycloak:8080`. Use `https` if it runs on another server.                                                                                |
-| `GOPURA_KEYCLOAK_NOTIFY_URL`        | none             | Address of the portal for the sign-in engine, for example `http://gopura:8080`. There the engine says that a session has ended. Without it the portal notices within a minute of use.                      |
-| `GOPURA_KEYCLOAK_SETUP_SECRET_FILE` | required         | File with the secret of the temporary access that the sign-in engine has at its first start                                                                                                                |
-| `GOPURA_URL`                        | required         | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. The sign-in engine must have the same public address. `http` works only for `localhost`. |
-| `GOPURA_LISTEN`                     | `127.0.0.1:8080` | Address for the proxy                                                                                                                                                                                      |
-| `GOPURA_INTERNAL_LISTEN`            | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
-| `GOPURA_LOG_LEVEL`                  | `info`           | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
+| Variable                             | Default               | Meaning                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_DATABASE_URL`                | required              | `postgres://user@host:5432/database?sslmode=…`, without a password                                                                                                                                         |
+| `GOPURA_DATABASE_PASSWORD_FILE`      | required              | File with the password of that user                                                                                                                                                                        |
+| `GOPURA_KEY_FILE`                    | required              | File with the key of the installation: 64 hexadecimal digits                                                                                                                                               |
+| `GOPURA_KEYCLOAK_URL`                | required              | Address of the sign-in engine for the portal, for example `http://keycloak:8080`. Use `https` if it runs on another server.                                                                                |
+| `GOPURA_KEYCLOAK_NOTIFY_URL`         | none                  | Address of the portal for the sign-in engine, for example `http://gopura:8080`. There the engine says that a session has ended. Without it the portal notices within a minute of use.                      |
+| `GOPURA_KEYCLOAK_SETUP_SECRET_FILE`  | required              | File with the secret of the temporary access that the sign-in engine has at its first start                                                                                                                |
+| `GOPURA_ADMINISTRATOR_PASSWORD_FILE` | with an administrator | File with the start password of the first administrator                                                                                                                                                    |
+| `GOPURA_URL`                         | required              | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. The sign-in engine must have the same public address. `http` works only for `localhost`. |
+| `GOPURA_LISTEN`                      | `127.0.0.1:8080`      | Address for the proxy                                                                                                                                                                                      |
+| `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
+| `GOPURA_LOG_LEVEL`                   | `info`                | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
 
-The five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. It passes them on to the sign-in engine. The password is not among them, because the engine reads it from its own file.
+`GOPURA_LANGUAGE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is not among them, because the engine reads it from its own file.
 
 The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 

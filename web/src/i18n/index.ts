@@ -19,9 +19,15 @@ export const languageNames = tags.map(
 );
 export const isLanguage = (value: string | null): value is Language =>
   tags.includes(value as Language);
-/** The best language for this browser. */
+/** The best language for this browser, or the one of the installation. The portal writes that into the page. */
 export const browserLanguage = (): Language =>
-  chooseLanguage(navigator.languages, tags);
+  chooseLanguage(
+    [
+      ...navigator.languages,
+      document.documentElement.dataset["defaultLanguage"],
+    ],
+    tags,
+  );
 
 type Texts = typeof en.texts;
 type Category = Intl.LDMLPluralRule;

@@ -21,7 +21,9 @@ import {
   t,
 } from "./index";
 
-const page = { documentElement: { lang: "" } };
+const page = {
+  documentElement: { lang: "", dataset: {} as Record<string, string> },
+};
 
 beforeEach(async () => {
   vi.stubGlobal("document", page);
@@ -70,6 +72,18 @@ test("without storage the browser decides", async () => {
   vi.stubGlobal("localStorage", undefined);
   await startLanguage();
   expect(language()).toBe("hu");
+});
+
+test("the installation decides if the browser asks for no language that exists", async () => {
+  vi.stubGlobal("localStorage", undefined);
+  page.documentElement.dataset["defaultLanguage"] = "hu";
+  vi.stubGlobal("navigator", { languages: ["de"] });
+  await startLanguage();
+  expect(language()).toBe("hu");
+  vi.stubGlobal("navigator", { languages: ["de", "en-GB"] });
+  await startLanguage();
+  expect(language()).toBe("en");
+  delete page.documentElement.dataset["defaultLanguage"];
 });
 
 test("if a language cannot be loaded, the page is in English", async () => {

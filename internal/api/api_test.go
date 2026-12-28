@@ -122,6 +122,34 @@ func TestAFailedLookupOfTheSessionIsNoPermission(t *testing.T) {
 	}
 }
 
+func TestOnlyAnAdministratorMayDoWhatAdministratorsDo(t *testing.T) {
+	for name, test := range map[string]struct {
+		session *session
+		status  int
+		code    Code
+	}{
+		"nobody":        {nil, http.StatusUnauthorized, codeSessionMissing},
+		"somebody":      {&session{personID: "7"}, http.StatusForbidden, codeNotAllowed},
+		"administrator": {&session{personID: "7", administrator: true}, http.StatusNoContent, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(slog.New(slog.DiscardHandler), func(*http.Request) (*session, error) { return test.session, nil })
+			called := false
+			register(s, operation{id: "manage", method: http.MethodGet, path: "/manage", permission: permissionAdministrator},
+				func(context.Context, *noInput) (*noOutput, error) { called = true; return nil, nil })
+			response := call(t, s.handler(), http.MethodGet, "/api/v1/manage", "")
+			if test.code != "" {
+				wantProblem(t, response, test.status, test.code)
+			} else if response.Code != test.status {
+				t.Errorf("answer = %d %s, want %d", response.Code, response.Body, test.status)
+			}
+			if called != (test.code == "") {
+				t.Errorf("the operation was called: %v", called)
+			}
+		})
+	}
+}
+
 // echo accepts a text, and fails in the way that the text names.
 func echo(t *testing.T, log *bytes.Buffer) http.Handler {
 	t.Helper()

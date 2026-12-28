@@ -36,7 +36,7 @@ func code() string {
 
 func service(t *testing.T, cfg config.Keycloak) *Service {
 	t.Helper()
-	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, testPortal, noMail, "hu", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

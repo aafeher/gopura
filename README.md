@@ -25,7 +25,7 @@ Applications without OIDC or SAML are covered too: Gopura opens a task for their
 Gopura is one Go service with a Vue interface and a PostgreSQL database. [Keycloak](https://www.keycloak.org/) is built in as the sign-in engine: it is installed, configured and updated together with Gopura, and its pages wear the same design. Users never have to know it is there.
 
 - **Gopura** decides who should have access, and remembers why.
-- **Keycloak** keeps passwords, passkeys and second factors, and issues the tokens. Gopura never sees a password.
+- **Keycloak** keeps passwords, passkeys and second factors, and issues the tokens. Gopura never sees a password that somebody chose.
 - **Applications** read the roles from the token. They keep working when the portal is down.
 
 ## Installation
