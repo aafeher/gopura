@@ -82,8 +82,8 @@ So far `e2e` runs the program with a database only, and `check` covers the pinne
 | `mise run fmt`          | Formats all files                                                              |
 | `mise run test`         | Unit and integration tests                                                     |
 | `mise run build`        | Static binary in `bin/`, with the interface                                    |
-| `mise run build:image`  | Image of the portal, `gopura:local`. Needs Docker.                             |
-| `mise run test:image`   | Builds the image, and tests it and the proxy as an installation runs them      |
+| `mise run build:image`  | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.           |
+| `mise run test:image`   | Builds the images, and tests them and the proxy as an installation runs them   |
 | `mise run test:install` | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker. |
 | `mise run e2e`          | Browser tests against the full set of services                                 |
 
@@ -167,7 +167,7 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work
 
-Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 7 for the image of the sign-in engine in M1.2 too, 5 with M2.6, because it needs a release.
+Some do not run yet: the contract tests of 3 with the sign-in engine in M1.2, 5 with M2.6, because it needs a release.
 
 - The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
 - Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.

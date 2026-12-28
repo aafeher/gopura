@@ -17,12 +17,12 @@ flowchart LR
   keycloak --> mail
 ```
 
-| Service    | Task                                                                                                               | Data on disk |
-| ---------- | ------------------------------------------------------------------------------------------------------------------ | ------------ |
-| `proxy`    | Only entry point. TLS, certificates, path filter.                                                                  | Certificates |
-| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                                     | None         |
-| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. From M1.2 on an own image: official release plus our theme. | None         |
-| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                                               | All data     |
+| Service    | Task                                                                                                                                    | Data on disk |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `proxy`    | Only entry point. TLS, certificates, path filter.                                                                                       | Certificates |
+| `gopura`   | One Go binary: interface, API, migrations and background jobs.                                                                          | None         |
+| `keycloak` | Passwords, passkeys, second factors, sessions, tokens. Own image: official release, prepared for PostgreSQL. Our theme follows in M1.2. | None         |
+| `postgres` | One server, two databases, separate owners: `gopura` and `keycloak`.                                                                    | All data     |
 
 Two more containers do their work at every start and end: `databases` creates what is missing in `postgres`, then `migrate` updates the tables. Only then do `keycloak` and `gopura` start.
 

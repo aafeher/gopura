@@ -199,12 +199,10 @@ EOF
 }
 
 @test "development and installation use the same images" {
-  local name
-  for name in postgres keycloak; do
-    run grep -ho "image: .*$name:.*" "$BATS_TEST_DIRNAME/../compose.yaml" "$BATS_TEST_DIRNAME/dev/compose.yaml"
-    [ "${#lines[@]}" -eq 2 ]
-    [ "${lines[0]}" = "${lines[1]}" ]
-    [[ ${lines[0]} == *@sha256:* ]]
+  local repository=$BATS_TEST_DIRNAME/.. image
+  for image in "$(sed -n 's/^ *image: \(postgres:\)/\1/p' "$repository/compose.yaml")" "$(sed -n 's/^FROM //p' "$repository/keycloak/Dockerfile")"; do
+    [[ $image =~ ^[a-z./]+:[0-9.]+@sha256:[0-9a-f]{64}$ ]]
+    grep -qxF "    image: $image" "$BATS_TEST_DIRNAME/dev/compose.yaml"
   done
 }
 

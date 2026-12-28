@@ -16,7 +16,7 @@
 
 1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
 2. Run `./setup.sh`. It asks for the host name and the [type of certificate](#certificates).
-3. Run `docker compose up --detach --wait`. The first time it builds the image of the portal, which takes a few minutes and needs the internet. It ends when every service is healthy.
+3. Run `docker compose up --detach --wait`. The first time it builds the images of the portal and of the sign-in engine, which takes a few minutes and needs the internet. It ends when every service is healthy.
 4. Open `https://` and the host name.
 
 `setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
@@ -31,15 +31,15 @@ After an interruption run the same command again. If the very first start is kil
 
 ## Everyday commands
 
-| Command                                     | Effect                                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `docker compose ps`                         | Shows the services and their health                                           |
-| `docker compose logs --follow gopura`       | Shows the log of a service                                                    |
-| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                              |
-| `docker compose up --detach --wait --build` | The same after a change of the checkout: builds the image of the portal again |
-| `docker compose restart proxy`              | Reads new certificate files                                                   |
-| `docker compose down`                       | Stops everything and keeps the data                                           |
-| `docker compose down --volumes`             | **Deletes the database for good**                                             |
+| Command                                     | Effect                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `docker compose ps`                         | Shows the services and their health                               |
+| `docker compose logs --follow gopura`       | Shows the log of a service                                        |
+| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                  |
+| `docker compose up --detach --wait --build` | The same after a change of the checkout: builds both images again |
+| `docker compose restart proxy`              | Reads new certificate files                                       |
+| `docker compose down`                       | Stops everything and keeps the data                               |
+| `docker compose down --volumes`             | **Deletes the database for good**                                 |
 
 After a restart of the server the services start by themselves. `migrate` and `databases` end after their work, so `exited (0)` is right for them.
 
@@ -195,7 +195,7 @@ A backup contains both databases, `.env`, `secrets/` and `compose.override.yaml`
 ## Monitoring
 
 - `gopura doctor` checks configuration, connections, certificates, jobs, log chain and backup age, and says how to fix what it finds.
-- Every service has a health check.
+- Every service has a health check. The one of the sign-in engine does not notice a lost database, the one of the portal does.
 - Metrics in Prometheus format, on the internal network only.
 - Logs as JSON on standard output.
 
