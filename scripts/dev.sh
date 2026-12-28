@@ -71,7 +71,7 @@ if [[ ! -s $STATE/passwords/administrator ]] && docker volume inspect "${project
 fi
 mkdir -p "$STATE/passwords"
 chmod 755 "$STATE/passwords"
-for name in postgres owner app keycloak administrator keycloak-setup portal-key; do
+for name in postgres owner app keycloak administrator keycloak-setup portal-key jane; do
   if [[ ! -s $STATE/passwords/$name ]]; then
     od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$STATE/passwords/$name"
     chmod 644 "$STATE/passwords/$name"
@@ -252,6 +252,7 @@ while true; do
     announced=yes
     echo
     echo "Ready: $address"
+    echo "  user jane, an administrator, start password in .dev/passwords/jane"
     echo "Administration of the sign-in engine: http://localhost:$KEYCLOAK_PORT/admin/"
     echo "  user administrator, password in .dev/passwords/administrator"
     echo "E-mails: http://localhost:$MAIL_PORT"

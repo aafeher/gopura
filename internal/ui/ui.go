@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"path"
@@ -40,8 +41,11 @@ type file struct {
 
 type handler map[string]file
 
-// New returns a handler for the files of the interface. Every other address gets the page, which knows its own routes.
-func New(files fs.FS) (http.Handler, error) {
+// The place in the page where the language of the installation goes. The interface reads it before it asks for anything.
+const languagePlace = `<html lang="en"`
+
+// New returns a handler for the files of the interface, which shows the given language to whoever asks for none that exists. Every other address gets the page, which knows its own routes.
+func New(files fs.FS, language string) (http.Handler, error) {
 	h := handler{}
 	err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -54,6 +58,12 @@ func New(files fs.FS) (http.Handler, error) {
 		content, err := fs.ReadFile(files, name)
 		if err != nil {
 			return err
+		}
+		if name == page {
+			if !bytes.Contains(content, []byte(languagePlace)) {
+				return fmt.Errorf("%s has no place for the language", name)
+			}
+			content = bytes.Replace(content, []byte(languagePlace), []byte(languagePlace+` data-default-language="`+html.EscapeString(language)+`"`), 1)
 		}
 		sum := sha256.Sum256(content)
 		h[name] = file{content, contentType, `"` + hex.EncodeToString(sum[:16]) + `"`}

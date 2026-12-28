@@ -23,6 +23,11 @@ const (
 
 // Every setting of every command. A variable that is not listed is usually a typing error and is refused.
 var settings = []string{
+	"GOPURA_ADMINISTRATOR_EMAIL",
+	"GOPURA_ADMINISTRATOR_FAMILY_NAME",
+	"GOPURA_ADMINISTRATOR_GIVEN_NAME",
+	"GOPURA_ADMINISTRATOR_PASSWORD",
+	"GOPURA_ADMINISTRATOR_USERNAME",
 	"GOPURA_DATABASE_PASSWORD",
 	"GOPURA_DATABASE_URL",
 	"GOPURA_INTERNAL_LISTEN",
@@ -30,6 +35,7 @@ var settings = []string{
 	"GOPURA_KEYCLOAK_NOTIFY_URL",
 	"GOPURA_KEYCLOAK_SETUP_SECRET",
 	"GOPURA_KEYCLOAK_URL",
+	"GOPURA_LANGUAGE",
 	"GOPURA_LISTEN",
 	"GOPURA_LOG_LEVEL",
 	"GOPURA_MAIL_ENCRYPTION",
@@ -41,7 +47,7 @@ var settings = []string{
 }
 
 // These are accepted from files only.
-var secrets = []string{"GOPURA_DATABASE_PASSWORD", "GOPURA_KEY", "GOPURA_KEYCLOAK_SETUP_SECRET"}
+var secrets = []string{"GOPURA_ADMINISTRATOR_PASSWORD", "GOPURA_DATABASE_PASSWORD", "GOPURA_KEY", "GOPURA_KEYCLOAK_SETUP_SECRET"}
 
 // Database says how to reach PostgreSQL.
 type Database struct {
@@ -78,6 +84,16 @@ type Mail struct {
 	User string
 	// From is the address of the sender.
 	From string
+}
+
+// Languages are those of the interface, the sign-in pages and the e-mails.
+var Languages = []string{"en", "hu"}
+
+// Administrator is the person who becomes the first administrator. Without a user name there is none.
+type Administrator struct {
+	Username, Email, GivenName, FamilyName string
+	// Password works for the first sign-in only.
+	Password Secret
 }
 
 // Migrate holds the settings of the command migrate.
@@ -129,7 +145,10 @@ type Config struct {
 	Database       Database
 	Keycloak       Keycloak
 	Mail           Mail
-	LogLevel       slog.Level
+	// Language is for everybody who has not chosen one and whose browser asks for none that exists.
+	Language      string
+	Administrator Administrator
+	LogLevel      slog.Level
 }
 
 // Load reads the settings from variables in the form "NAME=value", as os.Environ returns them.
@@ -143,6 +162,8 @@ func Load(environ []string) (Config, error) {
 		Database:       r.database(),
 		Keycloak:       r.keycloak(),
 		Mail:           r.mail(),
+		Language:       r.language(),
+		Administrator:  r.administrator(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
 	if c.Listen == c.InternalListen && !strings.HasSuffix(c.Listen, ":0") {
@@ -423,6 +444,60 @@ func (r *reader) mail() Mail {
 		r.fail("%s: %q is not an address like gopura@example.org", from, m.From)
 	}
 	return m
+}
+
+func (r *reader) language() string {
+	const name = "GOPURA_LANGUAGE"
+	value, ok := r.text(name)
+	if !ok {
+		return Languages[0]
+	}
+	if !slices.Contains(Languages, value) {
+		r.fail("%s: %q is none of %s", name, value, strings.Join(Languages, ", "))
+	}
+	return value
+}
+
+// The rules of the sign-in engine for user names, without the characters that need care elsewhere.
+var userName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]+[a-z0-9]$`)
+
+// administrator reads the four settings of the first administrator, all or none. The errors do not repeat their values,
+// because they are personal data.
+func (r *reader) administrator() Administrator {
+	const (
+		user   = "GOPURA_ADMINISTRATOR_USERNAME"
+		email  = "GOPURA_ADMINISTRATOR_EMAIL"
+		given  = "GOPURA_ADMINISTRATOR_GIVEN_NAME"
+		family = "GOPURA_ADMINISTRATOR_FAMILY_NAME"
+	)
+	var missing []string
+	names := []string{user, email, given, family}
+	for _, name := range names {
+		_, direct := r.values[name]
+		_, inFile := r.values[name+fileSuffix]
+		if !direct && !inFile {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == len(names) {
+		// The password alone means nothing: its file is there in every installation.
+		return Administrator{}
+	}
+	for _, name := range missing {
+		r.fail("%s: not set, but another setting of the first administrator is", name)
+	}
+	a := Administrator{Password: r.secret("GOPURA_ADMINISTRATOR_PASSWORD")}
+	a.Username, _ = r.text(user)
+	a.Email, _ = r.text(email)
+	a.GivenName, _ = r.text(given)
+	a.FamilyName, _ = r.text(family)
+	if a.Username != "" && !userName.MatchString(a.Username) {
+		r.fail("%s: not at least three small letters, digits, dots, hyphens or underscores", user)
+	}
+	if address, err := mail.ParseAddress(a.Email); a.Email != "" && (err != nil || address.Address != a.Email) {
+		r.fail("%s: not an address like jane@example.org", email)
+	}
+	return a
 }
 
 func (r *reader) internalListen() string {

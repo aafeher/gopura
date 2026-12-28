@@ -24,12 +24,12 @@ import (
 const defaultStopTimeout = 8 * time.Second
 
 // publicHandler answers what the proxy forwards.
-func publicHandler(logger *slog.Logger, sessions *api.Sessions, files fs.FS) (http.Handler, error) {
+func publicHandler(logger *slog.Logger, sessions *api.Sessions, files fs.FS, language string) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.New(logger, sessions))
 	// Otherwise the page would answer 200, and a monitor with the wrong address would always see a healthy portal.
 	mux.Handle("/health/", http.NotFoundHandler())
-	pages, err := ui.New(files)
+	pages, err := ui.New(files, language)
 	switch {
 	case errors.Is(err, ui.ErrNotBuilt):
 		// The API works without it, and so do the Go tests in a fresh clone.
@@ -50,7 +50,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	engine, err := keycloak.New(cfg.Keycloak, cfg.URL, cfg.Mail, logger)
+	engine, err := keycloak.New(cfg.Keycloak, cfg.URL, cfg.Mail, cfg.Language, logger)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	sessions := api.NewSessions(logger, db, engine, box)
-	public, err := publicHandler(logger, sessions, web.Files())
+	public, err := publicHandler(logger, sessions, web.Files(), cfg.Language)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,18 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// In the background: without the sign-in engine the open sessions still work.
 	working, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
-	background.Go(func() { setUpSignIn(working, logger, engine.EnsureRealm, time.Second) })
+	background.Go(func() {
+		setUpSignIn(working, logger, "the sign-in engine is not ready, nobody can sign in.", func(ctx context.Context) error {
+			err := engine.EnsureRealm(ctx)
+			if err == nil {
+				logger.Info("the sign-in engine is ready")
+			}
+			return err
+		}, time.Second)
+		setUpSignIn(working, logger, "the first administrator could not be made.", func(ctx context.Context) error {
+			return ensureAdministrator(ctx, cfg.Administrator, db, engine, logger)
+		}, time.Second)
+	})
 	background.Go(func() { sessions.Clean(working) })
 	defer func() {
 		cancel()
@@ -82,9 +93,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 // Short, because nobody can sign in until then.
 const longestPause = 10 * time.Second
 
-// setUpSignIn repeats ensure until it succeeds or the context ends. The pauses get longer. The log names a reason
-// only when it changes, not at every attempt.
-func setUpSignIn(ctx context.Context, logger *slog.Logger, ensure func(context.Context) error, pause time.Duration) {
+// setUpSignIn repeats a step until it succeeds or the context ends. The pauses get longer. The log says what a failure
+// means, and names a reason only when it changes, not at every attempt.
+func setUpSignIn(ctx context.Context, logger *slog.Logger, failure string, ensure func(context.Context) error, pause time.Duration) {
 	reason := ""
 	for {
 		err := ensure(ctx)
@@ -92,12 +103,11 @@ func setUpSignIn(ctx context.Context, logger *slog.Logger, ensure func(context.C
 			return
 		}
 		if err == nil {
-			logger.Info("the sign-in engine is ready")
 			return
 		}
 		if err.Error() != reason {
 			reason = err.Error()
-			logger.Warn("the sign-in engine is not ready, nobody can sign in. Trying again.", "error", err)
+			logger.Warn(failure+" Trying again.", "error", err)
 		}
 		select {
 		case <-ctx.Done():

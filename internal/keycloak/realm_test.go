@@ -29,7 +29,7 @@ func ensure(t *testing.T, cfg config.Keycloak) (string, error) {
 func ensureWithMail(t *testing.T, cfg config.Keycloak, mail config.Mail) (string, error) {
 	t.Helper()
 	var log bytes.Buffer
-	s, err := New(cfg, testPortal, mail, slog.New(slog.NewTextHandler(&log, nil)))
+	s, err := New(cfg, testPortal, mail, "hu", slog.New(slog.NewTextHandler(&log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func mustEnsure(t *testing.T, cfg config.Keycloak) string {
 // portal signs in as the account of the portal.
 func portal(t *testing.T, cfg config.Keycloak) *session {
 	t.Helper()
-	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, testPortal, noMail, "hu", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 		"webAuthnPolicyPasswordlessPasskeysEnabled": false, "webAuthnPolicyPasswordlessUserVerificationRequirement": "discouraged",
 		"actionTokenGeneratedByUserLifespan": 999999, "bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
 		"passwordPolicy": "length(1)", "displayNameHtml": "Keycloak", "defaultSignatureAlgorithm": "RS256",
-		"loginTheme": "", "emailTheme": "", "resetPasswordAllowed": true, "supportedLocales": []any{"de"},
+		"loginTheme": "", "emailTheme": "", "resetPasswordAllowed": true, "supportedLocales": []any{"de"}, "defaultLocale": "de",
 	}, nil)
 	console := clientID(t, a, "gopura", "account-console")
 	do(t, a, http.MethodPut, "/admin/realms/gopura/clients/"+console, object{"clientId": "account-console", "enabled": true}, nil)
@@ -214,7 +214,7 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	for _, name := range []string{
 		"bruteForceProtected", "waitIncrementSeconds", "registrationAllowed", "ssoSessionMaxLifespan", "passwordPolicy", "displayNameHtml",
 		"browserFlow", "directGrantFlow", "webAuthnPolicyPasswordlessPasskeysEnabled", "webAuthnPolicyPasswordlessUserVerificationRequirement",
-		"resetCredentialsFlow", "actionTokenGeneratedByUserLifespan", "defaultSignatureAlgorithm", "loginTheme", "emailTheme", "resetPasswordAllowed", "supportedLocales", "account-console",
+		"resetCredentialsFlow", "actionTokenGeneratedByUserLifespan", "defaultSignatureAlgorithm", "loginTheme", "emailTheme", "resetPasswordAllowed", "supportedLocales", "defaultLocale", "account-console",
 	} {
 		if !strings.Contains(log, name) {
 			t.Errorf("log = %q, want it to name %s", log, name)
@@ -222,8 +222,11 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	}
 	var realm, client object
 	do(t, a, http.MethodGet, "/admin/realms/gopura", nil, &realm)
-	if wrong := different(realm, realmSettings(noMail)); len(wrong) != 0 {
+	if wrong := different(realm, realmSettings(noMail, "hu")); len(wrong) != 0 {
 		t.Errorf("still different: %v", wrong)
+	}
+	if realm["defaultLocale"] != "hu" {
+		t.Errorf("default language = %v, want the one of the installation", realm["defaultLocale"])
 	}
 	do(t, a, http.MethodGet, "/admin/realms/gopura/clients/"+console, nil, &client)
 	if client["enabled"] != false {
@@ -299,7 +302,7 @@ func TestAnEngineThatDoesNotAnswerIsAnError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
+	s, err := New(cfg, testPortal, noMail, "hu", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

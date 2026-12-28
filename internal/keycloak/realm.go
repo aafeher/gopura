@@ -43,7 +43,11 @@ var serviceRoles = []string{"manage-clients", "manage-realm", "manage-users"}
 var unusedClients = []string{"account-console", "admin-cli", "security-admin-console"}
 
 // realmSettings says how the realm must be. What is not listed stays as the engine has it.
-func realmSettings(mail config.Mail) object {
+func realmSettings(mail config.Mail, language string) object {
+	languages := []any{}
+	for _, supported := range config.Languages {
+		languages = append(languages, supported)
+	}
 	return object{ //nolint:gosec // The policy for passwords, not a password.
 		"enabled":     true,
 		"displayName": "Gopura",
@@ -62,8 +66,8 @@ func realmSettings(mail config.Mail) object {
 		"loginTheme":                  "gopura",
 		"emailTheme":                  "gopura",
 		"internationalizationEnabled": true,
-		"supportedLocales":            []any{"en", "hu"},
-		"defaultLocale":               "en",
+		"supportedLocales":            languages,
+		"defaultLocale":               language,
 
 		"passwordPolicy":      "length(12) and maxLength(128) and notUsername and notEmail",
 		"bruteForceProtected": true,
@@ -152,6 +156,7 @@ type Service struct {
 	notify      string
 	verifier    *oidc.IDTokenVerifier
 	mail        config.Mail
+	language    string
 	signer      *signer
 	portalKey   *signer
 	setupSecret config.Secret
@@ -159,8 +164,9 @@ type Service struct {
 	now         func() time.Time
 }
 
-// New prepares the connection. It does not contact the engine yet. The address of the portal is the one for browsers.
-func New(cfg config.Keycloak, portal string, mail config.Mail, logger *slog.Logger) (*Service, error) {
+// New prepares the connection. It does not contact the engine yet. The address of the portal is the one for browsers, and
+// the language the one for people who ask for none that exists.
+func New(cfg config.Keycloak, portal string, mail config.Mail, language string, logger *slog.Logger) (*Service, error) {
 	signer, err := newSigner(cfg.Key.Reveal(), servicePurpose)
 	if err != nil {
 		return nil, err
@@ -172,7 +178,7 @@ func New(cfg config.Keycloak, portal string, mail config.Mail, logger *slog.Logg
 	c, issuer := newClient(cfg.URL), portal+realmPath
 	return &Service{
 		client: c, portal: portal, issuer: issuer, notify: cfg.NotifyURL, verifier: newVerifier(c, issuer, time.Now),
-		mail: mail, signer: signer, portalKey: portalKey, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
+		mail: mail, language: language, signer: signer, portalKey: portalKey, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
 	}, nil
 }
 
@@ -233,7 +239,7 @@ func (s *Service) signIn(ctx context.Context) (*session, error) {
 func (s *Service) setUp(ctx context.Context, setup *session) error {
 	err := setup.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, nil)
 	if isStatus(err, http.StatusNotFound) {
-		settings := realmSettings(s.mail)
+		settings := realmSettings(s.mail, s.language)
 		settings["realm"] = realm
 		if err := setup.call(ctx, http.MethodPost, "/admin/realms", settings, nil); err != nil {
 			return err
@@ -370,7 +376,7 @@ func (s *Service) correct(ctx context.Context, own *session) error {
 	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, &present); err != nil {
 		return err
 	}
-	wanted := realmSettings(s.mail)
+	wanted := realmSettings(s.mail, s.language)
 	if wrong := different(present, wanted); len(wrong) > 0 {
 		if err := own.call(ctx, http.MethodPut, "/admin/realms/"+realm, wanted, nil); err != nil {
 			return err

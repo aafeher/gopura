@@ -63,6 +63,7 @@ The image of the portal is built with the same tools and the same task: `deploy/
 
 - `GOPURA_DEV_PORT` moves all seven ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
 - Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
+- Sign in as `jane`, who is an administrator. The start password is in `.dev/passwords/jane`.
 - The portal sets up the sign-in engine, as in an installation. If its messages say that its key is not known, the data is from before the key: run `mise run dev:reset`.
 - No e-mail leaves your computer. Port 8006 shows every message.
 - After a change of queries or of the API run `mise run gen`.

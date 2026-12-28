@@ -92,7 +92,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing";
+            code: "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**

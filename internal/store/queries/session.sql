@@ -12,7 +12,12 @@ values (@token_hash, @person_id, @keycloak_session_id, @tokens_encrypted, @signe
 
 -- name: OpenSession :one
 -- A session that has ended, or was not used for too long, is like none.
-select s.person_id, p.display_name, s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
+select s.person_id, p.display_name,
+  -- At every request, so that a role that ends counts at once.
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
+  )::boolean as administrator,
+  s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
 from session s join person p on p.id = s.person_id
 where s.token_hash = @token_hash and s.ended_at is null and s.expires_at > @now and s.last_seen_at > @idle_since;
 

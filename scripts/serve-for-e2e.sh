@@ -41,6 +41,7 @@ bootstrap-admin-client-id=gopura-setup
 bootstrap-admin-client-secret=setup-of-e2e
 EOF
 echo setup-of-e2e >"$work/setup"
+echo start-password-of-e2e >"$work/administrator"
 chmod 755 "$work"
 chmod 644 "$work"/*
 
@@ -94,13 +95,15 @@ until_works "$name-engine" curl --disable --noproxy '*' --fail --silent "http://
 env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/app" \
   GOPURA_URL="http://localhost:$port" GOPURA_KEYCLOAK_URL="http://127.0.0.1:$((port + 1))" GOPURA_KEY_FILE="$work/key" \
   GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$work/setup" \
+  GOPURA_ADMINISTRATOR_USERNAME=first GOPURA_ADMINISTRATOR_GIVEN_NAME=Dóra GOPURA_ADMINISTRATOR_FAMILY_NAME=Nagy \
+  GOPURA_ADMINISTRATOR_EMAIL=first@example.org GOPURA_ADMINISTRATOR_PASSWORD_FILE="$work/administrator" \
   GOPURA_MAIL_HOST=mail GOPURA_MAIL_PORT=1025 GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
   GOPURA_LISTEN="127.0.0.1:$((port + 2))" GOPURA_INTERNAL_LISTEN="127.0.0.1:$((port + 3))" bin/gopura serve \
   > >(tee "$work/portal" >&2) 2>&1 &
 programs+=($!)
 # At its first start the portal corrects the engine twice. The tests wait for the proxy, so nothing that they change there
 # is corrected again.
-until grep -q 'the sign-in engine is ready' "$work/portal" 2>/dev/null; do
+until grep -q 'made the first administrator' "$work/portal" 2>/dev/null; do
   if ! kill -0 "${programs[0]}" 2>/dev/null; then
     echo "The portal ended before the sign-in engine was ready." >&2
     exit 1
