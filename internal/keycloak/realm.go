@@ -47,6 +47,12 @@ func realmSettings() object {
 		"loginWithEmailAllowed":  true,
 		"duplicateEmailsAllowed": false,
 
+		// Our own look, from keycloak/theme, in the languages of the interface.
+		"loginTheme":                  "gopura",
+		"internationalizationEnabled": true,
+		"supportedLocales":            []any{"en", "hu"},
+		"defaultLocale":               "en",
+
 		"passwordPolicy":      "length(12) and maxLength(128) and notUsername and notEmail",
 		"bruteForceProtected": true,
 		// After 10 mistakes each further one makes the pause a minute longer, up to 15. Nobody is locked out for good:

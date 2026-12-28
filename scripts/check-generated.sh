@@ -14,8 +14,12 @@ cp -R internal/store/goose.sql internal/store/queries "$work/internal/store/"
 
 scripts/generate-api.sh "$work"
 
+mkdir "$work/keycloak"
+cp -R keycloak/theme "$work/keycloak/"
+scripts/generate-theme.sh "$work"
+
 outdated=0
-for path in internal/store/generated api web/src/api/generated; do
+for path in internal/store/generated api web/src/api/generated keycloak/theme; do
   diff -r "$work/$path" "$path" || outdated=1
 done
 if ((outdated)); then

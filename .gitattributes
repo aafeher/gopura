@@ -12,3 +12,8 @@ web/pnpm-lock.yaml linguist-generated
 web/src/api/generated/** linguist-generated
 internal/store/generated/** linguist-generated
 api/openapi.yaml linguist-generated
+keycloak/theme/gopura/login/resources/css/tokens.css linguist-generated
+keycloak/theme/gopura/login/resources/css/fonts.css linguist-generated
+keycloak/theme/gopura/login/resources/css/icons.css linguist-generated
+keycloak/theme/gopura/login/resources/js/theme.js linguist-generated
+keycloak/theme/gopura/login/resources/img/icon.svg linguist-generated

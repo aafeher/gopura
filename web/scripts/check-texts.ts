@@ -138,6 +138,42 @@ export function checkTexts(input: Input): string[] {
   return problems;
 }
 
+/** Checks the texts of the sign-in pages: language → content of the file. */
+export function checkSignInTexts(files: Record<string, string>): string[] {
+  const problems: string[] = [];
+  const texts = Object.fromEntries(
+    Object.entries(files).map(([language, content]) => {
+      const found = new Map<string, string>();
+      for (const line of content.split("\n")) {
+        if (!line.trim() || line.startsWith("#")) continue;
+        const [, key = "", text = ""] = /^([\w.-]+)=(.*)$/.exec(line) ?? [];
+        const name = `${language}: ${key}`;
+        if (!key) problems.push(`${language}: "${line}" is not a text`);
+        else if (found.has(key)) problems.push(`${name} is there twice`);
+        else if (!text.trim()) problems.push(`${name} is empty`);
+        // One quote alone disappears and switches the placeholders off.
+        else if (/(?<!')'(?!')/.test(text))
+          problems.push(`${name} has a single quote, write two`);
+        if (/keycloak/i.test(text)) problems.push(`${name} names the engine`);
+        found.set(key, text);
+      }
+      return [language, found];
+    }),
+  );
+  const numbered = (text: string) =>
+    [...new Set(text.match(/\{\d/g))].sort().join();
+  for (const [language, translated] of Object.entries(texts))
+    for (const [key, text] of texts["en"] ?? []) {
+      const translation = translated.get(key);
+      // The text of the engine would appear, in another tone.
+      if (translation === undefined)
+        problems.push(`${language}: ${key} is missing`);
+      else if (numbered(translation) !== numbered(text))
+        problems.push(`${language}: ${key} has other placeholders`);
+    }
+  return problems;
+}
+
 function read(): Input {
   const root = new URL("../../", import.meta.url);
   const text = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -182,7 +218,24 @@ function read(): Input {
 }
 
 if (import.meta.main) {
-  const problems = checkTexts(read());
+  const input = read();
+  const problems = [
+    ...checkTexts(input),
+    ...checkSignInTexts(
+      Object.fromEntries(
+        Object.keys(input.locales).map((language) => [
+          language,
+          readFileSync(
+            new URL(
+              `../../keycloak/theme/gopura/login/messages/messages_${language}.properties`,
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        ]),
+      ),
+    ).map((problem) => `sign-in pages, ${problem}`),
+  ];
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exitCode = 1;
 }

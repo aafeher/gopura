@@ -1,0 +1,435 @@
+/* The look of the sign-in pages, after docs/design.md. The pages use PatternFly. Its variables get our tokens, so most
+   parts follow without a rule of their own. tokens.css, fonts.css and icons.css are copies: "mise run gen". */
+:root {
+  --pf-v5-global--FontFamily--text: "Inter Variable", sans-serif;
+  --pf-v5-global--FontFamily--heading: "Inter Variable", sans-serif;
+  --pf-v5-global--FontFamily--monospace: "JetBrains Mono Variable", monospace;
+  --pf-v5-global--FontSize--4xl: 1.625rem;
+  --pf-v5-global--FontSize--3xl: 1.625rem;
+  --pf-v5-global--FontSize--2xl: 1.375rem;
+  --pf-v5-global--FontSize--xl: 1.125rem;
+  --pf-v5-global--FontSize--lg: 1rem;
+  --pf-v5-global--FontSize--md: 0.875rem;
+  --pf-v5-global--FontSize--sm: 0.8125rem;
+  --pf-v5-global--FontSize--xs: 0.75rem;
+  --pf-v5-global--LineHeight--sm: 1.4;
+  --pf-v5-global--LineHeight--md: 1.4;
+
+  --pf-v5-global--BackgroundColor--100: var(--surface);
+  --pf-v5-global--BackgroundColor--200: var(--raised);
+  --pf-v5-global--Color--100: var(--fg);
+  --pf-v5-global--Color--200: var(--muted);
+  --pf-v5-global--Color--light-100: var(--on-accent);
+  --pf-v5-global--BorderColor--100: var(--line);
+  --pf-v5-global--BorderColor--200: var(--line-control);
+  --pf-v5-global--BorderColor--300: var(--line-control);
+  --pf-v5-global--primary-color--100: var(--accent);
+  --pf-v5-global--primary-color--200: var(--accent-hover);
+  --pf-v5-global--link--Color: var(--accent);
+  --pf-v5-global--link--Color--hover: var(--accent-hover);
+  --pf-v5-global--active-color--100: var(--accent);
+  --pf-v5-global--icon--Color--light: var(--subtle);
+  --pf-v5-global--icon--Color--dark: var(--fg);
+  --pf-v5-global--danger-color--100: var(--danger);
+  --pf-v5-global--danger-color--200: var(--danger);
+  --pf-v5-global--success-color--100: var(--success);
+  --pf-v5-global--success-color--200: var(--success);
+  --pf-v5-global--warning-color--100: var(--warning);
+  --pf-v5-global--warning-color--200: var(--warning);
+  --pf-v5-global--info-color--100: var(--info);
+  --pf-v5-global--info-color--200: var(--info);
+  --pf-v5-global--BorderRadius--sm: 4px;
+  --pf-v5-global--BoxShadow--lg-right: none;
+}
+
+/* The page: a short introduction on the left, the form on the right. */
+.login-pf body {
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--fg);
+}
+
+.pf-v5-c-login {
+  min-height: 100dvh;
+  padding: 0;
+  background: none;
+}
+
+.pf-v5-c-login__container {
+  display: grid;
+  grid-template: "header main" 100% / minmax(20rem, 2fr) 3fr;
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+  margin: 0;
+}
+
+.pf-v5-c-login__header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3rem;
+  margin: 0;
+  border-inline-end: 1px solid var(--line);
+  background: var(--rail);
+}
+
+#kc-header-wrapper {
+  max-width: 24rem;
+  color: var(--fg-secondary) !important;
+  font-size: 1rem;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-align: start;
+  text-transform: none;
+}
+
+#kc-header-wrapper strong {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-block-end: 1.5rem;
+  color: var(--fg);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+#kc-header-wrapper strong::before {
+  width: 2rem;
+  height: 2rem;
+  background: var(--logo);
+  content: "";
+}
+
+.pf-v5-c-login__main {
+  align-self: center;
+  justify-self: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 27rem;
+  padding: 3rem 1.5rem;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+
+div.pf-v5-c-login__main-header,
+div.pf-v5-c-login__main-header:has(.pf-v5-c-login__main-header-utilities) {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  align-items: stretch;
+  padding: 0 0 1.5rem;
+  border: 0;
+}
+
+.pf-v5-c-login__main-header-utilities {
+  order: -1;
+  width: auto;
+  align-self: end;
+}
+
+.pf-v5-c-login__main-header .pf-v5-c-title {
+  font-weight: 600;
+  text-align: start;
+}
+
+.pf-v5-c-login__main-body {
+  padding: 0;
+}
+
+.pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+/* Fields and buttons: 40 px high, one thin line around, the same focus as in the portal. */
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--Color: var(--fg);
+  --pf-v5-c-form-control--BackgroundColor: var(--field);
+  --pf-v5-c-form-control__toggle-icon--Color: var(--muted);
+  --pf-v5-c-form-control--m-readonly--BackgroundColor: transparent;
+  --pf-v5-c-form-control--m-readonly--hover--after--BorderBottomColor: transparent;
+
+  min-height: 2.5rem;
+  align-items: center;
+  border: 1px solid var(--line-control);
+  border-radius: 4px;
+}
+
+.pf-v5-c-form-control.pf-m-error {
+  border-color: var(--danger);
+}
+
+.pf-v5-c-form-control.pf-m-readonly {
+  border-color: var(--line);
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after,
+.pf-v5-c-button.pf-m-control::before,
+.pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.pf-v5-c-form-control > :is(input, select) {
+  min-height: 2.375rem;
+  color: var(--fg);
+}
+
+.pf-v5-c-form-control > select > option {
+  background: var(--surface);
+  color: var(--fg);
+}
+
+.pf-v5-c-form-control:focus-within,
+:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+.pf-v5-c-form-control > :focus-visible {
+  outline: 0 !important;
+}
+
+.pf-v5-c-input-group {
+  gap: 0.5rem;
+}
+
+.pf-v5-c-button {
+  --pf-v5-c-button--FontWeight: 500;
+
+  min-height: 2.5rem;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.pf-v5-c-button.pf-m-block {
+  display: flex;
+}
+
+.pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: transparent;
+  --pf-v5-c-button--m-control--Color: var(--fg-secondary);
+
+  min-width: 2.5rem;
+  border: 1px solid var(--line-control);
+  border-radius: 4px;
+}
+
+.pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--Color: var(--fg);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--fg);
+  --pf-v5-c-button--after--BorderColor: var(--line-control);
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--line-control);
+}
+
+.pf-v5-c-form__label-text {
+  --pf-v5-c-form__label-text--FontWeight: 500;
+}
+
+.pf-v5-c-button:disabled {
+  --pf-v5-c-button--disabled--BackgroundColor: var(--raised);
+  --pf-v5-c-button--disabled--Color: var(--subtle);
+}
+
+/* What the round arrow beside the name does. Shown below it, inside the page. */
+.kc-login-tooltip .kc-tooltip-text {
+  inset: calc(100% + 0.5rem) 0 auto auto;
+  z-index: 1;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--raised);
+  box-shadow: none;
+  color: var(--fg);
+  font-size: 0.75rem;
+  transition: none;
+  white-space: nowrap;
+}
+
+.kc-login-tooltip .kc-tooltip-text::after {
+  content: none;
+}
+
+.kc-login-tooltip:is(:hover, :focus-visible) .kc-tooltip-text {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Messages: the color is in the icon and the line, the text stays readable. */
+.pf-v5-c-alert.pf-m-inline {
+  --pf-v5-c-alert--BackgroundColor: var(--surface);
+  --pf-v5-c-alert__title--Color: var(--fg);
+  --pf-v5-c-alert__title--FontWeight: 400;
+  --pf-v5-c-alert--BorderTopWidth: 0;
+
+  border: 1px solid var(--line);
+  border-inline-start: 2px solid var(--pf-v5-c-alert__icon--Color);
+  border-radius: 4px;
+  box-shadow: none;
+  color: var(--fg);
+}
+
+.pf-v5-c-alert.pf-m-inline:has(.pf-v5-c-alert__description) {
+  --pf-v5-c-alert__title--FontWeight: 600;
+}
+
+/* The devices of somebody who has more than one authenticator app. */
+.pf-v5-c-tile {
+  --pf-v5-c-tile--BackgroundColor: var(--surface);
+  --pf-v5-c-tile__title--Color: var(--fg);
+  --pf-v5-c-tile__icon--Color: var(--fg-secondary);
+
+  border: 1px solid var(--line-control);
+  border-radius: 6px;
+  margin-block-end: 0.5rem;
+  transform: none !important;
+  transition: none;
+}
+
+.pf-v5-c-tile::before,
+.pf-v5-c-tile::after {
+  border: 0;
+  background: none;
+}
+
+.pf-v5-c-tile.pf-m-selected {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+/* Lists to choose from, and the recovery codes: cards with a thin line. */
+.pf-v5-c-data-list {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--fg);
+}
+
+.pf-v5-c-data-list__item {
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.pf-v5-c-data-list__item:first-child {
+  border-start-start-radius: 5px;
+  border-start-end-radius: 5px;
+}
+
+.pf-v5-c-data-list__item:last-child {
+  border: 0;
+  border-end-start-radius: 5px;
+  border-end-end-radius: 5px;
+}
+
+.pf-v5-c-data-list__item:has(button, .fa-angle-right):hover {
+  background: var(--raised-hover);
+}
+
+.pf-v5-c-data-list .pf-v5-u-color-200 {
+  color: var(--muted) !important;
+}
+
+#kc-form-webauthn .pf-v5-c-data-list__cell:not(.pf-m-icon) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pf-v5-c-panel {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+#kc-recovery-codes-list,
+#kc-totp-secret-key {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 0.8125rem;
+}
+
+/* Parts that the pages put directly under each other. */
+#kc-logout-confirm,
+#kc-oauth,
+#kc-info-message,
+#kc-error-message,
+#kc-recovery-codes-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+div:has(> #kcRecoveryCodesConfirmationCheck) {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block-end: 0.5rem;
+}
+
+div:has(> .pf-v5-c-form__label) {
+  margin-block-end: 0.25rem;
+}
+
+#mode-manual {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+/* A link inside a sentence is not known by its color alone. */
+.pf-v5-c-login__main :is(p, h3) a {
+  text-decoration: underline;
+}
+
+[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+/* Icons: a colored surface in the shape of the icon. */
+.fa,
+.fas,
+.pf-icon {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  background: currentcolor;
+  mask: var(--icon) center / contain no-repeat;
+  vertical-align: -0.2em;
+}
+
+.fa::before,
+.fas::before,
+.pf-icon::before {
+  content: none;
+}
+
+@media (width < 64rem) {
+  .pf-v5-c-login__container {
+    grid-template: "header" auto "main" 1fr / 100%;
+  }
+
+  .pf-v5-c-login__header {
+    padding: 1rem 1.5rem;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
+
+  #kc-header-wrapper p {
+    display: none;
+  }
+
+  #kc-header-wrapper strong {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  /* Six codes beside six others are wider than a phone. */
+  #kc-recovery-codes-list {
+    font-size: 0.75rem;
+  }
+
+  .pf-v5-c-login__main {
+    align-self: start;
+    padding-block: 1.5rem;
+  }
+}

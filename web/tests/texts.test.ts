@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { checkTexts, type Input } from "../scripts/check-texts";
+import {
+  checkSignInTexts,
+  checkTexts,
+  type Input,
+} from "../scripts/check-texts";
 
 const good = (): Input => ({
   locales: {
@@ -141,4 +145,27 @@ test.each<[string, (input: Input) => void, string]>([
   const input = good();
   change(input);
   expect(checkTexts(input)).toEqual([expected]);
+});
+
+const english = "# Comment\n\nhello=It''s {0}\nbye=Bye\n";
+
+test("a language of the sign-in pages may have more texts than English", () => {
+  const hu = "hello=Ez {0}\nbye=Viszlát\nmore=Még\n";
+  expect(checkSignInTexts({ en: english, hu })).toEqual([]);
+});
+
+test.each([
+  ["a missing text", "hello=Ez {0}", "hu: bye is missing"],
+  ["a lost placeholder", "hello=Ez\nbye=Á", "hu: hello has other placeholders"],
+  ["an empty text", "hello=Ez {0}\nbye=", "hu: bye is empty"],
+  ["a repeated text", "hello={0}\nbye=Á\nbye=B", "hu: bye is there twice"],
+  [
+    "a single quote",
+    "hello={0}\nbye=l'été",
+    "hu: bye has a single quote, write two",
+  ],
+  ["the engine", "hello={0}\nbye=Keycloak", "hu: bye names the engine"],
+  ["a broken line", "hello={0}\nbye=Á\nbroken", 'hu: "broken" is not a text'],
+])("%s in the sign-in pages is reported", (_, hu, expected) => {
+  expect(checkSignInTexts({ en: english, hu })).toEqual([expected]);
 });

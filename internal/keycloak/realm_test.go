@@ -189,13 +189,14 @@ func TestSettingsAreCorrectedAtTheNextStart(t *testing.T) {
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{
 		"bruteForceProtected": false, "waitIncrementSeconds": 0, "registrationAllowed": true, "ssoSessionMaxLifespan": 999999,
 		"passwordPolicy": "length(1)", "displayNameHtml": "Keycloak", "defaultSignatureAlgorithm": "RS256",
+		"loginTheme": "", "supportedLocales": []any{"de"},
 	}, nil)
 	console := clientID(t, a, "gopura", "account-console")
 	do(t, a, http.MethodPut, "/admin/realms/gopura/clients/"+console, object{"clientId": "account-console", "enabled": true}, nil)
 	log := mustEnsure(t, cfg)
 	for _, name := range []string{
 		"bruteForceProtected", "waitIncrementSeconds", "registrationAllowed", "ssoSessionMaxLifespan", "passwordPolicy", "displayNameHtml",
-		"defaultSignatureAlgorithm", "account-console",
+		"defaultSignatureAlgorithm", "loginTheme", "supportedLocales", "account-console",
 	} {
 		if !strings.Contains(log, name) {
 			t.Errorf("log = %q, want it to name %s", log, name)
