@@ -22,7 +22,9 @@ import (
 
 func nobody(*http.Request) (*session, error) { return nil, nil }
 
-func somebody(*http.Request) (*session, error) { return &session{displayName: "Example Person"}, nil }
+func somebody(*http.Request) (*session, error) {
+	return &session{personID: "7", displayName: "Example Person"}, nil
+}
 
 type noInput struct{}
 
@@ -99,7 +101,7 @@ func TestSession(t *testing.T) {
 	s := newServer(slog.New(slog.DiscardHandler), somebody)
 	s.registerSession()
 	response := call(t, s.handler(), http.MethodGet, "/api/v1/session", "")
-	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"displayName":"Example Person"}` {
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"personId":"7","displayName":"Example Person"}` {
 		t.Errorf("answer = %d %s", response.Code, response.Body)
 	}
 	if got := response.Header().Get("Cache-Control"); got != "no-store" {

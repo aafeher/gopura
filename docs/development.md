@@ -123,7 +123,7 @@ So far `check` covers the pinned tools, formatting, Go code, generated code, the
 ## Interface conventions
 
 - `<script setup lang="ts">`, strict types, no `any`.
-- Server data only through Pinia Colada. Pinia only for state of the interface.
+- Server data only through Pinia Colada, except for who is signed in: `web/src/session.ts`. Pinia only for state of the interface.
 - Folders by feature: `web/src/features/approvals/`. Shared parts in `web/src/components/`.
 - Texts only through `t()`, `plural()` and `errorText()` from `web/src/i18n/`, dates and numbers through `web/src/i18n/format.ts`. Keys are complete in the source, never put together, otherwise the check reports them as unused.
 - Colors, sizes and fonts only through tokens, addresses only through named routes.
@@ -151,6 +151,7 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
+- They are signed in as one person that `web/e2e/prepare.ts` creates. A test that signs out uses a person of its own.
 - `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 38481 to 38485, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
 - `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.

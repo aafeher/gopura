@@ -80,6 +80,8 @@ export interface components {
         CurrentSession: {
             /** @description Name of the person who is signed in */
             displayName: string;
+            /** @description Stays the same at every sign-in of this person */
+            personId: string;
         };
         InputError: {
             /** @description For example body.reason or query.limit */
@@ -238,7 +240,10 @@ export interface operations {
     };
     "begin-sign-in": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Language of the sign-in page. Without it the browser decides. */
+                language?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

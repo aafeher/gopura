@@ -92,7 +92,7 @@ func visit(t *testing.T, s *Service, address string) Answer {
 
 func begin(t *testing.T, s *Service) (Answer, Attempt) {
 	t.Helper()
-	address, attempt, err := s.BeginSignIn(t.Context())
+	address, attempt, err := s.BeginSignIn(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestATroubleOfTheEngineIsNotTheEndOfASession(t *testing.T) {
 			t.Errorf("%s: EndSession() reports success", name)
 		}
 	}
-	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context()); err == nil {
+	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context(), ""); err == nil {
 		t.Error("the browser is sent to an engine that does not answer")
 	}
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"enabled": false}, nil)

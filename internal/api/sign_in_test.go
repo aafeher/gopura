@@ -44,9 +44,9 @@ func (e *fakeEngine) limited(ctx context.Context) {
 	}
 }
 
-func (e *fakeEngine) BeginSignIn(ctx context.Context) (string, keycloak.Attempt, error) {
+func (e *fakeEngine) BeginSignIn(ctx context.Context, language string) (string, keycloak.Attempt, error) {
 	e.limited(ctx)
-	return "https://gopura.test/sign-in-page", keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret"}, e.failure
+	return "https://gopura.test/sign-in-page" + language, keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret"}, e.failure
 }
 
 func (e *fakeEngine) FinishSignIn(ctx context.Context, answer keycloak.Answer, attempt keycloak.Attempt) (keycloak.SignedIn, error) {
@@ -206,7 +206,11 @@ func TestAnAnswerWithoutItsQuestionSignsNobodyIn(t *testing.T) {
 	}
 	p.now = began
 	begin()
-	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=wrong", 1), ""), "/sign-in-failed?reason=expired")
+	otherAnswer := strings.Replace(goodAnswer, "state=right", "state=wrong", 1)
+	p.wantRedirect(p.send(http.MethodGet, otherAnswer, ""), "/api/v1/sign-in?language=")
+	if p.cookies[sessionCookie] != "" {
+		t.Error("the answer of another tab signed in")
+	}
 	// The question of this browser is still open.
 	p.wantRedirect(p.send(http.MethodGet, goodAnswer, ""), "/")
 	p.wantSignedIn("after the right answer", true)
@@ -372,6 +376,25 @@ func TestTheEngineSaysThatASessionHasEnded(t *testing.T) {
 	signed("engine-1")
 	p.wantSignedIn("after the end", false)
 	signed("engine-1")
+}
+
+func TestAFailureOfTheDatabaseLeadsToAPage(t *testing.T) {
+	p := newPortal(t)
+	p.send(http.MethodGet, "/sign-in", "")
+	p.engine.sessionID = "" // The database refuses it.
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer, ""), "/sign-in-failed?reason=failed")
+	if p.cookies[sessionCookie] != "" {
+		t.Error("signed in")
+	}
+}
+
+func TestTheSignInPageLearnsTheLanguage(t *testing.T) {
+	p := newPortal(t)
+	if got := p.send(http.MethodGet, "/sign-in?language=hu%26prompt%3Dnone", ""); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("something else than a language: %d", got.Code)
+	}
+	p.wantRedirect(p.send(http.MethodGet, "/sign-in?language=hu", ""), "https://gopura.test/sign-in-pagehu")
+	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=wrong", 1), ""), "/api/v1/sign-in?language=hu")
 }
 
 func TestNobodyWaitsLongForTheEngine(t *testing.T) {

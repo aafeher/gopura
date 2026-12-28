@@ -55,10 +55,10 @@ test.each([
 
 test("a success stays as it is", async () => {
   const { data, error } = await answer(
-    Response.json({ displayName: "Example Person" }),
+    Response.json({ personId: "7", displayName: "Example Person" }),
   );
   expect(error).toBeUndefined();
-  expect(data).toEqual({ displayName: "Example Person" });
+  expect(data).toEqual({ personId: "7", displayName: "Example Person" });
 });
 
 test("a call that does not reach the portal rejects and is reported", async () => {

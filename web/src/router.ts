@@ -1,16 +1,25 @@
-import { nextTick, watchEffect } from "vue";
+import { watchEffect } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 
 import HomePage from "./features/home/HomePage.vue";
 import SettingsPage from "./features/settings/SettingsPage.vue";
+import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
+import SignInFailedPage from "./features/sign-in/SignInFailedPage.vue";
 import { t } from "./i18n";
+import { session } from "./session";
+import { focusTitle } from "./shell/focus";
 import NotFoundPage from "./shell/NotFoundPage.vue";
+import { returnToPage } from "./storage";
 
 declare module "vue-router" {
   interface RouteMeta {
     title: () => string;
+    /** Also for people who are not signed in. Such a page appears without the navigation. */
+    public?: true;
   }
 }
+
+returnToPage();
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -31,6 +40,18 @@ export const router = createRouter({
       meta: { title: () => t("settings.title") },
     },
     {
+      path: "/signed-out",
+      name: "signed-out",
+      component: SignedOutPage,
+      meta: { title: () => t("signedOut.title"), public: true },
+    },
+    {
+      path: "/sign-in-failed",
+      name: "sign-in-failed",
+      component: SignInFailedPage,
+      meta: { title: () => t("signIn.failed.title"), public: true },
+    },
+    {
       path: "/:path(.*)*",
       name: "not-found",
       component: NotFoundPage,
@@ -39,17 +60,26 @@ export const router = createRouter({
   ],
 });
 
+/** The title of what stands in the place of a page: see App.vue. */
+function replacedTitle(): string | undefined {
+  if (session.value.state === "ended") return t("sessionEnded.title");
+  if (session.value.state === "failed") return t("start.failed.title");
+  return undefined;
+}
+
 watchEffect(() => {
   // Before the first page is known there is no title.
-  const title = router.currentRoute.value.meta.title as
-    (() => string) | undefined;
-  if (title) document.title = [title(), "Gopura"].join(" – ");
+  const { meta } = router.currentRoute.value;
+  const title = meta.title as (() => string) | undefined;
+  if (!title) return;
+  document.title = [
+    (meta.public ? undefined : replacedTitle()) ?? title(),
+    "Gopura",
+  ].join(" – ");
 });
 
 router.afterEach((to, from, failure) => {
   // Not after loading, and not for a jump within the page.
   if (failure || from.matched.length === 0 || to.path === from.path) return;
-  void nextTick(() => {
-    document.querySelector<HTMLElement>("h1")?.focus();
-  });
+  focusTitle();
 });

@@ -18,7 +18,7 @@ const toTheme = (value: string | null): Theme =>
 const toLanguage = (value: string | null): LanguageChoice =>
   isLanguage(value) ? value : "browser";
 
-/** Personal settings. The browser remembers them, because nobody is signed in yet. */
+/** Personal settings. The browser remembers them. */
 export const usePreferences = defineStore("preferences", () => {
   const theme = ref(toTheme(remembered("theme")));
   const language = ref(toLanguage(remembered("language")));

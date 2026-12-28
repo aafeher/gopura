@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import UButton from "@nuxt/ui/components/Button.vue";
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+
+import { t } from "../../i18n";
+import { signIn } from "../../session";
+import SinglePage from "../../shell/SinglePage.vue";
+
+const route = useRoute();
+// The reasons of internal/api/sign_in.go.
+const reason = computed(() => {
+  switch (route.query["reason"]) {
+    case "expired":
+      return t("signIn.failed.expired");
+    case "unavailable":
+      return t("signIn.failed.unavailable");
+    default:
+      return t("signIn.failed.failed");
+  }
+});
+</script>
+
+<template>
+  <SinglePage :title="t('signIn.failed.title')">
+    <p>{{ reason }}</p>
+    <template #action>
+      <UButton @click="signIn">{{ t("signIn.again") }}</UButton>
+    </template>
+  </SinglePage>
+</template>

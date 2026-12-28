@@ -68,18 +68,22 @@ func random() string {
 }
 
 // BeginSignIn returns the address of the sign-in page. It asks the engine first, because without it the browser would
-// show an error of the proxy.
-func (s *Service) BeginSignIn(ctx context.Context) (string, Attempt, error) {
+// show an error of the proxy. The page appears in the given language, or without one in that of the browser.
+func (s *Service) BeginSignIn(ctx context.Context, language string) (string, Attempt, error) {
 	if err := s.client.send(ctx, http.MethodGet, protocolPath+"/certs", "", "", nil, nil); err != nil {
 		return "", Attempt{}, err
 	}
 	attempt := Attempt{State: random(), Nonce: random(), Verifier: random()}
 	challenge := sha256.Sum256([]byte(attempt.Verifier))
-	return s.portal + protocolPath + "/auth?" + url.Values{
+	query := url.Values{
 		"client_id": {portalClient}, "response_type": {"code"}, "scope": {"openid"},
 		"redirect_uri": {s.portal + callbackPath}, "state": {attempt.State}, "nonce": {attempt.Nonce},
 		"code_challenge": {encode(challenge[:])}, "code_challenge_method": {"S256"},
-	}.Encode(), attempt, nil
+	}
+	if language != "" {
+		query.Set("ui_locales", language)
+	}
+	return s.portal + protocolPath + "/auth?" + query.Encode(), attempt, nil
 }
 
 func same(a, b string) bool { return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }

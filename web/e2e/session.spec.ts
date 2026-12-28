@@ -1,33 +1,10 @@
 // Signs in to the portal and out again, through the proxy and the real sign-in engine.
-import { randomUUID } from "node:crypto";
-
 import type { Page } from "@playwright/test";
 
-import { administer } from "./engine";
+import { person, signIn } from "./people";
 import { expect, test } from "./test";
 
-const password = "correct horse battery staple";
-
-async function person() {
-  const username = `bela-${randomUUID().slice(0, 8)}`;
-  const id = (await administer("POST", "/users", {
-    username,
-    email: `${username}@example.org`,
-    firstName: "Béla",
-    lastName: "Kiss",
-    enabled: true,
-    credentials: [{ type: "password", value: password }],
-  })) as string;
-  return { id, username };
-}
-
-async function signIn(page: Page, username: string) {
-  await page.goto("/api/v1/sign-in");
-  await page.locator("#username").fill(username);
-  await page.locator("#password").fill(password);
-  await page.locator("[type=submit]:visible").first().click();
-  await page.waitForURL((url) => url.pathname === "/");
-}
+test.use({ storageState: { cookies: [], origins: [] } });
 
 /** Asks from inside the page, as the interface does. */
 const session = (page: Page, method = "GET") =>
@@ -45,7 +22,7 @@ test("signs in, keeps the session out of reach of scripts, and signs out everywh
   await signIn(page, username);
   expect(await session(page)).toEqual({
     status: 200,
-    body: { displayName: "Béla Kiss" },
+    body: { personId: expect.any(String), displayName: "Béla Kiss" },
   });
   expect(await page.evaluate(() => document.cookie)).toBe("");
   const cookie = (await page.context().cookies()).find(
