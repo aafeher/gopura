@@ -3,6 +3,8 @@ package store
 import (
 	"crypto/sha256"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,7 +67,7 @@ func TestASessionEnds(t *testing.T) {
 
 	// Used all the time, it still ends.
 	end := begin.Add(10 * time.Hour)
-	if err := s.TouchSession(t.Context(), hash("one"), end.Add(-time.Second)); err != nil {
+	if _, err := s.TouchSession(t.Context(), hash("one"), end.Add(-time.Second), 0); err != nil {
 		t.Fatal(err)
 	}
 	if !isOpen(t, s, "one", end.Add(-time.Second)) {
@@ -80,7 +82,7 @@ func TestAnOlderRequestDoesNotShortenASession(t *testing.T) {
 	s := opened(t, migrated(t))
 	start(t, s, "one", "engine-1", jane)
 	for _, minutes := range []time.Duration{20, 10} {
-		if err := s.TouchSession(t.Context(), hash("one"), begin.Add(minutes*time.Minute)); err != nil {
+		if _, err := s.TouchSession(t.Context(), hash("one"), begin.Add(minutes*time.Minute), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,7 +108,10 @@ func TestAnEndedSessionIsOverAndKeepsNoTokens(t *testing.T) {
 	if !isOpen(t, s, "two", begin.Add(time.Minute)) || !isOpen(t, s, "three", begin.Add(time.Minute)) {
 		t.Error("another session ended too")
 	}
-	if err := s.TouchSession(t.Context(), hash("one"), begin.Add(2*time.Minute)); err != nil {
+	if touched, err := s.TouchSession(t.Context(), hash("one"), begin.Add(2*time.Minute), 0); err != nil || touched {
+		t.Errorf("TouchSession() of an ended session = %v, %v", touched, err)
+	}
+	if err := s.SaveTokens(t.Context(), hash("one"), []byte("late")); err != nil {
 		t.Fatal(err)
 	}
 	if isOpen(t, s, "one", begin.Add(2*time.Minute)) {
@@ -197,7 +202,6 @@ func TestTheRunningRoleCannotForgeSessions(t *testing.T) {
 		"update session set signed_in_at = now()",
 		"update person set keycloak_user_id = 'other'",
 		"delete from person",
-		"delete from session",
 	} {
 		_, err := app.Exec(t.Context(), statement)
 		if denied, ok := errors.AsType[*pgconn.PgError](err); !ok || denied.Code != "42501" {
@@ -219,4 +223,70 @@ func TestTheRunningRoleCannotForgeSessions(t *testing.T) {
 			t.Errorf("%s: %v, want a broken rule", statement, err)
 		}
 	}
+}
+
+func TestOneOfManyRequestsNotesTheUse(t *testing.T) {
+	s := opened(t, migrated(t))
+	start(t, s, "one", "engine-1", jane)
+	if touched, err := s.TouchSession(t.Context(), hash("one"), begin.Add(59*time.Second), time.Minute); err != nil || touched {
+		t.Errorf("within the pause: TouchSession() = %v, %v, want false", touched, err)
+	}
+	var wait sync.WaitGroup
+	var count atomic.Int32
+	for range 20 {
+		wait.Go(func() {
+			touched, err := s.TouchSession(t.Context(), hash("one"), begin.Add(time.Minute), time.Minute)
+			if err != nil {
+				t.Error(err)
+			}
+			if touched {
+				count.Add(1)
+			}
+		})
+	}
+	wait.Wait()
+	if count.Load() != 1 {
+		t.Errorf("%d requests noted the use, want 1", count.Load())
+	}
+}
+
+func TestOldSessionsAreCleaned(t *testing.T) {
+	db := migrated(t)
+	s := opened(t, db)
+	const keep = 24 * time.Hour
+	start(t, s, "idle", "engine-1", jane)
+	start(t, s, "used", "engine-2", jane)
+	start(t, s, "ended", "engine-3", jane)
+	if err := s.EndSession(t.Context(), hash("ended"), begin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TouchSession(t.Context(), hash("used"), begin.Add(20*time.Minute), 0); err != nil {
+		t.Fatal(err)
+	}
+	clean := func(after time.Duration, wantEnded, wantDeleted int64) {
+		t.Helper()
+		ended, deleted, err := s.CleanSessions(t.Context(), begin.Add(after), idle, keep)
+		if err != nil || ended != wantEnded || deleted != wantDeleted {
+			t.Errorf("after %v: CleanSessions() = %d, %d, %v, want %d, %d", after, ended, deleted, err, wantEnded, wantDeleted)
+		}
+	}
+	clean(idle-time.Second, 0, 0)
+	clean(idle, 1, 0)
+	if !isOpen(t, s, "used", begin.Add(idle)) {
+		t.Error("a session in use has ended")
+	}
+	clean(keep-time.Second, 1, 0)
+	clean(keep, 0, 1)
+	clean(keep+idle, 0, 1)
+	var people int
+	if err := storetest.Connect(t, db.App).QueryRow(t.Context(), "select count(*) from person").Scan(&people); err != nil || people != 1 {
+		t.Errorf("%d people are left, %v", people, err)
+	}
+
+	// Used all the time, but over.
+	start(t, s, "long", "engine-4", jane)
+	if _, err := s.TouchSession(t.Context(), hash("long"), begin.Add(10*time.Hour-time.Second), 0); err != nil {
+		t.Fatal(err)
+	}
+	clean(10*time.Hour, 1, 0)
 }

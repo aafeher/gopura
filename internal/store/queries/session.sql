@@ -16,9 +16,13 @@ select s.person_id, p.display_name, s.tokens_encrypted::bytea as tokens_encrypte
 from session s join person p on p.id = s.person_id
 where s.token_hash = @token_hash and s.ended_at is null and s.expires_at > @now and s.last_seen_at > @idle_since;
 
--- name: TouchSession :exec
--- Never backwards, because requests can overtake each other.
-update session set last_seen_at = @now where token_hash = @token_hash and ended_at is null and last_seen_at < @now;
+-- name: TouchSession :execrows
+-- Of several requests at the same moment only one changes the row.
+update session set last_seen_at = @now
+where token_hash = @token_hash and ended_at is null and last_seen_at <= @seen_before and last_seen_at < @now;
+
+-- name: RenewSession :exec
+update session set tokens_encrypted = @tokens_encrypted::bytea where token_hash = @token_hash and ended_at is null;
 
 -- name: EndSession :exec
 update session set ended_at = @now::timestamptz, tokens_encrypted = null where token_hash = @token_hash and ended_at is null;
@@ -26,3 +30,11 @@ update session set ended_at = @now::timestamptz, tokens_encrypted = null where t
 -- name: EndSessionsOfEngine :exec
 update session set ended_at = @now::timestamptz, tokens_encrypted = null
 where keycloak_session_id = @keycloak_session_id and ended_at is null;
+
+-- name: EndOldSessions :execrows
+-- Nobody can use these any more, so their tokens go too.
+update session set ended_at = @now::timestamptz, tokens_encrypted = null
+where ended_at is null and (expires_at <= @now or last_seen_at <= @idle_since);
+
+-- name: DeleteOldSessions :execrows
+delete from session where ended_at <= @ended_before::timestamptz;

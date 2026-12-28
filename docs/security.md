@@ -17,7 +17,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 ## Sign-in and sessions
 
-- **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly.
+- **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly. What the portal must remember until the answer waits in an encrypted cookie for one hour, so only the browser that asked can use the answer.
 - **No password form in the portal.** Password change and second factor setup open the sign-in engine and return.
 - **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
 - **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
@@ -26,7 +26,8 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.
 - **Cookie:** `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`.
 - **Lifetime:** 30 minutes idle, 10 hours in total. Both can be shortened.
-- **Sign-out** ends the portal session and the sign-in session. Back-channel logout is honored.
+- **Sign-out** ends the portal session and the sign-in session. If the engine does not answer, only the portal session ends, and the interface learns it: closing the browser ends the other one. The same is true if the portal session has run out before the person signs out.
+- **The engine decides whether a session lives on.** While it is used, the portal renews it there once a minute. If the engine says that it is over, for example because the person was disabled, it ends at once. If the engine does not answer, the session goes on. The engine also tells the portal by itself when somebody signs out elsewhere (back-channel logout). Only its signature counts there, because the address is open to everybody.
 - **Second factor:** a passkey, or a password with a one-time code. Mandatory for administrators and approvers, and for everyone by default.
 
 ## Authorization
@@ -39,7 +40,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 ## Cryptography
 
-Only the Go standard library and Keycloak. No own algorithms, no own protocols.
+Only the Go standard library and Keycloak, and go-oidc to check the tokens of Keycloak. No own algorithms, no own protocols.
 
 | Purpose                         | Choice                                                                                                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,7 +66,7 @@ Algorithms are chosen in one place per purpose, so that they can be replaced. AE
 - The theme is set before the first paint by a small separate script file, not by inline script.
 - HSTS, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and an empty `Permissions-Policy` except for passkeys.
 - Only files are compressed, never pages or answers. Their compressed size would tell something about the secrets in them.
-- State-changing requests must come from our own origin. `GET` never changes anything.
+- State-changing requests must come from our own origin. `GET` never changes anything, except for the return from the sign-in page, which begins a session. There `state` takes the place of the origin.
 
 Trusted Types cannot be enforced yet, because the interface library does not support them. Check again with each major version.
 
@@ -75,7 +76,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - SQL only through generated, parameterized queries.
 - Texts from users are always escaped. No Markdown and no HTML in version 1.
 - Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter.
-- Rate limits per session and per address.
+- Rate limits per session and per address, also for the addresses of the sign-in below `/api/v1/sign-in`, which are open to everybody.
 
 ## Containers and network
 

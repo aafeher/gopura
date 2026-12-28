@@ -81,6 +81,20 @@ func TestLoadRefusesAWeakKey(t *testing.T) {
 	}
 }
 
+func TestTheAddressForTheEngine(t *testing.T) {
+	const name = "GOPURA_KEYCLOAK_NOTIFY_URL"
+	for _, address := range []string{"", "gopura:8080", "ftp://gopura", "http://gopura:8080/api", "http://me:hunter4@gopura"} {
+		_, err := Load(withEverything(t, name+"="+address))
+		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "hunter4") {
+			t.Errorf("%q: error = %v, want it to name %s only", address, err, name)
+		}
+	}
+	got, err := Load(withEverything(t, name+"=http://gopura:8080/"))
+	if err != nil || got.Keycloak.NotifyURL != "http://gopura:8080" {
+		t.Errorf("NotifyURL = %q, %v", got.Keycloak.NotifyURL, err)
+	}
+}
+
 func TestLoadNeedsTheEngine(t *testing.T) {
 	_, err := Load(withDatabase(t))
 	if err == nil {

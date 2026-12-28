@@ -27,6 +27,7 @@ var settings = []string{
 	"GOPURA_DATABASE_URL",
 	"GOPURA_INTERNAL_LISTEN",
 	"GOPURA_KEY",
+	"GOPURA_KEYCLOAK_NOTIFY_URL",
 	"GOPURA_KEYCLOAK_SETUP_SECRET",
 	"GOPURA_KEYCLOAK_URL",
 	"GOPURA_LISTEN",
@@ -53,6 +54,8 @@ type Database struct {
 type Keycloak struct {
 	// URL is the address that the portal uses, not the one for browsers.
 	URL string
+	// NotifyURL is the address of the portal for the engine. It is empty if the engine cannot reach the portal.
+	NotifyURL string
 	// Key belongs to the installation. The keys of the portal are derived from it.
 	Key Secret
 	// SetupSecret opens the temporary access that the engine has at its first start.
@@ -308,6 +311,9 @@ func (r *reader) keycloak() Keycloak {
 	if value := k.Key.Reveal(); value != "" && !installationKey.MatchString(value) {
 		r.fail("%s: the file does not contain 64 hexadecimal digits", key+fileSuffix)
 	}
+	if value, ok := r.text("GOPURA_KEYCLOAK_NOTIFY_URL"); ok {
+		k.NotifyURL = r.serviceURL("GOPURA_KEYCLOAK_NOTIFY_URL", value, "http://gopura:8080")
+	}
 	value, ok := r.text(name)
 	if !ok {
 		if _, given := r.values[name]; !given && r.values[name+fileSuffix] == "" {
@@ -315,15 +321,20 @@ func (r *reader) keycloak() Keycloak {
 		}
 		return k
 	}
+	k.URL = r.serviceURL(name, value, "http://keycloak:8080")
+	return k
+}
+
+// serviceURL checks the address of a service: only a host, without a slash at the end.
+func (r *reader) serviceURL(name, value, example string) string {
 	u, err := url.Parse(value)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
 		u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		// Without the value, because somebody may have put a password there.
-		r.fail("%s: not an address like http://keycloak:8080", name)
-		return k
+		r.fail("%s: not an address like %s", name, example)
+		return ""
 	}
-	k.URL = value
-	return k
+	return strings.TrimRight(value, "/")
 }
 
 // Only what a browser sends back unchanged: small letters, names with other letters in their "xn--" form, no zero before

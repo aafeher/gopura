@@ -86,12 +86,35 @@ func (s *Store) OpenSession(ctx context.Context, hash TokenHash, now time.Time, 
 	return Session(row), nil
 }
 
-// TouchSession notes that a session was used.
-func (s *Store) TouchSession(ctx context.Context, hash TokenHash, now time.Time) error {
-	if err := s.queries.TouchSession(ctx, generated.TouchSessionParams{TokenHash: hash[:], Now: now}); err != nil {
-		return fmt.Errorf("note the use of a session: %w", err)
+// TouchSession notes that a session was used, unless that was noted within the pause already. Then it returns false. Of
+// several requests at the same moment only one gets true.
+func (s *Store) TouchSession(ctx context.Context, hash TokenHash, now time.Time, pause time.Duration) (bool, error) {
+	changed, err := s.queries.TouchSession(ctx, generated.TouchSessionParams{TokenHash: hash[:], Now: now, SeenBefore: now.Add(-pause)})
+	if err != nil {
+		return false, fmt.Errorf("note the use of a session: %w", err)
+	}
+	return changed > 0, nil
+}
+
+// SaveTokens replaces the tokens of a session. An ended one gets none.
+func (s *Store) SaveTokens(ctx context.Context, hash TokenHash, encrypted []byte) error {
+	if err := s.queries.RenewSession(ctx, generated.RenewSessionParams{TokenHash: hash[:], TokensEncrypted: encrypted}); err != nil {
+		return fmt.Errorf("save the tokens of a session: %w", err)
 	}
 	return nil
+}
+
+// CleanSessions ends the sessions that nobody can use any more, and deletes those that ended before the time to keep.
+func (s *Store) CleanSessions(ctx context.Context, now time.Time, idle, keep time.Duration) (ended, deleted int64, err error) {
+	ended, err = s.queries.EndOldSessions(ctx, generated.EndOldSessionsParams{Now: now, IdleSince: now.Add(-idle)})
+	if err != nil {
+		return 0, 0, fmt.Errorf("end old sessions: %w", err)
+	}
+	deleted, err = s.queries.DeleteOldSessions(ctx, now.Add(-keep))
+	if err != nil {
+		return ended, 0, fmt.Errorf("delete old sessions: %w", err)
+	}
+	return ended, deleted, nil
 }
 
 // EndSession ends a session and forgets its tokens. It can be repeated.

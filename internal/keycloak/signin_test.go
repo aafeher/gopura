@@ -1,0 +1,250 @@
+package keycloak
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aafeher/gopura/internal/config"
+)
+
+const testPassword = "correct horse battery staple"
+
+func service(t *testing.T, cfg config.Keycloak) *Service {
+	t.Helper()
+	s, err := New(cfg, testPortal, noMail, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// withJane prepares an engine that knows one person, and returns her ID.
+func withJane(t *testing.T) (*Service, *session, string) {
+	t.Helper()
+	cfg := fresh(t)
+	cfg.NotifyURL = notifyURL
+	mustEnsure(t, cfg)
+	a := administrator(t)
+	do(t, a, http.MethodPost, "/admin/realms/gopura/users", object{
+		"username": "jane", "email": "jane@example.org", "firstName": "Jane", "lastName": "Doe", "enabled": true,
+		"credentials": []object{{"type": "password", "value": testPassword}},
+	}, nil)
+	var people []object
+	do(t, a, http.MethodGet, "/admin/realms/gopura/users?username=jane", nil, &people)
+	return service(t, cfg), a, people[0]["id"].(string)
+}
+
+var action = regexp.MustCompile(`action="([^"]+)"`)
+
+// visit walks through the sign-in page like a browser, and returns what the engine sends to the portal.
+func visit(t *testing.T, s *Service, address string) Answer {
+	t.Helper()
+	cookies := map[string]string{}
+	request := func(method, address string, form url.Values) *http.Response {
+		t.Helper()
+		// The name for browsers leads nowhere here.
+		target := s.client.address + strings.TrimPrefix(address, testPortal)
+		r, err := http.NewRequestWithContext(t.Context(), method, target, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if form != nil {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		for name, value := range cookies {
+			r.AddCookie(&http.Cookie{Name: name, Value: value}) //nolint:gosec // It is sent, not set.
+		}
+		response, err := s.client.http.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range response.Cookies() {
+			cookies[c.Name] = c.Value
+		}
+		return response
+	}
+	page := request(http.MethodGet, address, nil)
+	content, err := io.ReadAll(page.Body)
+	_ = page.Body.Close()
+	found := action.FindSubmatch(content)
+	if err != nil || found == nil {
+		t.Fatalf("no form on the sign-in page: %d, %v", page.StatusCode, err)
+	}
+	back := request(http.MethodPost, strings.ReplaceAll(string(found[1]), "&amp;", "&"),
+		url.Values{"username": {"jane"}, "password": {testPassword}})
+	_ = back.Body.Close()
+	location, err := back.Location()
+	if err != nil || !strings.HasPrefix(location.String(), testPortal+callbackPath+"?") {
+		t.Fatalf("after the password: %d to %v, %v", back.StatusCode, location, err)
+	}
+	query := location.Query()
+	return Answer{State: query.Get("state"), Code: query.Get("code"), Issuer: query.Get("iss"), Error: query.Get("error")}
+}
+
+func begin(t *testing.T, s *Service) (Answer, Attempt) {
+	t.Helper()
+	address, attempt, err := s.BeginSignIn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return visit(t, s, address), attempt
+}
+
+func signInJane(t *testing.T, s *Service) SignedIn {
+	t.Helper()
+	answer, attempt := begin(t, s)
+	person, err := s.FinishSignIn(t.Context(), answer, attempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return person
+}
+
+func TestOnlyTheAnswerToOurOwnQuestionSignsIn(t *testing.T) {
+	s, _, id := withJane(t)
+	for name, change := range map[string]func(*Answer, *Attempt){
+		"another state":    func(a *Answer, _ *Attempt) { a.State = random() },
+		"no state":         func(a *Answer, b *Attempt) { a.State, b.State = "", "" },
+		"another issuer":   func(a *Answer, _ *Attempt) { a.Issuer = "https://other.test/realms/gopura" },
+		"no issuer":        func(a *Answer, _ *Attempt) { a.Issuer = "" },
+		"open for long":    func(a *Answer, _ *Attempt) { a.Error = "temporarily_unavailable" },
+		"another nonce":    func(_ *Answer, b *Attempt) { b.Nonce = random() },
+		"no nonce":         func(_ *Answer, b *Attempt) { b.Nonce = "" },
+		"another verifier": func(_ *Answer, b *Attempt) { b.Verifier = random() },
+		"another code":     func(a *Answer, _ *Attempt) { a.Code = "x" },
+		"an error":         func(a *Answer, _ *Attempt) { a.Error = "access_denied" },
+	} {
+		answer, attempt := begin(t, s)
+		change(&answer, &attempt)
+		person, err := s.FinishSignIn(t.Context(), answer, attempt)
+		stale := slices.Contains([]string{"another state", "no state", "open for long", "another code", "another verifier"}, name)
+		if err == nil || person != (SignedIn{}) || errors.Is(err, ErrStaleAnswer) != stale {
+			t.Errorf("%s: %+v, %v, stale should be %v", name, person, err, stale)
+		}
+	}
+
+	answer, attempt := begin(t, s)
+	person, err := s.FinishSignIn(t.Context(), answer, attempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if person.UserID != id || person.Username != "jane" || person.Email != "jane@example.org" || person.DisplayName != "Jane Doe" ||
+		person.SessionID == "" || time.Since(person.At).Abs() > time.Minute {
+		t.Errorf("person = %+v", person)
+	}
+	if _, err := s.FinishSignIn(t.Context(), answer, attempt); !errors.Is(err, ErrStaleAnswer) {
+		t.Errorf("the same answer again: %v, want ErrStaleAnswer", err)
+	}
+}
+
+func TestASessionEndsWithTheOneInTheEngine(t *testing.T) {
+	s, a, id := withJane(t)
+	for name, end := range map[string]func(SignedIn){
+		"signed out": func(p SignedIn) {
+			for range 2 {
+				if err := s.EndSession(t.Context(), p.RefreshToken.Reveal()); err != nil {
+					t.Fatalf("EndSession() = %v", err)
+				}
+			}
+		},
+		"removed": func(p SignedIn) { do(t, a, http.MethodDelete, "/admin/realms/gopura/sessions/"+p.SessionID, nil, nil) },
+		"disabled": func(SignedIn) {
+			do(t, a, http.MethodPut, "/admin/realms/gopura/users/"+id, object{"enabled": false}, nil)
+		},
+	} {
+		do(t, a, http.MethodPut, "/admin/realms/gopura/users/"+id, object{"enabled": true}, nil)
+		person := signInJane(t, s)
+		next, err := s.RenewSession(t.Context(), person.RefreshToken.Reveal())
+		if err != nil || next == "" {
+			t.Fatalf("%s: RenewSession() = %v before the end", name, err)
+		}
+		// Two requests at the same moment.
+		if _, err := s.RenewSession(t.Context(), person.RefreshToken.Reveal()); err != nil {
+			t.Errorf("%s: the same token again: %v", name, err)
+		}
+		end(person)
+		if _, err := s.RenewSession(t.Context(), next); !errors.Is(err, ErrSessionOver) {
+			t.Errorf("%s: RenewSession() = %v, want ErrSessionOver", name, err)
+		}
+	}
+}
+
+func TestATroubleOfTheEngineIsNotTheEndOfASession(t *testing.T) {
+	s, a, _ := withJane(t)
+	person := signInJane(t, s)
+	troubled := map[string]*Service{}
+	stopped := settings(t, strings.Repeat("a", 64))
+	stopped.URL = "http://127.0.0.1:1"
+	troubled["it does not answer"] = service(t, stopped)
+	troubled["it does not know our key"] = service(t, settings(t, strings.Repeat("b", 64)))
+	for name, other := range troubled {
+		if _, err := other.RenewSession(t.Context(), person.RefreshToken.Reveal()); err == nil || errors.Is(err, ErrSessionOver) {
+			t.Errorf("%s: RenewSession() = %v, want an error that does not end the session", name, err)
+		}
+		if err := other.EndSession(t.Context(), person.RefreshToken.Reveal()); err == nil {
+			t.Errorf("%s: EndSession() reports success", name)
+		}
+	}
+	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context()); err == nil {
+		t.Error("the browser is sent to an engine that does not answer")
+	}
+	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"enabled": false}, nil)
+	if _, err := s.RenewSession(t.Context(), person.RefreshToken.Reveal()); err == nil || errors.Is(err, ErrSessionOver) {
+		t.Errorf("a disabled realm: RenewSession() = %v, want an error that does not end the session", err)
+	}
+}
+
+func TestTheEngineTellsWhenASessionHasEnded(t *testing.T) {
+	s, a, _ := withJane(t)
+	person := signInJane(t, s)
+	do(t, a, http.MethodDelete, "/admin/realms/gopura/sessions/"+person.SessionID, nil, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	var message string
+	for id := ""; id != person.SessionID; {
+		select {
+		case message = <-messages:
+			// Others are from earlier tests.
+			id, _ = s.EndedSession(t.Context(), message)
+		case <-ctx.Done():
+			t.Fatal("the engine said nothing")
+		}
+	}
+
+	answer, attempt := begin(t, s)
+	var tokens object
+	if err := s.asPortal(t.Context(), "/token", url.Values{
+		"grant_type": {"authorization_code"}, "code": {answer.Code}, "code_verifier": {attempt.Verifier},
+		"redirect_uri": {testPortal + callbackPath},
+	}, &tokens); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(message, ".")
+	for name, wrong := range map[string]string{
+		"nothing": "", "no token": "x.y.z", "a token of a session": tokens["id_token"].(string),
+		"no signature": parts[0] + "." + parts[1] + ".", "changed": parts[0] + "." + parts[1] + "." + encode(make([]byte, 64)),
+		"unsigned": encode([]byte(`{"alg":"none"}`)) + "." + parts[1] + ".",
+	} {
+		if id, err := s.EndedSession(t.Context(), wrong); err == nil || id != "" {
+			t.Errorf("%s: EndedSession() = %q, %v, want an error", name, id, err)
+		}
+	}
+	other := service(t, settings(t, strings.Repeat("a", 64)))
+	other.verifier = newVerifier(other.client, "https://other.test/realms/gopura", time.Now)
+	if _, err := other.EndedSession(t.Context(), message); err == nil {
+		t.Error("a message of another installation was accepted")
+	}
+	late := newVerifier(s.client, s.issuer, func() time.Time { return time.Now().Add(time.Hour) })
+	if _, err := late.VerifyLogout(t.Context(), message); err == nil {
+		t.Error("an old message was accepted")
+	}
+}

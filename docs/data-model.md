@@ -59,7 +59,7 @@ A person is added at the first sign-in. The sign-in engine is the source of `use
 | `session` | `token_hash`, `person_id`, `keycloak_session_id`, `tokens_encrypted`, `signed_in_at`, `last_seen_at`, `expires_at`, `ended_at` |
 | `setting` | `key`, `value`, `value_encrypted`, `updated_by_id`                                                                             |
 
-`signed_in_at` is when the person proved who they are, which can be before the session began. An ended session has `ended_at` and no tokens.
+`signed_in_at` is when the person proved who they are, which can be before the session began. An ended session has `ended_at` and no tokens. The only token is the one with which the portal renews the session in the sign-in engine.
 
 The job queue and the migration tool add their own tables.
 

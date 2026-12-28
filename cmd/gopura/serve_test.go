@@ -353,7 +353,7 @@ func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
 // portal is the public handler with a small interface, so that the tests do not need a build.
 func portal(t *testing.T) http.Handler {
 	t.Helper()
-	handler, err := publicHandler(quiet(), fstest.MapFS{"index.html": {Data: []byte("page")}})
+	handler, err := publicHandler(quiet(), nil, fstest.MapFS{"index.html": {Data: []byte("page")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestTheSecurityHeadersAreOnEveryPublicAnswer(t *testing.T) {
 
 func TestWithoutTheInterfaceTheAPIStillWorks(t *testing.T) {
 	var log bytes.Buffer
-	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), fstest.MapFS{})
+	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), nil, fstest.MapFS{})
 	if err != nil {
 		t.Fatal(err)
 	}

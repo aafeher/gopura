@@ -79,6 +79,8 @@ for name in postgres owner app keycloak administrator keycloak-setup portal-key;
 done
 cat >"$STATE/keycloak.conf" <<EOF
 db=postgres
+hostname=$address
+hostname-admin=http://localhost:$KEYCLOAK_PORT
 db-url=jdbc:postgresql://postgres/keycloak
 db-username=keycloak
 db-password=$(<"$STATE/passwords/keycloak")
@@ -214,6 +216,20 @@ start portal watchexec --restart --shell=none --stop-timeout 10s --exts go,sql,m
   --watch cmd --watch internal --watch migrations --watch-non-recursive web --watch-non-recursive . \
   scripts/dev/portal.sh
 
+# People sign in through the proxy, which keeps the administration closed. So the administration signs in at the port of the
+# engine.
+# shellcheck disable=SC2016 # Bash in the container reads the variables.
+own_address='
+  set -e
+  cd /tmp
+  password=$(sed -n "s/^bootstrap-admin-password=//p" /run/keycloak.conf)
+  admin=/opt/keycloak/bin/kcadm.sh
+  access=(--config /tmp/kcadm.config)
+  $admin config credentials "${access[@]}" --server http://127.0.0.1:8080 --realm master --user administrator \
+    --password "$password"
+  $admin update realms/master "${access[@]}" --merge --set "attributes.frontendUrl=$1"
+  rm -f /tmp/kcadm.config'
+
 announced=
 while true; do
   for i in "${!pids[@]}"; do
@@ -226,6 +242,8 @@ while true; do
     fi
   done
   if [[ -n $step ]] && ! kill -0 "$step" 2>/dev/null; then
+    finish keycloak
+    begin exec --no-TTY keycloak bash -c "$own_address" own-address "http://localhost:$KEYCLOAK_PORT" >/dev/null 2>&1
     finish keycloak
     watch keycloak
     watch mail
