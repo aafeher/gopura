@@ -55,7 +55,7 @@ EOF
 
 teardown_file() {
   docker rm --force "$mail" >/dev/null 2>&1
-  cd "$top" && docker compose down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
+  cd "$top" && docker compose --profile emergency down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
 }
 
 setup() { cd "$top" || return; }
@@ -132,6 +132,25 @@ recover() {
     bootstrap-admin service --optimized --no-prompt --client-id gopura-setup --client-secret:env SETUP
 }
 
+# Starts emergency.sh and waits until it shows the account.
+open_administration() {
+  emergency_port=$((RANDOM % 4000 + 28000))
+  ./emergency.sh --port "$emergency_port" >"$BATS_TEST_TMPDIR/opened" 2>&1 3>&- &
+  emergency=$!
+  wait_until 120 grep -E 'removes the account|did not open' "$BATS_TEST_TMPDIR/opened"
+  grep 'removes the account' "$BATS_TEST_TMPDIR/opened" || {
+    cat "$BATS_TEST_TMPDIR/opened"
+    return 1
+  }
+}
+
+# Prints the token of the administrator $1 with the password $2.
+sign_in_as() {
+  curl --silent --fail --max-time 10 --data grant_type=password --data client_id=admin-cli --data-urlencode "username=$1" \
+    --data-urlencode "password=$2" "http://localhost:$emergency_port/realms/master/protocol/openid-connect/token" |
+    sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p' | grep .
+}
+
 services() { docker compose ps --all --format '{{.Service}}'; }
 
 inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$2"; }
@@ -181,6 +200,72 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
 }
 
+@test "an administrator with all rights exists only while the emergency command runs" {
+  wait_until 60 no_temporary_access
+  open_administration
+  [ "$(accounts | wc -l)" -eq 2 ]
+  [ "$(docker compose port emergency 8080)" = "127.0.0.1:$emergency_port" ]
+  local token user password
+  user=$(sed -n 's/^ *User name  *//p' "$BATS_TEST_TMPDIR/opened")
+  password=$(sed -n 's/^ *Password  *//p' "$BATS_TEST_TMPDIR/opened")
+  run ! sign_in_as "$user" wrong
+  token=$(sign_in_as "$user" "$password")
+  [ -n "$token" ]
+  # From outside everything stays closed, and the proxy could not even open it.
+  local address
+  run docker compose exec -T proxy nc -z -w 3 emergency 8080
+  [ "$status" -ne 0 ]
+  for address in $(inspect emergency '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'); do
+    [[ $address =~ ^[0-9.]+$ ]]
+    run docker compose exec -T proxy nc -z -w 3 "$address" 8080
+    [ "$status" -ne 0 ]
+  done
+  answers /admin/ 404
+  answers /realms/master 404
+  # What a person can do there: change the own password, and disable the realm.
+  local -a admin=(curl --silent --fail --header "Authorization: Bearer $token" --header "Content-Type: application/json")
+  local realms=http://localhost:$emergency_port/admin/realms id
+  id=$("${admin[@]}" "$realms/master/users?username=$user" | sed -n 's/^\[{"id":"\([^"]*\)".*/\1/p')
+  "${admin[@]}" --request PUT --data '{"type":"password","value":"changed","temporary":false}' "$realms/master/users/$id/reset-password"
+  "${admin[@]}" --request PUT --data '{"displayName":"Changed"}' "$realms/gopura"
+
+  kill "$emergency"
+  wait "$emergency"
+  [[ $(<"$BATS_TEST_TMPDIR/opened") == *"The account is removed."* ]]
+  [ "$(accounts)" = service-account-gopura-service ]
+  run ! curl --silent --max-time 5 "http://localhost:$emergency_port/"
+  # The log tells later who was there, but not the password.
+  [[ $(docker compose logs emergency) == *'type="LOGIN"'*"username=\"$user\""* ]]
+  [[ $(docker compose logs emergency) != *"$password"* ]]
+  answers /realms/gopura/.well-known/openid-configuration 200
+}
+
+@test "a port that is taken leaves no account behind" {
+  wait_until 60 no_temporary_access
+  local taken
+  taken=$(docker compose port proxy 443)
+  run ./emergency.sh --port "${taken##*:}"
+  [ "$status" -eq 1 ]
+  [[ $output == *"did not open"* ]]
+  [ "$(accounts)" = service-account-gopura-service ]
+}
+
+@test "the account of a killed emergency command goes with the next one" {
+  wait_until 60 no_temporary_access
+  open_administration
+  kill -9 "$emergency"
+  run ./emergency.sh --port "$emergency_port"
+  [ "$status" -eq 1 ]
+  [[ $output == *"docker compose stop emergency"* ]]
+  docker compose stop emergency
+  [ "$(accounts | wc -l)" -eq 2 ]
+  open_administration
+  [ "$(accounts | wc -l)" -eq 3 ]
+  kill "$emergency"
+  wait "$emergency"
+  [ "$(accounts)" = service-account-gopura-service ]
+}
+
 @test "the proxy does not reach the database" {
   local address
   address=$(inspect postgres '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
@@ -205,9 +290,14 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
     count=$((count + 1))
     echo "$service"
     if [[ $service == proxy ]]; then continue; fi
+    # Its port is for the server itself.
+    if [[ $service == emergency ]]; then
+      [ "$(inspect emergency '{{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}} {{end}}{{end}}')" = "127.0.0.1 " ]
+      continue
+    fi
     [ "$(inspect "$service" '{{len .HostConfig.PortBindings}}')" = 0 ]
   done
-  [ "$count" -eq 6 ]
+  [ "$count" -eq 7 ]
 }
 
 @test "every container runs without rights and without a writable file system" {
@@ -230,6 +320,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   done | sort >"$BATS_TEST_TMPDIR/secrets"
   diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
 databases: database-app database-keycloak database-owner database-postgres
+emergency: keycloak.conf mail-password
 gopura: database-app keycloak-setup portal-key
 keycloak: authority.pem keycloak.conf mail-password
 migrate: database-owner

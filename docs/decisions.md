@@ -114,3 +114,8 @@ A mistake in the portal must not be able to change tables or the log.
 
 The portal must prove itself to the sign-in engine, and later encrypt secrets. One random file is easier to keep and to restore than several keys, and `setup.sh` can make it without OpenSSL.
 **Consequence:** `internal/keycloak` derives an ES256 key with HKDF-SHA-256. The derivation never changes, a test guards it. A lost file is replaced as `docs/operations.md` describes.
+
+### D-24 The emergency administrator exists only while it is needed
+
+A permanent account with all rights is a risk every day, and its password would have to wait on the server until the sign-in engine starts for the first time. It would not protect more either: whoever may use Docker on the server can make such an account at any time.
+**Consequence:** `emergency.sh` makes the account, opens the admin console on the server itself and removes both at the end. There is no password to keep in a safe. An emergency needs somebody who may use Docker on the server.

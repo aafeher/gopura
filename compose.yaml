@@ -19,6 +19,15 @@ x-gopura: &gopura
   pull_policy: never
   read_only: true
 
+x-keycloak-environment: &keycloak-environment
+  KC_DB_URL: jdbc:postgresql://postgres/keycloak
+  KC_DB_USERNAME: keycloak
+  KC_HTTP_ENABLED: "true"
+  # One server, no cluster.
+  KC_CACHE: local
+  # The password for the mail server. It is read whenever a mail is sent.
+  KC_VAULT_DIR: /run/secrets
+
 services:
   # The only service that can be reached from outside.
   proxy:
@@ -78,7 +87,7 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  keycloak:
+  keycloak: &keycloak
     <<: *hardened
     image: gopura-keycloak:local
     build: keycloak
@@ -89,15 +98,9 @@ services:
     tmpfs: [/tmp, "/opt/keycloak/data:uid=1000,gid=0,mode=0700"]
     networks: [outside, inside]
     environment:
-      KC_DB_URL: jdbc:postgresql://postgres/keycloak
-      KC_DB_USERNAME: keycloak
+      <<: *keycloak-environment
       KC_HOSTNAME: https://${GOPURA_HOST:?}
-      KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      # One server, no cluster.
-      KC_CACHE: local
-      # The password for the mail server. It is read whenever a mail is sent.
-      KC_VAULT_DIR: /run/secrets
     secrets:
       # Only secrets are in it.
       - source: keycloak.conf
@@ -107,6 +110,19 @@ services:
         target: gopura_mail
     depends_on:
       databases: { condition: service_completed_successfully }
+
+  # A second engine with the administration, for emergencies. Only emergency.sh starts it, and the proxy does not reach it.
+  emergency:
+    <<: *keycloak
+    profiles: [emergency]
+    restart: "no"
+    networks: [emergency, inside]
+    ports: ["127.0.0.1:${GOPURA_EMERGENCY_PORT:-8090}:8080"]
+    environment:
+      <<: *keycloak-environment
+      KC_HOSTNAME: http://localhost:${GOPURA_EMERGENCY_PORT:-8090}
+      # The log also names those who sign in without a mistake.
+      KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__SUCCESS_LEVEL: info
 
   postgres:
     <<: [*hardened, *postgres]
@@ -164,6 +180,8 @@ networks:
   # No way out, and the proxy is not in it.
   inside:
     internal: true
+  # Separate, because the engine accepts HTTP only from private addresses, and those of "outside" are not.
+  emergency:
 
 volumes:
   database:
