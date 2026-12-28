@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> The parts up to "E-mail" work. "Update", "Backup and restore", "Monitoring" and "Emergencies" are the specification that these parts are built to, and their commands do not exist yet. There is no release either: nobody can sign in before [M1.3](../ROADMAP.md#m1-one-application-end-to-end).
+> The parts up to "E-mail" and "Emergencies" work. "Update", "Backup and restore" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. There is no release either: nobody can sign in before [M1.3](../ROADMAP.md#m1-one-application-end-to-end).
 
 ## Requirements
 
@@ -252,12 +252,29 @@ Worth an alert: a service is unhealthy, the last backup is older than two days, 
 
 ## Emergencies
 
-| Situation                                | Way out                                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| No administrator can sign in             | Emergency administrator, from the server only. Steps are printed by `gopura doctor --emergency`. |
-| An application cannot use single sign-on | Its guide lists a local way in                                                                   |
-| The portal cannot use the sign-in engine | [The portal is refused](#the-portal-is-refused)                                                  |
-| Server lost                              | New server, same release, restore                                                                |
+| Situation                                | Way out                                                       |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| No administrator can sign in             | [No administrator can sign in](#no-administrator-can-sign-in) |
+| An application cannot use single sign-on | Its guide lists a local way in                                |
+| The portal cannot use the sign-in engine | [The portal is refused](#the-portal-is-refused)               |
+| Server lost                              | New server, same release, restore                             |
+
+### No administrator can sign in
+
+`./emergency.sh` opens the administration of the sign-in engine, with an account that exists only while the command runs. It needs somebody who may use Docker on the server. The portal does not have to run.
+
+1. Run `./emergency.sh` on the server and leave it open. It prints an address, a user name and a password. If port 8090 is taken, add `--port`.
+2. From another computer, open the tunnel that it prints. The address works only on the server itself.
+3. Sign in, choose the realm `gopura`, then "Users" and the person. Under "Credentials" set a new password, or remove a lost second factor.
+4. Press `Ctrl C`. The command removes the account and starts the sign-in engine again, because the engine does not notice what another one has changed. For a few seconds nobody can sign in. If the installation was stopped, only the database keeps running.
+
+The console advises to create a permanent administrator. Do not follow it: nothing would remove that account. Settings that the portal manages get their old value back when the portal starts.
+
+If the command was killed, the account and the engine stay, and `docker compose down` does not stop that engine. Run `docker compose stop emergency`, then `./emergency.sh` again: it removes the account when it closes.
+
+Additions to `keycloak` in `compose.override.yaml` do not apply to the service `emergency`. Repeat them there if you need them, for example the [authority of the mail server](#e-mail) or another database.
+
+`docker compose logs emergency` shows who signed in and when, until an update or another port replaces the container.
 
 ### The portal is refused
 

@@ -81,9 +81,9 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
 - `gopura` image without shell or package manager.
 - E-mails go only over an encrypted connection with a checked certificate, unless the installation chooses `none`. A password is never sent without encryption.
-- Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443.
+- Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443. [Emergency access](#emergency-access) opens one more, for the server itself.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.
-- Secrets are mounted as files, not passed as environment variables. The one exception is the repair in [operations](operations.md#the-portal-is-refused): its secret is useless again afterwards. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.
+- Secrets are mounted as files, not passed as environment variables. There are two exceptions: the repair in [operations](operations.md#the-portal-is-refused) and the password of the [emergency administrator](#emergency-access). Both secrets are useless again afterwards, and only who may use Docker can see them. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.
 - `scripts/install/install.bats` proves these rules on a running installation.
 
 ## Logging
@@ -102,4 +102,6 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## Emergency access
 
-From M1.2 on, setup creates one emergency administrator in the sign-in engine. Its credentials are shown once and belong in a safe. It can sign in only from the server itself, and its use appears in the log.
+Nobody has all rights in the sign-in engine in normal operation. `./emergency.sh` makes an administrator with a random password, starts a second engine that listens only on `127.0.0.1` of the server, and removes both when it ends. The proxy cannot reach that engine. Its log names every sign-in.
+
+Whoever may use Docker on the server can do this, and could do it without the script. A command that was killed, or could not clean up, leaves the account behind. It cannot be used from outside then either, and the next completed run removes it. The steps are in [`docs/operations.md`](operations.md#no-administrator-can-sign-in).
