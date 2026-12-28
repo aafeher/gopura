@@ -2,9 +2,14 @@ package keycloak
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec // Authenticator apps use it.
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,7 +21,18 @@ import (
 	"github.com/aafeher/gopura/internal/config"
 )
 
-const testPassword = "correct horse battery staple"
+const (
+	testPassword = "correct horse battery staple"
+	testSecret   = "secret-of-the-tests-"
+)
+
+// code returns what an authenticator app shows now (RFC 6238).
+func code() string {
+	hash := hmac.New(sha1.New, []byte(testSecret))
+	_ = binary.Write(hash, binary.BigEndian, time.Now().Unix()/30)
+	sum := hash.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1_000_000)
+}
 
 func service(t *testing.T, cfg config.Keycloak) *Service {
 	t.Helper()
@@ -36,7 +52,18 @@ func withJane(t *testing.T) (*Service, *session, string) {
 	a := administrator(t)
 	do(t, a, http.MethodPost, "/admin/realms/gopura/users", object{
 		"username": "jane", "email": "jane@example.org", "firstName": "Jane", "lastName": "Doe", "enabled": true,
-		"credentials": []object{{"type": "password", "value": testPassword}},
+		"credentials": []object{
+			{"type": "password", "value": testPassword},
+			{ //nolint:gosec // Only for the tests.
+				"type": "otp", "secretData": `{"value":"` + testSecret + `"}`,
+				"credentialData": `{"subType":"totp","digits":6,"period":30,"counter":0,"algorithm":"HmacSHA1"}`,
+			},
+		},
+	}, nil)
+	// She signs in more often than her app has a new code.
+	do(t, a, http.MethodPut, "/admin/realms/gopura", object{
+		"otpPolicyCodeReusable": true, "otpPolicyType": "totp", "otpPolicyAlgorithm": "HmacSHA1", "otpPolicyDigits": 6,
+		"otpPolicyInitialCounter": 0, "otpPolicyLookAheadWindow": 1, "otpPolicyPeriod": 30,
 	}, nil)
 	var people []object
 	do(t, a, http.MethodGet, "/admin/realms/gopura/users?username=jane", nil, &people)
@@ -45,11 +72,11 @@ func withJane(t *testing.T) (*Service, *session, string) {
 
 var action = regexp.MustCompile(`action="([^"]+)"`)
 
-// visit walks through the sign-in page like a browser, and returns what the engine sends to the portal.
-func visit(t *testing.T, s *Service, address string) Answer {
+// browse returns a function that requests pages like a browser: it keeps the cookies.
+func browse(t *testing.T, s *Service) func(method, address string, form url.Values) *http.Response {
 	t.Helper()
 	cookies := map[string]string{}
-	request := func(method, address string, form url.Values) *http.Response {
+	return func(method, address string, form url.Values) *http.Response {
 		t.Helper()
 		// The name for browsers leads nowhere here.
 		target := s.client.address + strings.TrimPrefix(address, testPortal)
@@ -72,19 +99,34 @@ func visit(t *testing.T, s *Service, address string) Answer {
 		}
 		return response
 	}
-	page := request(http.MethodGet, address, nil)
+}
+
+// form returns the address that the form of a page sends to.
+func form(t *testing.T, page *http.Response) string {
+	t.Helper()
 	content, err := io.ReadAll(page.Body)
 	_ = page.Body.Close()
 	found := action.FindSubmatch(content)
 	if err != nil || found == nil {
 		t.Fatalf("no form on the sign-in page: %d, %v", page.StatusCode, err)
 	}
-	back := request(http.MethodPost, strings.ReplaceAll(string(found[1]), "&amp;", "&"),
-		url.Values{"username": {"jane"}, "password": {testPassword}})
+	return strings.ReplaceAll(string(found[1]), "&amp;", "&")
+}
+
+// visit walks through the sign-in pages, and returns what the engine sends to the portal.
+func visit(t *testing.T, s *Service, address string) Answer {
+	t.Helper()
+	request := browse(t, s)
+	page := request(http.MethodGet, address, nil)
+	page = request(http.MethodPost, form(t, page), url.Values{"username": {"jane"}, "password": {testPassword}})
+	if page.StatusCode != http.StatusOK {
+		t.Fatalf("after the password: %d, want the question for the code", page.StatusCode)
+	}
+	back := request(http.MethodPost, form(t, page), url.Values{"otp": {code()}})
 	_ = back.Body.Close()
 	location, err := back.Location()
 	if err != nil || !strings.HasPrefix(location.String(), testPortal+callbackPath+"?") {
-		t.Fatalf("after the password: %d to %v, %v", back.StatusCode, location, err)
+		t.Fatalf("after the code: %d to %v, %v", back.StatusCode, location, err)
 	}
 	query := location.Query()
 	return Answer{State: query.Get("state"), Code: query.Get("code"), Issuer: query.Get("iss"), Error: query.Get("error")}
@@ -246,5 +288,48 @@ func TestTheEngineTellsWhenASessionHasEnded(t *testing.T) {
 	late := newVerifier(s.client, s.issuer, func() time.Time { return time.Now().Add(time.Hour) })
 	if _, err := late.VerifyLogout(t.Context(), message); err == nil {
 		t.Error("an old message was accepted")
+	}
+}
+
+func TestAPasswordAloneDoesNotSignIn(t *testing.T) {
+	s, a, id := withJane(t)
+	const clients = "/admin/realms/gopura/clients"
+	do(t, a, http.MethodPost, clients, object{"clientId": "direct", "publicClient": true, "directAccessGrantsEnabled": true}, nil)
+	direct := func(more url.Values) error {
+		form := url.Values{"grant_type": {"password"}, "client_id": {"direct"}, "username": {"jane"}, "password": {testPassword}}
+		maps.Copy(form, more)
+		_, err := s.client.token(t.Context(), realm, form)
+		return err
+	}
+	if direct(nil) == nil {
+		t.Error("an application that sends the password itself gets in without the code")
+	}
+	if err := direct(url.Values{"totp": {code()}}); err != nil {
+		t.Errorf("with the code: %v", err)
+	}
+
+	person := "/admin/realms/gopura/users/" + id
+	var list []object
+	do(t, a, http.MethodGet, person+"/credentials", nil, &list)
+	for _, credential := range list {
+		if credential["type"] == "otp" {
+			do(t, a, http.MethodDelete, person+"/credentials/"+credential["id"].(string), nil, nil)
+		}
+	}
+	if direct(nil) == nil {
+		t.Error("an application that sends the password itself gets in for a person without a second factor")
+	}
+	// Other tasks wait: they could change the address, for example.
+	do(t, a, http.MethodPut, person, object{"requiredActions": []string{"UPDATE_PROFILE", "VERIFY_EMAIL", "UPDATE_PASSWORD"}}, nil)
+	address, _, err := s.BeginSignIn(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := browse(t, s)
+	back := request(http.MethodPost, form(t, request(http.MethodGet, address, nil)), url.Values{"username": {"jane"}, "password": {testPassword}})
+	_ = back.Body.Close()
+	location, err := back.Location()
+	if err != nil || !strings.Contains(location.String(), "/required-action?execution=CONFIGURE_TOTP") {
+		t.Errorf("after the password: %d to %v, %v, want the page to set up an authenticator app", back.StatusCode, location, err)
 	}
 }

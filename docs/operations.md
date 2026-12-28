@@ -269,7 +269,7 @@ Worth an alert: a service is unhealthy, the last backup is older than two days, 
 
 1. Run `./emergency.sh` on the server and leave it open. It prints an address, a user name and a password. If port 8090 is taken, add `--port`.
 2. From another computer, open the tunnel that it prints. The address works only on the server itself.
-3. Sign in, choose the realm `gopura`, then "Users" and the person. Under "Credentials" set a new password, or remove a lost second factor.
+3. Sign in, choose the realm `gopura`, then "Users" and the person. Under "Credentials" set a new password. Remove a second factor if it is lost: at the next sign-in the person sets up a new authenticator app. Never do that without a new password, because until then the password alone is enough.
 4. Press `Ctrl C`. The command removes the account and starts the sign-in engine again, because the engine does not notice what another one has changed. For a few seconds nobody can sign in. If the installation was stopped, only the database keeps running.
 
 The console advises to create a permanent administrator. Do not follow it: nothing would remove that account. Settings that the portal manages get their old value back when the portal starts.

@@ -106,7 +106,8 @@ browse() {
 submit() {
   local action field
   local -a fields=()
-  action=$(sed -n 's/.*action="\([^"]*\)".*/\1/p' <<<"$1" | sed 's/&amp;/\&/g')
+  # The page to sign in has a second form, for passkeys.
+  action=$(sed -n '/action="/{s/.*action="\([^"]*\)".*/\1/;s/&amp;/\&/g;p;q;}' <<<"$1")
   # The page to sign out names no host.
   [[ $action != /* ]] || action=https://gopura.test$action
   [[ $action == https://gopura.test/* ]] || return
@@ -119,6 +120,15 @@ submit() {
 forget_password() {
   rm -f "$BATS_TEST_TMPDIR/cookies"
   submit "$(browse https://gopura.test/realms/gopura/login-actions/reset-credentials)" "username=$1" >/dev/null
+}
+
+# What an authenticator app shows now (RFC 6238).
+code_for() {
+  local time hash
+  time=$(printf '%016x' $(($(date +%s) / 30)) | sed 's/../\\x&/g')
+  # shellcheck disable=SC2059 # The time is the format, so that it becomes bytes.
+  hash=$(printf "$time" | openssl dgst -sha1 -hmac "$1" | sed 's/.* //')
+  printf '%06d' $(((16#${hash:$((16#${hash:39:1} * 2)):8} & 0x7fffffff) % 1000000))
 }
 
 session_is() { [ "$(browse --no-fail --output /dev/null --write-out '%{http_code}' https://gopura.test/api/v1/session)" = "$1" ]; }
@@ -217,7 +227,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
 }
 
 @test "a session of the portal ends together with the one in the sign-in engine" {
-  local link page code
+  local link page code secret
   sql_keycloak "insert into user_entity (id, email, email_constraint, email_verified, enabled, realm_id, username,
     first_name, last_name, created_timestamp, not_before)
     select 'cili', 'cili@gopura.test', 'cili@gopura.test', true, true, id, 'cili', 'Cili', 'Kiss', 0, 0
@@ -229,7 +239,12 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
 
   rm -f "$BATS_TEST_TMPDIR/cookies"
   session_is 401
-  submit "$(browse https://gopura.test/api/v1/sign-in)" "username=cili" "password=correct horse battery" >/dev/null
+  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=cili" "password=correct horse battery")
+  # The password is not enough: the first sign-in sets up the second factor.
+  session_is 401
+  secret=$(sed -n 's/.*name="totpSecret" value="\([^"]*\)".*/\1/p' <<<"$page")
+  [ -n "$secret" ]
+  submit "$page" "totp=$(code_for "$secret")" "totpSecret=$secret" "userLabel=" >/dev/null
   session_is 200
   # Signed out there, not here. The portal itself asks only once a minute, so it knows from the message.
   page=$(browse https://gopura.test/realms/gopura/protocol/openid-connect/logout)
