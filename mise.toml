@@ -77,11 +77,19 @@ dir = "web"
 run = "node_modules/.bin/vite build --logLevel warn"
 
 [tasks."build:image"]
-description = "Build the image of the portal as gopura:local. Needs Docker."
+description = "Build the images gopura:local and gopura-keycloak:local. Needs Docker."
+depends = ["build:image:portal", "build:image:keycloak"]
+
+[tasks."build:image:portal"]
+description = "Build the image of the portal"
 run = "docker build --load --file deploy/portal/Dockerfile --tag gopura:local ."
 
+[tasks."build:image:keycloak"]
+description = "Build the image of the sign-in engine"
+run = "docker build --load --tag gopura-keycloak:local keycloak"
+
 [tasks."test:image"]
-description = "Test the image of the portal, and the proxy in its image"
+description = "Test the images of the portal and of the sign-in engine, and the proxy in its image"
 depends = ["build:image"]
 run = "bats scripts/image"
 

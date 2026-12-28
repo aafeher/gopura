@@ -76,7 +76,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## Containers and network
 
-- Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`. The file system of the sign-in engine becomes read-only with its own image in M1.2.
+- Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
 - `gopura` image without shell or package manager.
 - Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.

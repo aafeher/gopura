@@ -116,14 +116,14 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   [ "$count" -eq 6 ]
 }
 
-@test "every container runs without rights, and all but the sign-in engine without a writable file system" {
+@test "every container runs without rights and without a writable file system" {
   local service
   for service in $(services); do
     echo "$service"
     [[ $(inspect "$service" '{{.Config.User}}') =~ ^[1-9] ]]
     [ "$(inspect "$service" '{{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Privileged}}')" = \
       "[ALL] [] [no-new-privileges:true] false" ]
-    if [[ $service != keycloak ]]; then [ "$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}}')" = true ]; fi
+    [ "$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}}')" = true ]
   done
 }
 
@@ -142,6 +142,15 @@ migrate: database-owner
 postgres: database-postgres
 proxy: certificate
 EOF
+}
+
+@test "the sign-in engine misses no folder to write into" {
+  local log
+  log=$(docker compose logs keycloak)
+  [[ $log == *"started in"* ]]
+  # It would wait ten seconds for each of these at every start.
+  [[ $log != *ARJUNA048006* ]]
+  [[ $log != *"Read-only file system"* ]]
 }
 
 @test "no password is in a log or in the description of a container" {
