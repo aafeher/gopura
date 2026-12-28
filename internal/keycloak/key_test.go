@@ -13,7 +13,7 @@ import (
 
 func TestAWrongInstallationKeyIsRefused(t *testing.T) {
 	for _, key := range []string{"", "secret", strings.Repeat("a", 63), strings.Repeat("a", 62), strings.Repeat("g", 64)} {
-		if _, err := newSigner(key); err == nil {
+		if _, err := newSigner(key, servicePurpose); err == nil {
 			t.Errorf("newSigner(%q) = nil, want an error", key)
 		} else if key != "" && strings.Contains(err.Error(), key) {
 			t.Errorf("error = %v, want it without the key", err)
@@ -22,18 +22,20 @@ func TestAWrongInstallationKeyIsRefused(t *testing.T) {
 }
 
 // Another derivation would lock every installation out of its sign-in engine.
-func TestTheSigningKeyStaysTheSame(t *testing.T) {
-	s, err := newSigner(strings.Repeat("ab", 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "wIuU0_qNd3g2-7KY"; s.id != want {
-		t.Errorf("key = %s, want %s", s.id, want)
+func TestTheSigningKeysStayTheSame(t *testing.T) {
+	for purpose, want := range map[string]string{servicePurpose: "wIuU0_qNd3g2-7KY", portalPurpose: "5h5YlctRqrhnpvjE"} {
+		s, err := newSigner(strings.Repeat("ab", 32), purpose)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.id != want {
+			t.Errorf("key for %s = %s, want %s", purpose, s.id, want)
+		}
 	}
 }
 
 func TestAnAssertionIsSignedAndShort(t *testing.T) {
-	s, err := newSigner(strings.Repeat("ab", 32))
+	s, err := newSigner(strings.Repeat("ab", 32), servicePurpose)
 	if err != nil {
 		t.Fatal(err)
 	}

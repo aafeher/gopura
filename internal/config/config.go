@@ -36,6 +36,7 @@ var settings = []string{
 	"GOPURA_MAIL_HOST",
 	"GOPURA_MAIL_PORT",
 	"GOPURA_MAIL_USER",
+	"GOPURA_URL",
 }
 
 // These are accepted from files only.
@@ -116,6 +117,8 @@ func LoadHealth(environ []string) (Health, error) {
 
 // Config holds the settings of the portal.
 type Config struct {
+	// URL is the address of the portal in the browser, without a slash at the end.
+	URL string
 	// Listen is the address for the proxy.
 	Listen string
 	// InternalListen is the address for health checks. It must not be reachable from outside.
@@ -131,6 +134,7 @@ type Config struct {
 func Load(environ []string) (Config, error) {
 	r := newReader(environ)
 	c := Config{
+		URL:            r.publicURL(),
 		Listen:         r.address("GOPURA_LISTEN", "127.0.0.1:8080"),
 		InternalListen: r.internalListen(),
 		Database:       r.database(),
@@ -320,6 +324,41 @@ func (r *reader) keycloak() Keycloak {
 	}
 	k.URL = value
 	return k
+}
+
+// Only what a browser sends back unchanged: small letters, names with other letters in their "xn--" form, no zero before
+// the port.
+var publicAddress = regexp.MustCompile(`^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[1-9][0-9]{0,4})?$`)
+
+// publicURL reads the address for browsers. It must look exactly as browsers send it, because it is compared.
+func (r *reader) publicURL() string {
+	const name = "GOPURA_URL"
+	value, ok := r.text(name)
+	if !ok {
+		if _, given := r.values[name]; !given && r.values[name+fileSuffix] == "" {
+			r.fail("%s: not set", name)
+		}
+		return ""
+	}
+	u, err := url.Parse(value)
+	if err != nil || !publicAddress.MatchString(value) || !usablePort(u.Port()) ||
+		(u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		// Without the value, because somebody may have put a password there.
+		r.fail("%s: not an address like https://gopura.example.org, in small letters and without anything behind the name", name)
+		return ""
+	}
+	// Browsers keep a protected cookie without TLS only there.
+	if u.Scheme == "http" && u.Hostname() != "localhost" {
+		r.fail("%s: must begin with https://, http:// works only for localhost", name)
+		return ""
+	}
+	return value
+}
+
+// usablePort accepts no port too.
+func usablePort(port string) bool {
+	number, err := strconv.Atoi(port)
+	return port == "" || (err == nil && number > 0 && number < 1<<16)
 }
 
 var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*$`)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,14 +29,17 @@ func withDatabase(t *testing.T, environ ...string) []string {
 	return append(environ, "GOPURA_DATABASE_URL="+databaseURL, "GOPURA_DATABASE_PASSWORD_FILE="+writeFile(t, "hunter2\n"))
 }
 
-const keycloakURL = "http://keycloak:8080"
+const (
+	keycloakURL = "http://keycloak:8080"
+	portalURL   = "https://gopura.example.org"
+)
 
 var installation = strings.Repeat("0f", 32)
 
 // withEverything adds the settings that the portal needs.
 func withEverything(t *testing.T, environ ...string) []string {
 	t.Helper()
-	return append(withDatabase(t, environ...), "GOPURA_KEYCLOAK_URL="+keycloakURL,
+	return append(withDatabase(t, environ...), "GOPURA_KEYCLOAK_URL="+keycloakURL, "GOPURA_URL="+portalURL,
 		"GOPURA_KEY_FILE="+writeFile(t, installation+"\n"), "GOPURA_KEYCLOAK_SETUP_SECRET_FILE="+writeFile(t, "hunter3\n"))
 }
 
@@ -144,7 +148,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -161,7 +165,7 @@ func TestLoadValuesAndFiles(t *testing.T) {
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -410,5 +414,50 @@ func TestLoadRefusesAWrongMailServer(t *testing.T) {
 				t.Errorf("error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestLoadRefusesTheAddressOfThePortal(t *testing.T) {
+	for name, address := range map[string]string{ //nolint:gosec // Not a password of anything.
+		"no TLS": "http://gopura.example.org", "another host": "http://localhost.example.org", "other scheme": "ftp://localhost",
+		"no scheme": "gopura.example.org", "no host": "https://", "empty port": "https://gopura.example.org:",
+		"slash": "https://gopura.example.org/", "path": "https://gopura.example.org/portal", "query": "https://gopura.example.org?hunter4",
+		"fragment": "https://gopura.example.org#a", "password": "https://me:hunter4@gopura.example.org",
+		"large letters": "https://Gopura.example.org", "usual port": "https://gopura.example.org:443",
+		"other letters": "https://münchen.example", "zero first": "https://gopura.example.org:0443", "port 0": "https://gopura.example.org:0",
+		"large port": "https://gopura.example.org:65536", "star": "https://*.example.org", "two dots": "https://a..b",
+	} {
+		t.Run(name, func(t *testing.T) {
+			environ := withEverything(t)
+			for i, variable := range environ {
+				if strings.HasPrefix(variable, "GOPURA_URL=") {
+					environ[i] = "GOPURA_URL=" + address
+				}
+			}
+			_, err := Load(environ)
+			if err == nil || !strings.Contains(err.Error(), "GOPURA_URL") {
+				t.Fatalf("error = %v, want it to name GOPURA_URL", err)
+			}
+			if strings.Contains(err.Error(), "hunter4") {
+				t.Errorf("error %q contains a password", err)
+			}
+		})
+	}
+}
+
+func TestLoadReadsTheAddressOfThePortal(t *testing.T) {
+	for _, address := range []string{portalURL, "https://gopura.example.org:8443", "https://xn--mnchen-3ya.example:65535", "http://localhost:8000"} {
+		cfg, err := Load(append(withDatabase(t), "GOPURA_URL="+address, "GOPURA_KEYCLOAK_URL="+keycloakURL,
+			"GOPURA_KEY_FILE="+writeFile(t, installation), "GOPURA_KEYCLOAK_SETUP_SECRET_FILE="+writeFile(t, "x")))
+		if err != nil || cfg.URL != address {
+			t.Errorf("URL = %q, %v, want %q", cfg.URL, err, address)
+		}
+	}
+}
+
+func TestLoadNeedsTheAddressOfThePortal(t *testing.T) {
+	environ := slices.DeleteFunc(withEverything(t), func(variable string) bool { return strings.HasPrefix(variable, "GOPURA_URL=") })
+	if _, err := Load(environ); err == nil || !strings.Contains(err.Error(), "GOPURA_URL: not set") {
+		t.Errorf("error = %v, want it to name GOPURA_URL", err)
 	}
 }

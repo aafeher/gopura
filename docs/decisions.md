@@ -113,7 +113,7 @@ A mistake in the portal must not be able to change tables or the log.
 ### D-23 One key for the portal, with others derived from it
 
 The portal must prove itself to the sign-in engine, and later encrypt secrets. One random file is easier to keep and to restore than several keys, and `setup.sh` can make it without OpenSSL.
-**Consequence:** `internal/keycloak` derives an ES256 key with HKDF-SHA-256. The derivation never changes, a test guards it. A lost file is replaced as `docs/operations.md` describes.
+**Consequence:** `internal/secret` derives a key for every purpose with HKDF-SHA-256: two ES256 keys for the sign-in engine and one for encryption in the database. The derivations never change, tests guard them. A lost file is replaced as `docs/operations.md` describes.
 
 ### D-24 The emergency administrator exists only while it is needed
 

@@ -92,7 +92,7 @@ docker_step run --detach --name "$name-engine" --network "$name" --publish "127.
 until_works "$name-engine" curl --disable --noproxy '*' --fail --silent "http://127.0.0.1:$((port + 1))/realms/master"
 
 env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/app" \
-  GOPURA_KEYCLOAK_URL="http://127.0.0.1:$((port + 1))" GOPURA_KEY_FILE="$work/key" \
+  GOPURA_URL="http://localhost:$port" GOPURA_KEYCLOAK_URL="http://127.0.0.1:$((port + 1))" GOPURA_KEY_FILE="$work/key" \
   GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$work/setup" \
   GOPURA_MAIL_HOST=mail GOPURA_MAIL_PORT=1025 GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
   GOPURA_LISTEN="127.0.0.1:$((port + 2))" GOPURA_INTERNAL_LISTEN="127.0.0.1:$((port + 3))" bin/gopura serve >&2 &

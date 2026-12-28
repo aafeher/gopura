@@ -1,0 +1,28 @@
+-- name: SavePerson :one
+-- Adds a person at the first sign-in, and takes over changed names at every later one.
+insert into person (keycloak_user_id, username, email, display_name, updated_at)
+values (@keycloak_user_id, @username, sqlc.narg(email), @display_name, @now)
+on conflict (keycloak_user_id) do update
+set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at
+returning id;
+
+-- name: AddSession :exec
+insert into session (token_hash, person_id, keycloak_session_id, tokens_encrypted, signed_in_at, last_seen_at, expires_at)
+values (@token_hash, @person_id, @keycloak_session_id, @tokens_encrypted, @signed_in_at, @now, @expires_at);
+
+-- name: OpenSession :one
+-- A session that has ended, or was not used for too long, is like none.
+select s.person_id, p.display_name, s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
+from session s join person p on p.id = s.person_id
+where s.token_hash = @token_hash and s.ended_at is null and s.expires_at > @now and s.last_seen_at > @idle_since;
+
+-- name: TouchSession :exec
+-- Never backwards, because requests can overtake each other.
+update session set last_seen_at = @now where token_hash = @token_hash and ended_at is null and last_seen_at < @now;
+
+-- name: EndSession :exec
+update session set ended_at = @now::timestamptz, tokens_encrypted = null where token_hash = @token_hash and ended_at is null;
+
+-- name: EndSessionsOfEngine :exec
+update session set ended_at = @now::timestamptz, tokens_encrypted = null
+where keycloak_session_id = @keycloak_session_id and ended_at is null;

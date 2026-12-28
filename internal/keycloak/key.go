@@ -3,16 +3,21 @@ package keycloak
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math/big"
 	"time"
+
+	"github.com/aafeher/gopura/internal/secret"
+)
+
+// What the keys are for. Another text is another key, and locks every installation out of its sign-in engine.
+const (
+	servicePurpose = "gopura/keycloak/service-account/es256/1"
+	portalPurpose  = "gopura/keycloak/portal/es256/1"
 )
 
 // signer proves to the engine who the portal is, with private_key_jwt and ES256.
@@ -24,14 +29,10 @@ type signer struct {
 }
 
 // newSigner derives the signing key from the key of the installation, so that there is only one secret to keep.
-func newSigner(installationKey string) (*signer, error) {
-	seed, err := hex.DecodeString(installationKey)
-	if err != nil || len(seed) != 32 {
-		return nil, errors.New("the key of the installation is not 64 hexadecimal digits")
-	}
+func newSigner(installationKey, purpose string) (*signer, error) {
 	// A private key is a number from 1 to n-1. FIPS 186-5, A.2.1: 128 bits more than needed, so that the remainder
 	// prefers no number.
-	material, err := hkdf.Key(sha256.New, seed, nil, "gopura/keycloak/service-account/es256/1", 48)
+	material, err := secret.Derive(installationKey, purpose, 48)
 	if err != nil {
 		return nil, fmt.Errorf("derive the signing key: %w", err)
 	}
@@ -53,6 +54,12 @@ func newSigner(installationKey string) (*signer, error) {
 		"kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": id,
 		"x": encode(point[1:33]), "y": encode(point[33:]),
 	}}, nil
+}
+
+// keys is the public half as the engine wants it.
+func (s *signer) keys() (string, error) {
+	content, err := json.Marshal(object{"keys": []object{s.jwk}})
+	return string(content), err
 }
 
 func encode(content []byte) string { return base64.RawURLEncoding.EncodeToString(content) }

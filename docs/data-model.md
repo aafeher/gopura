@@ -4,7 +4,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ## Conventions
 
-- Primary keys are UUIDv7. Times are `timestamptz` in UTC. Dates chosen by people are stored with the meaning "until the end of this day" in the organization's time zone.
+- Primary keys are UUIDv7, except for `session`, whose key is the hash of the ID in the cookie. Times are `timestamptz` in UTC. Dates chosen by people are stored with the meaning "until the end of this day" in the organization's time zone.
 - Fixed values are `text` with a `check` constraint, not database enums.
 - Every table has `created_at`. Tables that can be edited have `updated_at` and `version` for optimistic locking.
 - Texts entered by administrators in several languages are `jsonb`, keyed by language tag. The default language is required.
@@ -31,6 +31,8 @@ Empty fields have a meaning:
 - `approver_id`: filled only if `approver_kind` is `person`.
 - `on_behalf_of_id`: filled only if a deputy decided.
 
+A person is added at the first sign-in. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
+
 ### Process
 
 | Table            | Main columns                                                                                                                                                                                      |
@@ -52,10 +54,12 @@ Empty fields have a meaning:
 
 ### Technical
 
-| Table     | Main columns                                                                                |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `session` | `token_hash`, `person_id`, `tokens_encrypted`, `signed_in_at`, `last_seen_at`, `expires_at` |
-| `setting` | `key`, `value`, `value_encrypted`, `updated_by_id`                                          |
+| Table     | Main columns                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `session` | `token_hash`, `person_id`, `keycloak_session_id`, `tokens_encrypted`, `signed_in_at`, `last_seen_at`, `expires_at`, `ended_at` |
+| `setting` | `key`, `value`, `value_encrypted`, `updated_by_id`                                                                             |
+
+`signed_in_at` is when the person proved who they are, which can be before the session began. An ended session has `ended_at` and no tokens.
 
 The job queue and the migration tool add their own tables.
 

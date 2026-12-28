@@ -108,7 +108,7 @@ Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `acc
 ## The Keycloak boundary
 
 - `internal/keycloak` offers a small interface in our own terms: ensure realm, manage people, groups, membership and clients, end sessions, read events. About ten operations.
-- Realm settings are applied by code at every start. They are compared and corrected, never imported from an export file. `realmSettings` in `internal/keycloak/realm.go` lists them.
+- Realm settings are applied by code at every start. They are compared and corrected, never imported from an export file. `realmSettings` in `internal/keycloak/realm.go` lists them, and `correctPortal` those of the portal as an application.
 - The portal starts without Keycloak and repeats the setup until it succeeds.
 - The display name of the realm is "Gopura". It appears in page titles and e-mails.
 - The theme extends the bundled one with styles, images and texts. **Page templates are not copied or edited**, because they change between releases.

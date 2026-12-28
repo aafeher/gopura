@@ -13,7 +13,7 @@ fi
 address=http://localhost:$port
 export PORTAL_PORT=$((port + 1)) HEALTH_PORT=$((port + 2)) VITE_PORT=$((port + 3))
 export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5)) MAIL_PORT=$((port + 6))
-export STATE=$PWD/.dev
+export STATE=$PWD/.dev ADDRESS=$address
 
 # The data belongs to this checkout, like the passwords in .dev.
 project=gopura-dev-$(printf '%s' "$PWD" | cksum | cut -d ' ' -f 1)
