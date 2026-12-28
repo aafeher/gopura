@@ -42,6 +42,7 @@ type NewSession struct {
 type Session struct {
 	PersonID        string
 	DisplayName     string
+	Administrator   bool
 	TokensEncrypted []byte
 	SignedInAt      time.Time
 	LastSeenAt      time.Time
@@ -52,14 +53,7 @@ type Session struct {
 func (s *Store) StartSession(ctx context.Context, person Person, session NewSession, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		var email *string
-		if person.Email != "" {
-			email = &person.Email
-		}
-		id, err := queries.SavePerson(ctx, generated.SavePersonParams{
-			KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email,
-			DisplayName: cmp.Or(person.DisplayName, person.Username), Now: now,
-		})
+		id, err := savePerson(ctx, queries, person, now)
 		if err != nil {
 			return err
 		}
@@ -72,6 +66,17 @@ func (s *Store) StartSession(ctx context.Context, person Person, session NewSess
 		return fmt.Errorf("start a session: %w", err)
 	}
 	return nil
+}
+
+func savePerson(ctx context.Context, queries *generated.Queries, person Person, now time.Time) (string, error) {
+	var email *string
+	if person.Email != "" {
+		email = &person.Email
+	}
+	return queries.SavePerson(ctx, generated.SavePersonParams{
+		KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email,
+		DisplayName: cmp.Or(person.DisplayName, person.Username), Now: now,
+	})
 }
 
 // OpenSession returns a session that is not over and was used within the idle time. Otherwise the error is ErrNoSession.

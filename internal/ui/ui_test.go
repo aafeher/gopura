@@ -10,15 +10,17 @@ import (
 	"testing/fstest"
 )
 
+const builtPage = `<!doctype html><html lang="en"><head>`
+
 var built = fstest.MapFS{
-	"index.html":      {Data: []byte("<!doctype html>")},
+	"index.html":      {Data: []byte(builtPage)},
 	"theme.js":        {Data: []byte("theme")},
 	"assets/a-123.js": {Data: []byte("code")},
 }
 
 func request(t *testing.T, method, path, etag string) *httptest.ResponseRecorder {
 	t.Helper()
-	h, err := New(built)
+	h, err := New(built, `hu"`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +33,8 @@ func request(t *testing.T, method, path, etag string) *httptest.ResponseRecorder
 
 func TestAnswers(t *testing.T) {
 	const (
+		// Escaped: the setting is checked, but this must not depend on it.
+		page    = `<!doctype html><html lang="en" data-default-language="hu&#34;"><head>`
 		check   = "no-cache"
 		forever = "public, max-age=31536000, immutable"
 		html    = "text/html; charset=utf-8"
@@ -40,10 +44,10 @@ func TestAnswers(t *testing.T) {
 		status                   int
 		body, contentType, cache string
 	}{
-		"/":                      {200, "<!doctype html>", html, check},
-		"/index.html":            {200, "<!doctype html>", html, check},
-		"/approvals/42":          {200, "<!doctype html>", html, check},
-		"/people/a.person@x.org": {200, "<!doctype html>", html, check},
+		"/":                      {200, page, html, check},
+		"/index.html":            {200, page, html, check},
+		"/approvals/42":          {200, page, html, check},
+		"/people/a.person@x.org": {200, page, html, check},
 		"/theme.js":              {200, "theme", script, check},
 		"/assets/a-123.js":       {200, "code", script, forever},
 		"/assets/a-122.js":       {404, "404 page not found\n", "text/plain; charset=utf-8", ""},
@@ -88,14 +92,14 @@ func TestWithoutABuild(t *testing.T) {
 	for name, files := range map[string]fs.FS{
 		"no folder": missing, "nothing": fstest.MapFS{}, "no page": fstest.MapFS{"theme.js": {}},
 	} {
-		if _, err := New(files); !errors.Is(err, ErrNotBuilt) {
+		if _, err := New(files, "en"); !errors.Is(err, ErrNotBuilt) {
 			t.Errorf("%s: %v, want ErrNotBuilt", name, err)
 		}
 	}
 }
 
 func TestAFileOfUnknownTypeIsRefused(t *testing.T) {
-	_, err := New(fstest.MapFS{"index.html": {}, "photo.xyz": {}})
+	_, err := New(fstest.MapFS{"index.html": {Data: []byte(builtPage)}, "photo.xyz": {}}, "en")
 	if err == nil || !strings.Contains(err.Error(), "photo.xyz") {
 		t.Errorf("error = %v, want the name of the file", err)
 	}
@@ -120,5 +124,11 @@ func TestSecure(t *testing.T) {
 		if got := w.Header().Get("Permissions-Policy"); !strings.Contains(got, feature) {
 			t.Errorf("Permissions-Policy = %q, want %s", got, feature)
 		}
+	}
+}
+
+func TestAPageWithoutAPlaceForTheLanguageIsRefused(t *testing.T) {
+	if _, err := New(fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "hu"); err == nil {
+		t.Error("no error, and nobody would notice that the setting does nothing")
 	}
 }

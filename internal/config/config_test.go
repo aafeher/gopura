@@ -124,6 +124,7 @@ func TestLoadRefuses(t *testing.T) {
 		"port that is no number": {[]string{"GOPURA_LISTEN=localhost:http"}, "GOPURA_LISTEN"},
 		"port out of range":      {[]string{"GOPURA_INTERNAL_LISTEN=:65536"}, "GOPURA_INTERNAL_LISTEN"},
 		"same address twice":     {[]string{"GOPURA_LISTEN=:80", "GOPURA_INTERNAL_LISTEN=:80"}, "must differ"},
+		"unknown language":       {[]string{"GOPURA_LANGUAGE=de"}, "none of en, hu"},
 		"unknown log level":      {[]string{"GOPURA_LOG_LEVEL=loud"}, "GOPURA_LOG_LEVEL"},
 		"empty value":            {[]string{"GOPURA_LOG_LEVEL="}, "empty"},
 		"unknown setting":        {[]string{"GOPURA_LISTN=:80"}, "GOPURA_LISTN"},
@@ -162,7 +163,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo, Language: "en"}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -173,13 +174,14 @@ func TestLoadValuesAndFiles(t *testing.T) {
 		"GOPURA_LISTEN=[::]:80",
 		"GOPURA_INTERNAL_LISTEN_FILE="+writeFile(t, ":81\n"),
 		"GOPURA_LOG_LEVEL=debug",
+		"GOPURA_LANGUAGE=hu",
 	))
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug, Language: "hu"}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -473,5 +475,78 @@ func TestLoadNeedsTheAddressOfThePortal(t *testing.T) {
 	environ := slices.DeleteFunc(withEverything(t), func(variable string) bool { return strings.HasPrefix(variable, "GOPURA_URL=") })
 	if _, err := Load(environ); err == nil || !strings.Contains(err.Error(), "GOPURA_URL: not set") {
 		t.Errorf("error = %v, want it to name GOPURA_URL", err)
+	}
+}
+
+// The languages that are translated are those that can be chosen.
+func TestTheLanguagesAreThoseOfTheTexts(t *testing.T) {
+	folders, err := os.ReadDir("../../locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var languages []string
+	for _, folder := range folders {
+		if folder.IsDir() {
+			languages = append(languages, folder.Name())
+		}
+	}
+	if !slices.Equal(languages, Languages) {
+		t.Errorf("Languages = %q, but the texts are in %q", Languages, languages)
+	}
+}
+
+func administrator(t *testing.T, changed, to string) []string {
+	t.Helper()
+	values := map[string]string{"USERNAME": "jane", "EMAIL": "jane@example.org", "GIVEN_NAME": "Jane", "FAMILY_NAME": "Doe Smith"}
+	if changed != "" {
+		values[changed] = to
+	}
+	environ := []string{"GOPURA_ADMINISTRATOR_PASSWORD_FILE=" + writeFile(t, "hunter5")}
+	for name, value := range values {
+		if value != "missing" {
+			environ = append(environ, "GOPURA_ADMINISTRATOR_"+name+"="+value)
+		}
+	}
+	return withEverything(t, environ...)
+}
+
+func TestLoadRefusesHalfAnAdministrator(t *testing.T) {
+	for _, test := range [][2]string{
+		{"USERNAME", "missing"},
+		{"EMAIL", "missing"},
+		{"GIVEN_NAME", "missing"},
+		{"FAMILY_NAME", "missing"},
+		{"USERNAME", ""},
+		{"USERNAME", "Hunter6"},
+		{"USERNAME", "hunter6@x"},
+		{"USERNAME", "x6"},
+		{"EMAIL", "hunter6"},
+		{"EMAIL", "Hunter6 <a@example.org>"},
+	} {
+		_, err := Load(administrator(t, test[0], test[1]))
+		if err == nil || !strings.Contains(err.Error(), "GOPURA_ADMINISTRATOR_"+test[0]) {
+			t.Errorf("%q: error = %v, want it to name the setting", test, err)
+		} else if strings.Contains(strings.ToLower(err.Error()), "hunter6") {
+			t.Errorf("%q: error %q contains personal data", test, err)
+		}
+	}
+}
+
+func TestLoadReadsTheAdministrator(t *testing.T) {
+	got, err := Load(administrator(t, "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := got.Administrator
+	if a.Username != "jane" || a.Email != "jane@example.org" || a.GivenName != "Jane" || a.FamilyName != "Doe Smith" || a.Password.Reveal() != "hunter5" {
+		t.Errorf("administrator = %+v", a)
+	}
+}
+
+// Every installation has the file, and an empty one must not stop the portal.
+func TestThePasswordAloneMakesNoAdministrator(t *testing.T) {
+	got, err := Load(withEverything(t, "GOPURA_ADMINISTRATOR_PASSWORD_FILE="+writeFile(t, "")))
+	if err != nil || got.Administrator != (Administrator{}) {
+		t.Errorf("Load() = %+v, %v", got.Administrator, err)
 	}
 }

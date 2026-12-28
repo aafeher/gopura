@@ -78,14 +78,20 @@ services:
       GOPURA_URL: https://${GOPURA_HOST:?}
       GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
       GOPURA_KEY_FILE: /run/secrets/portal-key
+      GOPURA_ADMINISTRATOR_PASSWORD_FILE: /run/secrets/administrator-password
       # Without a value: what is not in .env does not get into the container either.
+      GOPURA_LANGUAGE:
+      GOPURA_ADMINISTRATOR_USERNAME:
+      GOPURA_ADMINISTRATOR_GIVEN_NAME:
+      GOPURA_ADMINISTRATOR_FAMILY_NAME:
+      GOPURA_ADMINISTRATOR_EMAIL:
       GOPURA_MAIL_HOST:
       GOPURA_MAIL_PORT:
       GOPURA_MAIL_ENCRYPTION:
       GOPURA_MAIL_USER:
       GOPURA_MAIL_FROM:
     # It waits for the sign-in engine by itself, and works without it.
-    secrets: [database-app, keycloak-setup, portal-key]
+    secrets: [administrator-password, database-app, keycloak-setup, portal-key]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -189,6 +195,7 @@ volumes:
   database:
 
 secrets:
+  administrator-password: { file: ./secrets/administrator-password }
   database-postgres: { file: ./secrets/database-postgres }
   database-owner: { file: ./secrets/database-owner }
   database-app: { file: ./secrets/database-app }

@@ -477,3 +477,18 @@ func TestCleaningStopsWithThePortal(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestTheRoleOfThePersonCounts(t *testing.T) {
+	p := newPortal(t)
+	p.signIn()
+	for _, statement := range []string{"", "insert into portal_role (person_id, role) select id, 'administrator' from person"} {
+		if _, err := storetest.Connect(t, p.db.App).Exec(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+		// The next request already.
+		current, err := p.sessions.find(t.Context(), p.cookies["__Host-gopura-session"])
+		if err != nil || current == nil || current.administrator != (statement != "") {
+			t.Errorf("after %q: %+v, %v", statement, current, err)
+		}
+	}
+}

@@ -16,6 +16,10 @@ Prepares an installation. Asks for every answer that is not given as an option.
   --key-file FILE           with own: the private key, as PEM
   --trusted-proxy ADDRESS   with behind-proxy: address or network of the proxy that handles TLS. "local" if it runs on
                             this server, outside of a container
+  --language TAG            language for whoever has not chosen one, for example en
+  --administrator-username NAME, --administrator-given-name NAME, --administrator-family-name NAME,
+  --administrator-email ADDRESS
+                            the first administrator. The password for the first sign-in is made by this script.
   --mail-host NAME          mail server, or "none" to go without one for now
   --mail-encryption TYPE    starttls, tls or none
   --mail-port PORT          port of the mail server, 587, 465 or 25 depending on the encryption
@@ -31,7 +35,8 @@ fail() {
   exit 1
 }
 
-host="" certificate="" certificate_file="" key_file="" trusted_proxy=""
+host="" certificate="" certificate_file="" key_file="" trusted_proxy="" language=""
+administrator_username="" administrator_given_name="" administrator_family_name="" administrator_email=""
 mail_host="" mail_encryption="" mail_port="" mail_user="" mail_password_file="" mail_from=""
 while (($# > 0)); do
   case $1 in
@@ -40,7 +45,8 @@ while (($# > 0)); do
     exit 0
     ;;
   --host | --certificate | --certificate-file | --key-file | --trusted-proxy | --mail-host | --mail-encryption | \
-    --mail-port | --mail-user | --mail-password-file | --mail-from)
+    --mail-port | --mail-user | --mail-password-file | --mail-from | --language | --administrator-username | \
+    --administrator-given-name | --administrator-family-name | --administrator-email)
     [[ -n ${2:-} ]] || fail "$1 needs a value." "./setup.sh --help lists the options."
     name=${1#--}
     printf -v "${name//-/_}" '%s' "$2"
@@ -92,8 +98,10 @@ ask() {
   printf -v "$variable" '%s' "$given"
 }
 
-# The checks print what is wrong, or nothing.
+# The checks print what is wrong, or nothing. They run in a process of their own. LC_ALL keeps "a-z" to the 26 letters: in
+# many languages it contains others too.
 check_host() {
+  LC_ALL=C
   local label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
   if [[ $1 =~ ^[0-9.]+$ || ! $1 =~ ^$label(\.$label)*$ || ${#1} -gt 253 ]]; then
     echo "\"$1\" is not a host name like gopura.example.org. Leave out https:// and the port, and use small letters."
@@ -134,6 +142,7 @@ check_addresses() {
 }
 
 check_mail_host() {
+  LC_ALL=C
   local label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?'
   if [[ ! $1 =~ ^$label(\.$label)*$ ]]; then
     echo "\"$1\" is not a host name like mail.example.org. Leave out smtp:// and the port."
@@ -156,10 +165,39 @@ check_mail_user() {
   if [[ $1 == *[[:space:]\"\'\$\#\\]* ]]; then echo "The user name contains a space or one of \" ' \$ # \\."; fi
 }
 
-check_mail_from() {
-  local label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?' name='[A-Za-z0-9_%+-]+'
-  if [[ ! $1 =~ ^$name(\.$name)*@$label(\.$label)*$ ]]; then
-    echo "\"$1\" is not an address like gopura@example.org."
+check_mail_from() { check_email "$1" gopura@example.org; }
+check_email() {
+  LC_ALL=C
+  local label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?' name='[A-Za-z0-9_%+-]+' before=${1%@*}
+  if [[ ! $1 =~ ^$name(\.$name)*@$label(\.$label)*$ || ${#before} -gt 64 ]]; then
+    echo "\"$1\" is not an address like ${2:-jane@example.org}."
+  fi
+}
+
+# The languages are the folders with texts.
+languages=""
+for folder in locales/*/; do
+  folder=${folder%/}
+  languages+=${languages:+, }${folder##*/}
+done
+check_language() {
+  if [[ ", $languages, " != *", $1, "* || $1 == *,* ]]; then echo "\"$1\" is none of $languages."; fi
+}
+
+# The portal and the sign-in engine have the same rules.
+check_username() {
+  LC_ALL=C
+  if [[ ! $1 =~ ^[a-z0-9][a-z0-9._-]+[a-z0-9]$ || ${#1} -gt 255 ]]; then
+    echo "\"$1\" is not a user name like jane.doe: at least three small letters, digits, dots, hyphens or underscores."
+  fi
+}
+
+check_name() {
+  # The sign-in engine refuses most of these, and Docker Compose would replace or cut the others.
+  local wrong='[][:cntrl:]<>&"$%!#?;*~/\\|^=[{}()]'
+  # Apart from the others: without UTF-8 a list would contain its bytes, and they occur in letters.
+  if [[ $1 =~ $wrong || $1 == *§* || $1 == \'* || $1 != *[![:space:]]* || $1 == [[:space:]]* || $1 == *[[:space:]] || ${#1} -gt 255 ]]; then
+    echo "\"$1\" cannot be a name here. Leave out signs like \" \$ # & / and spaces at the ends."
   fi
 }
 
@@ -252,6 +290,22 @@ if [[ $certificate == own ]]; then
   fi
 elif [[ -n $certificate_file$key_file ]]; then
   fail "--certificate-file and --key-file belong only to the type own, but this is $certificate."
+fi
+
+# Nobody is asked in an automated installation that does not name it.
+if [[ ! -t 0 && -z $language && -z $(setting GOPURA_LANGUAGE) ]]; then language=en; fi
+ask language GOPURA_LANGUAGE --language "Default language ($languages)" check_language en
+
+# Like the mail server, the administrator can be added later in an automated installation.
+if [[ -t 0 || -n $administrator_username$administrator_given_name$administrator_family_name$administrator_email ]] ||
+  { [[ -f .env ]] && grep -q '^GOPURA_ADMINISTRATOR_' .env; }; then
+  if [[ -t 0 && -z $administrator_username && -z $(setting GOPURA_ADMINISTRATOR_USERNAME) ]]; then
+    echo "The first administrator, who then invites everybody else:"
+  fi
+  ask administrator_username GOPURA_ADMINISTRATOR_USERNAME --administrator-username "User name" check_username
+  ask administrator_given_name GOPURA_ADMINISTRATOR_GIVEN_NAME --administrator-given-name "Given name" check_name
+  ask administrator_family_name GOPURA_ADMINISTRATOR_FAMILY_NAME --administrator-family-name "Family name" check_name
+  ask administrator_email GOPURA_ADMINISTRATOR_EMAIL --administrator-email "E-mail address" check_email
 fi
 
 # The mail server can be added later: without one, only what needs an e-mail does not work. So nobody is asked in an
@@ -392,6 +446,10 @@ for name in database-postgres database-owner database-app database-keycloak keyc
     create "secrets/$name" 644 < <(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
   fi
 done
+# Works once. Short enough to be typed: 96 random bits in groups of six.
+if [[ ! -s secrets/administrator-password ]]; then
+  create secrets/administrator-password 644 < <(od -An -N12 -tx1 /dev/urandom | tr -d ' \n' | sed 's/....../&-/g;s/-$//')
+fi
 # Two of them again, in the form that the sign-in engine reads. The portal uses the temporary access once, to make its
 # own, and removes it.
 keycloak_conf="db-password=$(<secrets/database-keycloak)
@@ -456,6 +514,14 @@ add GOPURA_HTTPS_PORT "${https_port:-443}" "The same for HTTPS."
 add GOPURA_SUBNET "$subnet" "Network between the services. Change it if your network uses the same addresses." \
   "If its first address is in GOPURA_TRUSTED_PROXY, change it there too."
 add GOPURA_PROXY_USER "$proxy_user" "User and group that own data/proxy and secrets/certificate."
+add GOPURA_LANGUAGE "$language" "Language for whoever has not chosen one: $languages."
+new_administrator=no
+if [[ -n $administrator_username && -z $(setting GOPURA_ADMINISTRATOR_USERNAME) ]]; then new_administrator=yes; fi
+add GOPURA_ADMINISTRATOR_USERNAME "$administrator_username" \
+  "The first administrator. The portal reads this only as long as there has never been one."
+add GOPURA_ADMINISTRATOR_GIVEN_NAME "$administrator_given_name" "Given name."
+add GOPURA_ADMINISTRATOR_FAMILY_NAME "$administrator_family_name" "Family name."
+add GOPURA_ADMINISTRATOR_EMAIL "$administrator_email" "E-mail address."
 add GOPURA_MAIL_HOST "$mail_host" "Mail server."
 add GOPURA_MAIL_ENCRYPTION "${mail_host:+$mail_encryption}" "Encryption of the connection to it: starttls, tls or none."
 add GOPURA_MAIL_PORT "${mail_host:+$mail_port}" "Its port."
@@ -482,11 +548,30 @@ Warning: there is no mail server, so nobody can replace a forgotten password, an
 Run ./setup.sh again to add one.
 EOF
 fi
+if [[ -z $administrator_username ]]; then
+  cat >&2 <<'EOF'
+
+Warning: .env names no first administrator, who could invite the others. Run ./setup.sh again in a terminal, or with the options that begin with --administrator.
+EOF
+fi
+sign_in=""
+if [[ $new_administrator == yes ]]; then
+  # A screen is for a person. Everything else may be a log.
+  start_password="in secrets/administrator-password"
+  if [[ -t 1 ]]; then start_password=$(<secrets/administrator-password); fi
+  sign_in="
+Sign in there as the first administrator:
+  User name        $administrator_username
+  Start password   $start_password
+Have your phone ready: you set up an authenticator app, then choose a password of your own. After that the start
+password opens nothing.
+"
+fi
 cat <<EOF
 
 Ready. Next:
   docker compose up --detach --wait     start, the first time takes a few minutes
   https://$host
-$hint
+$sign_in$hint
 Keep a copy of .env and secrets/ in a safe place. Without them the database cannot be opened.
 EOF

@@ -276,7 +276,7 @@ func TestServeLogsJSON(t *testing.T) {
 func TestTheSignInEngineIsTriedUntilItAnswers(t *testing.T) {
 	var log bytes.Buffer
 	attempts := 0
-	setUpSignIn(t.Context(), slog.New(slog.NewTextHandler(&log, nil)), func(context.Context) error {
+	setUpSignIn(t.Context(), slog.New(slog.NewTextHandler(&log, nil)), "It is not ready.", func(context.Context) error {
 		attempts++
 		if attempts < 4 {
 			return errors.New("closed")
@@ -289,8 +289,8 @@ func TestTheSignInEngineIsTriedUntilItAnswers(t *testing.T) {
 	if got := strings.Count(log.String(), "closed"); got != 1 {
 		t.Errorf("the reason is %d times in the log, want once: %s", got, log.String())
 	}
-	if !strings.Contains(log.String(), "engine is ready") {
-		t.Errorf("log = %q, want the good end", log.String())
+	if !strings.Contains(log.String(), "It is not ready. Trying again.") {
+		t.Errorf("log = %q, want what the failure means", log.String())
 	}
 }
 
@@ -307,7 +307,7 @@ func TestTheSignInEngineIsNotWaitedForAtTheEnd(t *testing.T) {
 	tried, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		setUpSignIn(ctx, slog.New(slog.NewTextHandler(closer(tried), nil)), func(context.Context) error {
+		setUpSignIn(ctx, slog.New(slog.NewTextHandler(closer(tried), nil)), "It is not ready.", func(context.Context) error {
 			return errors.New("closed")
 		}, time.Hour)
 	}()
@@ -353,7 +353,7 @@ func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
 // portal is the public handler with a small interface, so that the tests do not need a build.
 func portal(t *testing.T) http.Handler {
 	t.Helper()
-	handler, err := publicHandler(quiet(), nil, fstest.MapFS{"index.html": {Data: []byte("page")}})
+	handler, err := publicHandler(quiet(), nil, fstest.MapFS{"index.html": {Data: []byte(`<html lang="en">`)}}, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestTheSecurityHeadersAreOnEveryPublicAnswer(t *testing.T) {
 
 func TestWithoutTheInterfaceTheAPIStillWorks(t *testing.T) {
 	var log bytes.Buffer
-	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), nil, fstest.MapFS{})
+	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), nil, fstest.MapFS{}, "en")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 | Threat                                      | Main protection                                                                                                  |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Stolen password                             | Passkey or second factor, brute force protection, no password ever reaches the portal                            |
+| Stolen password                             | Passkey or second factor, brute force protection. No password that a person chose ever reaches the portal        |
 | Stolen session cookie                       | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
 | Approving one's own access                  | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested                 |
 | Somebody grants access directly in Keycloak | Admin console closed from outside, daily drift check, admin events in the log                                    |
@@ -21,6 +21,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - **No password form in the portal.** Password change and second factor setup open the sign-in engine and return. If the last sign-in is older than 5 minutes, the engine first asks for the password and the code, or a passkey, again.
 - **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
 - **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
+- **The first administrator** gets a random start password of 96 bits from `setup.sh`, which the portal passes on to the sign-in engine. It is the only password that the portal ever holds, and it only leads to a second factor and a new password. See [operations](operations.md#the-first-administrator).
 - **A forgotten password** is replaced through a link by e-mail, which works once and for 15 minutes. It replaces the password only: afterwards the person signs in with it and the second factor. Otherwise a stolen mailbox would be enough to get in, as it is for an account that has no second factor. The answer says the same whether an account exists or not. Its time can tell the difference, because the engine sends the mail before it answers: the slower the mail server, the clearer. Use one that is close.
 - **Two accounts in the sign-in engine, each with its own key:** the portal signs people in with one that has no rights, and manages the realm with the other, which signs nobody in. The engine sends people back only to one exact address of the portal, and refuses a sign-in without PKCE.
 - **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.

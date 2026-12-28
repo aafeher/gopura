@@ -1,6 +1,8 @@
-/** Returns the first wish that is available, also without its region: "hu-HU" finds "hu". English is the last resort. */
+/**
+ * Returns the first wish that is available, also without its region: "hu-HU" finds "hu". English is the last resort.
+ */
 export function chooseLanguage<Tag extends string>(
-  wishes: readonly (string | null)[],
+  wishes: readonly (string | null | undefined)[],
   available: readonly Tag[],
 ): Tag | "en" {
   for (const wish of wishes) {

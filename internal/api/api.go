@@ -30,6 +30,8 @@ const (
 	permissionPublic
 	// permissionSignedIn allows every person with a session.
 	permissionSignedIn
+	// permissionAdministrator allows those who have this role in the portal.
+	permissionAdministrator
 )
 
 // The key of the permission in the metadata of an operation.
@@ -37,10 +39,11 @@ const permissionKey = "permission"
 
 // session is the person who sends a request.
 type session struct {
-	personID    string
-	displayName string
-	hash        store.TokenHash
-	tokens      []byte // Encrypted.
+	personID      string
+	displayName   string
+	administrator bool
+	hash          store.TokenHash
+	tokens        []byte // Encrypted.
 }
 
 type (
@@ -148,8 +151,8 @@ func failures(op operation, input reflect.Type) []int {
 	if op.permission != permissionPublic {
 		statuses = append(statuses, http.StatusUnauthorized)
 	}
-	if op.method != http.MethodGet {
-		statuses = append(statuses, http.StatusForbidden) // Another origin.
+	if op.method != http.MethodGet || op.permission == permissionAdministrator {
+		statuses = append(statuses, http.StatusForbidden) // Another origin, or a missing role.
 	}
 	_, ours := input.FieldByName("Body")
 	if _, raw := input.FieldByName("RawBody"); ours || raw {
@@ -165,7 +168,7 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 	switch needed {
 	case permissionPublic:
 		next(ctx)
-	case permissionSignedIn:
+	case permissionSignedIn, permissionAdministrator:
 		request, w := humago.Unwrap(ctx)
 		current, err := s.identify(request)
 		if err != nil {
@@ -175,6 +178,10 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 		}
 		if current == nil {
 			fail(codeSessionMissing).write(w)
+			return
+		}
+		if needed == permissionAdministrator && !current.administrator {
+			fail(codeNotAllowed).write(w)
 			return
 		}
 		next(huma.WithValue(ctx, sessionKey{}, current))

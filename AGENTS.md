@@ -37,7 +37,7 @@ If a request or the code contradicts the documents, say so and propose which one
 Breaking one of these is a bug, however good the reason looks:
 
 - Only `internal/keycloak` talks to Keycloak. `internal/access` knows neither HTTP nor SQL nor Keycloak.
-- The portal never receives a password, and the browser never receives a token.
+- The portal never receives a password that a person chose, and the browser never receives a token.
 - Nobody approves their own access, not even as a deputy.
 - A change of access, its log entry and its job are one transaction. External calls come after it.
 - Every route declares a permission. Default is refusal.

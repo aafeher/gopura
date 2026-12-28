@@ -97,7 +97,12 @@ func (q *Queries) EndSessionsOfEngine(ctx context.Context, arg EndSessionsOfEngi
 }
 
 const openSession = `-- name: OpenSession :one
-select s.person_id, p.display_name, s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
+select s.person_id, p.display_name,
+  -- At every request, so that a role that ends counts at once.
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
+  )::boolean as administrator,
+  s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
 from session s join person p on p.id = s.person_id
 where s.token_hash = $1 and s.ended_at is null and s.expires_at > $2 and s.last_seen_at > $3
 `
@@ -111,6 +116,7 @@ type OpenSessionParams struct {
 type OpenSessionRow struct {
 	PersonID        string
 	DisplayName     string
+	Administrator   bool
 	TokensEncrypted []byte
 	SignedInAt      time.Time
 	LastSeenAt      time.Time
@@ -124,6 +130,7 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 	err := row.Scan(
 		&i.PersonID,
 		&i.DisplayName,
+		&i.Administrator,
 		&i.TokensEncrypted,
 		&i.SignedInAt,
 		&i.LastSeenAt,

@@ -40,7 +40,8 @@ EOF
   printf '%s\n' GOPURA_HTTP_PORT=127.0.0.1:0 GOPURA_HTTPS_PORT=127.0.0.1:0 "GOPURA_SUBNET=$GOPURA_SUBNET" >.env
   ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
     --key-file "$BATS_FILE_TMPDIR/key.pem" --mail-host mail.gopura.test --mail-port 1025 --mail-user gopura \
-    --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test </dev/null
+    --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test --language hu --administrator-username jane --administrator-given-name Jane \
+    --administrator-family-name "Doe Smith" --administrator-email jane@gopura.test </dev/null
   install -m 644 "$BATS_FILE_TMPDIR/authority.pem" secrets/authority.pem
   # On a server the image is missing and is built. Here an older one may exist.
   start --build
@@ -142,7 +143,8 @@ sql_keycloak() {
   docker compose exec -T postgres psql --username postgres --dbname keycloak --no-align --tuples-only --command "$1"
 }
 
-accounts() { sql_keycloak "select username from user_entity order by username"; }
+# Without the first administrator of the portal, who has no rights in the engine.
+accounts() { sql_keycloak "select username from user_entity where username <> 'jane' order by username"; }
 
 no_temporary_access() {
   [ "$(sql_keycloak "select count(*) from client where client_id = 'gopura-service'")" = 1 ] &&
@@ -224,6 +226,33 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   forget_password bela
   [[ $(mails) == *'"total":1'*'"Address":"gopura@gopura.test"'* ]]
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
+}
+
+@test "the first administrator signs in with the start password, which works only once" {
+  administrator_exists() {
+    [ "$(sql "select role from portal_role join person on person.id = person_id where username = 'jane'")" = administrator ]
+  }
+  wait_until 60 administrator_exists
+  local page secret start
+  start=$(<secrets/administrator-password)
+  [[ $(browse https://gopura.test/) == *'data-default-language="hu"'* ]]
+  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=$start")
+  session_is 401
+  secret=$(sed -n 's/.*name="totpSecret" value="\([^"]*\)".*/\1/p' <<<"$page")
+  [ -n "$secret" ]
+  page=$(submit "$page" "totp=$(code_for "$secret")" "totpSecret=$secret" "userLabel=")
+  session_is 401
+  submit "$page" "password-new=correct horse battery" "password-confirm=correct horse battery" >/dev/null
+  session_is 200
+
+  rm "$BATS_TEST_TMPDIR/cookies"
+  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=$start")
+  [[ $page == *'name="password"'* ]]
+  # The next start brings nothing back.
+  docker compose restart gopura
+  wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
+  [ "$(sql "select count(*) from portal_role")" = 1 ]
+  [ "$(sql "select count(*) from audit_event")" = 1 ]
 }
 
 @test "a session of the portal ends together with the one in the sign-in engine" {
@@ -375,7 +404,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
 databases: database-app database-keycloak database-owner database-postgres
 emergency: keycloak.conf mail-password
-gopura: database-app keycloak-setup portal-key
+gopura: administrator-password database-app keycloak-setup portal-key
 keycloak: authority.pem keycloak.conf mail-password
 migrate: database-owner
 postgres: database-postgres
@@ -394,7 +423,7 @@ EOF
 
 @test "no password is in a log or in the description of a container" {
   local file
-  for file in secrets/database-* secrets/keycloak-setup secrets/portal-key secrets/mail-password; do
+  for file in secrets/database-* secrets/keycloak-setup secrets/portal-key secrets/mail-password secrets/administrator-password; do
     [ -s "$file" ]
     # shellcheck disable=SC2046 # Every word is one container.
     run ! grep -qF -f "$file" <(

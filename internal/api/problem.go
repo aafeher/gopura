@@ -15,6 +15,7 @@ type Code string
 // codeRefused stands for every status without a code of its own.
 const (
 	codeForeignOrigin   Code = "request.foreign_origin"
+	codeNotAllowed      Code = "request.not_allowed"
 	codeInvalid         Code = "request.invalid"
 	codeMalformed       Code = "request.malformed"
 	codeNotFound        Code = "request.not_found"
@@ -34,6 +35,7 @@ var codes = []struct {
 	{codeForeignOrigin, http.StatusForbidden},
 	{codeInvalid, http.StatusUnprocessableEntity},
 	{codeMalformed, http.StatusBadRequest},
+	{codeNotAllowed, http.StatusForbidden},
 	{codeNotFound, http.StatusNotFound},
 	{codeRefused, http.StatusBadRequest},
 	{codeTimeout, http.StatusRequestTimeout},

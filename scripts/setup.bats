@@ -7,7 +7,7 @@ setup() {
   top=$BATS_TEST_TMPDIR/checkout
   mkdir -p "$top" "$BATS_TEST_TMPDIR/bin"
   cp "$BATS_TEST_DIRNAME/../setup.sh" "$top/"
-  mkdir -p "$top/deploy/proxy" "$top/deploy/postgres"
+  mkdir -p "$top/deploy/proxy" "$top/deploy/postgres" "$top/locales/en" "$top/locales/hu"
   cp "$BATS_TEST_DIRNAME/../deploy/proxy/Caddyfile" "$top/deploy/proxy/"
   cp "$BATS_TEST_DIRNAME/../deploy/postgres/init.sh" "$top/deploy/postgres/"
   # Docker answers. A file named like a volume makes that volume exist.
@@ -103,9 +103,10 @@ EOF
   rights data 700
 
   local name password all="" shown=$output
-  for name in database-postgres database-owner database-app database-keycloak keycloak-setup portal-key; do
+  for name in database-postgres database-owner database-app database-keycloak keycloak-setup portal-key \
+    administrator-password; do
     password=$(<"$top/secrets/$name")
-    [[ $password =~ ^[0-9a-f]{64}$ ]]
+    [[ $password =~ ^[0-9a-f]{64}$ || ($name == administrator* && $password =~ ^([0-9a-f]{6}-){3}[0-9a-f]{6}$) ]]
     [[ $all != *"$password"* ]]
     all+=" $password"
     # Never on the screen, and never in the file that is not secret.
@@ -341,7 +342,7 @@ EOF
 @test "a person is asked for the mail server and its password" {
   [[ $(uname) == Linux ]] || skip "only on Linux"
   # Slowly, because the password is read after the terminal has forgotten what was typed before.
-  { printf 'gopura.test\n\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
+  { printf 'gopura.test\n\nhu\njane\nJane\nDoe\njane@gopura.test\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
     script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen"
   [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
   [ "$(setting GOPURA_MAIL_USER)" = me ]
@@ -359,9 +360,12 @@ EOF
 @test "a person is asked again after a wrong answer" {
   # "script" makes a terminal. The one of macOS works differently.
   [[ $(uname) == Linux ]] || skip "only on Linux"
-  printf 'https://x\ngopura.test\n\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
+  printf 'https://x\ngopura.test\n\n\nJane\njane\nJane\nDoe\njane\njane@gopura.test\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
   [ "$(setting GOPURA_HOST)" = gopura.test ]
   [ "$(setting GOPURA_CERTIFICATE)" = automatic ]
+  [ "$(setting GOPURA_LANGUAGE)" = en ]
+  [ "$(setting GOPURA_ADMINISTRATOR_USERNAME)" = jane ]
+  [ "$(setting GOPURA_ADMINISTRATOR_EMAIL)" = jane@gopura.test ]
 }
 
 # The line that Docker Compose reads must arrive unchanged in the portal.
@@ -425,7 +429,7 @@ EOF
   echo ' pass#word ' >"$BATS_TEST_TMPDIR/password"
   run with_mail --mail-user me@gopura.test --mail-password-file "$BATS_TEST_TMPDIR/password"
   [ "$status" -eq 0 ]
-  [[ $output != *Warning* && $output != *'pass#word'* ]]
+  [[ $output != *"no mail server"* && $output != *'pass#word'* ]]
   [ "$(setting GOPURA_MAIL_HOST)" = mail.test ]
   [ "$(setting GOPURA_MAIL_ENCRYPTION)" = starttls ]
   [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
@@ -506,4 +510,110 @@ EOF
   run prepare
   [ "$status" -eq 1 ]
   [[ $output == *"Without encryption"* ]]
+}
+
+# shellcheck disable=SC2120 # "run" passes more options.
+with_administrator() {
+  prepare --host gopura.test --certificate automatic --administrator-username jane.doe --administrator-given-name "Anna Mária" \
+    --administrator-family-name "O'Neil-Szabó" --administrator-email jane@gopura.test "$@"
+}
+
+@test "without an administrator it says so, and one can be added later" {
+  run prepare --host gopura.test --certificate automatic
+  [ "$status" -eq 0 ]
+  [[ $output == *"names no first administrator"* && $output != *"Start password"* ]]
+  run ! grep -q GOPURA_ADMINISTRATOR "$top/.env"
+  # Docker needs the file anyway, and the portal has a user of its own.
+  rights secrets/administrator-password 644
+  run with_administrator --language hu
+  [ "$status" -eq 1 ]
+  [[ $output == *'GOPURA_LANGUAGE is already "en"'* ]]
+  run with_administrator
+  [ "$status" -eq 0 ]
+  [[ $output != *"names no first administrator"* && $output == *"jane.doe"* ]]
+  [ "$(setting GOPURA_ADMINISTRATOR_USERNAME)" = jane.doe ]
+  [ "$(setting GOPURA_ADMINISTRATOR_GIVEN_NAME)" = "Anna Mária" ]
+  [ "$(setting GOPURA_ADMINISTRATOR_FAMILY_NAME)" = "O'Neil-Szabó" ]
+  [ "$(setting GOPURA_ADMINISTRATOR_EMAIL)" = jane@gopura.test ]
+  local before
+  before=$(state)
+  run prepare
+  [ "$status" -eq 0 ]
+  [[ $output != *"Start password"* && $output != *"names no first administrator"* ]]
+  [ "$(state)" = "$before" ]
+}
+
+@test "the start password is shown to a person, not to a log" {
+  [[ $(uname) == Linux ]] || skip "only on Linux"
+  run with_administrator
+  [ "$status" -eq 0 ]
+  [[ $output == *"in secrets/administrator-password"* && $output != *"$(<"$top/secrets/administrator-password")"* ]]
+  rm -rf "$top/.env" "$top/secrets" "$top/data"
+  printf 'gopura.test\n\n\njane\nJane\nDoe\njane@gopura.test\n\n' |
+    script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen" >/dev/null
+  grep -qF "$(<"$top/secrets/administrator-password")" "$BATS_TEST_TMPDIR/screen"
+}
+
+@test "wrong answers about the language and the administrator are refused before anything is made" {
+  local option value
+  while IFS='|' read -r option value; do
+    echo "$option $value"
+    # The last one counts.
+    run with_administrator "$option" "$value"
+    [ "$status" -eq 1 ]
+    [[ $output == *"$option"* ]]
+    nothing_made
+  done <<'EOF'
+--language|de
+--language|en, hu
+--language|../en
+--administrator-username|Jane
+--administrator-username|ja
+--administrator-username|jane@gopura.test
+--administrator-username|jane doe
+--administrator-given-name|Ja$ne
+--administrator-given-name|Jane # x
+--administrator-given-name|'Jane'
+--administrator-given-name|"Jane"
+--administrator-family-name|Do\e
+--administrator-family-name|[Doe
+--administrator-family-name|Doe]
+--administrator-family-name|<Doe>
+--administrator-email|jane
+--administrator-email|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@gopura.test
+--administrator-family-name|Doe§
+EOF
+  run prepare --host gopura.test --certificate automatic --administrator-username jane
+  [ "$status" -eq 1 ]
+  [[ $output == *"--administrator-given-name is missing"* ]]
+  nothing_made
+}
+
+@test "half an administrator in .env is refused, because the portal would not start" {
+  # shellcheck disable=SC2119
+  with_administrator
+  sed -i.old '/^GOPURA_ADMINISTRATOR_USERNAME=/d' "$top/.env"
+  run prepare
+  [ "$status" -eq 1 ]
+  [[ $output == *"--administrator-username is missing"* ]]
+}
+
+@test "the answers count the same in every language of the server" {
+  local language tried=0
+  for language in C $(locale -a | grep -i 'utf.*8$'); do
+    echo "$language"
+    LC_ALL=$language run with_administrator --administrator-username jané
+    [ "$status" -eq 1 ]
+    LC_ALL=$language run with_administrator --administrator-email jané@gopura.test
+    [ "$status" -eq 1 ]
+    LC_ALL=$language run with_administrator --host gopurá.test
+    [ "$status" -eq 1 ]
+    nothing_made
+    LC_ALL=$language run with_administrator --administrator-given-name François --administrator-family-name Őrsi-Łuç
+    [ "$status" -eq 0 ]
+    [ "$(setting GOPURA_ADMINISTRATOR_GIVEN_NAME)" = François ]
+    rm -rf "$top/.env" "$top/secrets" "$top/data"
+    # Many of them behave the same.
+    if ((++tried == 6)); then break; fi
+  done
 }

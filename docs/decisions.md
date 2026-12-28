@@ -124,3 +124,8 @@ A permanent account with all rights is a risk every day, and its password would 
 
 As delivered, the engine asks only those for a second factor who already have one. A flow of our own could change that, but it would have to follow every new version of the engine.
 **Consequence:** the portal corrects the steps of the second factor in the built-in flows at every start, and refuses to start if it does not recognize them. At the first sign-in everybody sets up an authenticator app. A passkey comes afterwards, because the engine offers no choice between the two at that point.
+
+### D-26 The first administrator gets a start password
+
+Somebody must be able to invite the others, also in an installation without a mail server. A link by e-mail would not work there, and a page that makes the first visitor an administrator would be open to everybody.
+**Consequence:** `setup.sh` makes a random start password. The portal passes it once to the sign-in engine, which accepts it only to choose another one. This is the only password that the portal ever holds. The settings count only as long as there has never been an administrator, so a restart brings back nobody.
