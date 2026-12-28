@@ -142,7 +142,13 @@ func TestReadyFollowsTheDatabase(t *testing.T) {
 	want("/health/ready", http.StatusServiceUnavailable)
 	want("/health/live", http.StatusOK)
 	reconnect()
-	want("/health/ready", http.StatusOK)
+	// The pool can hold several dead connections, and each is noticed when it is used.
+	for range 10 {
+		if code, _ := get(t, address, "/health/ready"); code == http.StatusOK {
+			return
+		}
+	}
+	t.Error("still not ready after the database came back")
 }
 
 func TestAHangingDatabaseDoesNotDelayTheStop(t *testing.T) {

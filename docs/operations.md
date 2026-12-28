@@ -85,17 +85,18 @@ A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`,
 
 The `gopura` program reads its settings from environment variables. Instead of `NAME`, `NAME_FILE` can point to a file that contains the value. Secrets are accepted from files only. With a wrong or unknown setting the program does not start, and names every problem.
 
-| Variable                            | Default          | Meaning                                                                                                                                              |
-| ----------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOPURA_DATABASE_URL`               | required         | `postgres://user@host:5432/database?sslmode=…`, without a password                                                                                   |
-| `GOPURA_DATABASE_PASSWORD_FILE`     | required         | File with the password of that user                                                                                                                  |
-| `GOPURA_KEY_FILE`                   | required         | File with the key of the installation: 64 hexadecimal digits                                                                                         |
-| `GOPURA_KEYCLOAK_URL`               | required         | Address of the sign-in engine for the portal, for example `http://keycloak:8080`. Use `https` if it runs on another server.                          |
-| `GOPURA_KEYCLOAK_SETUP_SECRET_FILE` | required         | File with the secret of the temporary access that the sign-in engine has at its first start                                                          |
-| `GOPURA_URL`                        | required         | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. `http` works only for `localhost`. |
-| `GOPURA_LISTEN`                     | `127.0.0.1:8080` | Address for the proxy                                                                                                                                |
-| `GOPURA_INTERNAL_LISTEN`            | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.                                                                                       |
-| `GOPURA_LOG_LEVEL`                  | `info`           | `debug`, `info`, `warn` or `error`                                                                                                                   |
+| Variable                            | Default          | Meaning                                                                                                                                                                                                    |
+| ----------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_DATABASE_URL`               | required         | `postgres://user@host:5432/database?sslmode=…`, without a password                                                                                                                                         |
+| `GOPURA_DATABASE_PASSWORD_FILE`     | required         | File with the password of that user                                                                                                                                                                        |
+| `GOPURA_KEY_FILE`                   | required         | File with the key of the installation: 64 hexadecimal digits                                                                                                                                               |
+| `GOPURA_KEYCLOAK_URL`               | required         | Address of the sign-in engine for the portal, for example `http://keycloak:8080`. Use `https` if it runs on another server.                                                                                |
+| `GOPURA_KEYCLOAK_NOTIFY_URL`        | none             | Address of the portal for the sign-in engine, for example `http://gopura:8080`. There the engine says that a session has ended. Without it the portal notices within a minute of use.                      |
+| `GOPURA_KEYCLOAK_SETUP_SECRET_FILE` | required         | File with the secret of the temporary access that the sign-in engine has at its first start                                                                                                                |
+| `GOPURA_URL`                        | required         | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. The sign-in engine must have the same public address. `http` works only for `localhost`. |
+| `GOPURA_LISTEN`                     | `127.0.0.1:8080` | Address for the proxy                                                                                                                                                                                      |
+| `GOPURA_INTERNAL_LISTEN`            | `127.0.0.1:8081` | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
+| `GOPURA_LOG_LEVEL`                  | `info`           | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
 
 The five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. It passes them on to the sign-in engine. The password is not among them, because the engine reads it from its own file.
 
@@ -106,6 +107,8 @@ The command `gopura migrate` creates or updates the tables and then ends. It can
 `gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
 
 At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings` and `correctPortal` in the code list is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
+
+It also cleans the sessions at the start and every hour: those that ran out lose their tokens, and those that ended 30 days ago are deleted.
 
 In the image `GOPURA_LISTEN` is `:8080`, and the health checks stay on `127.0.0.1` inside the container. The program runs as the user 65532, needs no right and no writable folder, and must be able to read the files with secrets.
 

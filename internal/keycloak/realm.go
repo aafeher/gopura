@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
+
 	"github.com/aafeher/gopura/internal/config"
 )
 
@@ -25,6 +27,10 @@ const (
 	portalClient = "gopura-portal"
 	// callbackPath is the only address to which the engine sends people back.
 	callbackPath = "/api/v1/sign-in/callback"
+	// endedPath is where the engine says that a session has ended.
+	endedPath = "/api/v1/sign-in/ended"
+	// assertionType says that an account proves itself with a signature.
+	assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 	// adminScope makes the engine accept a token for changes. A role alone is not enough.
 	adminScope = "kc-admin-api"
 )
@@ -68,10 +74,11 @@ func realmSettings(mail config.Mail) object {
 		"permanentLockout":      false,
 		"failureFactor":         10,
 
-		// docs/security.md: 30 minutes idle, 10 hours in total.
-		"ssoSessionIdleTimeout": int((30 * time.Minute).Seconds()),
-		"ssoSessionMaxLifespan": int((10 * time.Hour).Seconds()),
-		"accessTokenLifespan":   int((5 * time.Minute).Seconds()),
+		"ssoSessionIdleTimeout": int(SessionIdle.Seconds()),
+		"ssoSessionMaxLifespan": int(SessionLifetime.Seconds()),
+		// Two requests can renew a session at the same moment. The tokens never leave the server.
+		"revokeRefreshToken":  false,
+		"accessTokenLifespan": int((5 * time.Minute).Seconds()),
 
 		"defaultSignatureAlgorithm": "ES256",
 
@@ -129,8 +136,12 @@ var signingKeys = []struct {
 
 // Service sets up and uses the sign-in engine.
 type Service struct {
-	client      *client
-	portal      string
+	client *client
+	portal string
+	// issuer is the name of the realm in tokens.
+	issuer      string
+	notify      string
+	verifier    *oidc.IDTokenVerifier
 	mail        config.Mail
 	signer      *signer
 	portalKey   *signer
@@ -149,8 +160,10 @@ func New(cfg config.Keycloak, portal string, mail config.Mail, logger *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	c, issuer := newClient(cfg.URL), portal+realmPath
 	return &Service{
-		client: newClient(cfg.URL), portal: portal, mail: mail, signer: signer, portalKey: portalKey, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
+		client: c, portal: portal, issuer: issuer, notify: cfg.NotifyURL, verifier: newVerifier(c, issuer, time.Now),
+		mail: mail, signer: signer, portalKey: portalKey, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
 	}, nil
 }
 
@@ -201,7 +214,7 @@ func (s *Service) signIn(ctx context.Context) (*session, error) {
 	token, err := s.client.token(ctx, realm, url.Values{
 		"grant_type":            {"client_credentials"},
 		"client_id":             {serviceClient},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion_type": {assertionType},
 		"client_assertion":      {assertion},
 	})
 	return &session{client: s.client, token: token}, err
@@ -402,16 +415,23 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 		"directAccessGrantsEnabled": false,
 		"serviceAccountsEnabled":    false,
 		"consentRequired":           false,
+		"frontchannelLogout":        false,
 		"fullScopeAllowed":          false,
 		"redirectUris":              []any{s.portal + callbackPath},
 		"webOrigins":                []any{},
 		"clientAuthenticatorType":   "client-jwt",
 	}
+	ended := ""
+	if s.notify != "" {
+		ended = s.notify + endedPath
+	}
 	attributes := object{
-		"use.jwks.string":                 "true",
-		"jwks.string":                     keys,
-		"use.jwks.url":                    "false",
-		"token.endpoint.auth.signing.alg": "ES256",
+		"backchannel.logout.url":              ended,
+		"backchannel.logout.session.required": "true",
+		"use.jwks.string":                     "true",
+		"jwks.string":                         keys,
+		"use.jwks.url":                        "false",
+		"token.endpoint.auth.signing.alg":     "ES256",
 		// Without PKCE the engine refuses.
 		"pkce.code.challenge.method": "S256",
 		// The other ways to a token.

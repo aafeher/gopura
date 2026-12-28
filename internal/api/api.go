@@ -11,6 +11,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/aafeher/gopura/internal/store"
 )
 
 const (
@@ -36,6 +38,8 @@ const permissionKey = "permission"
 // session is the person who sends a request.
 type session struct {
 	displayName string
+	hash        store.TokenHash
+	tokens      []byte // Encrypted.
 }
 
 type (
@@ -49,14 +53,21 @@ type identify func(*http.Request) (*session, error)
 type server struct {
 	logger   *slog.Logger
 	identify identify
+	sessions *Sessions
 	mux      *http.ServeMux
 	huma     huma.API
 }
 
 // New returns the API. It answers everything below /api/.
-func New(logger *slog.Logger) http.Handler {
-	// Nobody can sign in yet, so no request has a session.
-	s := newServer(logger, func(*http.Request) (*session, error) { return nil, nil })
+func New(logger *slog.Logger, sessions *Sessions) http.Handler {
+	s := newServer(logger, func(r *http.Request) (*session, error) {
+		c, err := r.Cookie(sessionCookie)
+		if err != nil {
+			return nil, nil //nolint:nilerr // The only error is that there is none.
+		}
+		return sessions.find(r.Context(), c.Value)
+	})
+	s.sessions = sessions
 	s.registerAll()
 	return s.handler()
 }
@@ -71,6 +82,7 @@ func Description() ([]byte, error) {
 // registerAll adds every operation, so that the description contains what the program answers.
 func (s *server) registerAll() {
 	s.registerSession()
+	s.registerSignIn()
 }
 
 func newServer(logger *slog.Logger, identify identify) *server {
@@ -97,6 +109,8 @@ type operation struct {
 	path       string // Below basePath.
 	summary    string
 	permission permission
+	status     int  // Of a success, if it is not the usual one.
+	foreign    bool // Somebody else chooses the parameters.
 }
 
 // register adds an operation. It panics without a permission, so that the program does not start.
@@ -105,13 +119,15 @@ func register[I, O any](s *server, op operation, handle func(context.Context, *I
 		panic("api: the operation " + op.id + " declares no permission")
 	}
 	huma.Register(s.huma, huma.Operation{
-		OperationID:  op.id,
-		Method:       op.method,
-		Path:         basePath + op.path,
-		Summary:      op.summary,
-		MaxBodyBytes: maxBodyBytes,
-		Errors:       failures(op, reflect.TypeFor[I]()),
-		Metadata:     map[string]any{permissionKey: op.permission},
+		OperationID:        op.id,
+		Method:             op.method,
+		Path:               basePath + op.path,
+		Summary:            op.summary,
+		MaxBodyBytes:       maxBodyBytes,
+		DefaultStatus:      op.status,
+		SkipValidateParams: op.foreign,
+		Errors:             failures(op, reflect.TypeFor[I]()),
+		Metadata:           map[string]any{permissionKey: op.permission},
 	}, func(ctx context.Context, input *I) (*O, error) {
 		output, err := handle(ctx, input)
 		if err == nil {
@@ -134,7 +150,8 @@ func failures(op operation, input reflect.Type) []int {
 	if op.method != http.MethodGet {
 		statuses = append(statuses, http.StatusForbidden) // Another origin.
 	}
-	if _, ok := input.FieldByName("Body"); ok {
+	_, ours := input.FieldByName("Body")
+	if _, raw := input.FieldByName("RawBody"); ours || raw {
 		statuses = append(statuses,
 			http.StatusRequestTimeout, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType)
 	}

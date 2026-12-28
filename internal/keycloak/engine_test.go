@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,7 +29,34 @@ const (
 // One engine for all tests of the package, because it starts slowly. The test library removes it at the end.
 var engine = sync.OnceValues(startEngine)
 
+// Where the engine says that a session has ended, and what it said.
+var (
+	notifyURL string
+	messages  = make(chan string, 100)
+)
+
+// listenForMessages serves the address of the portal that the engine calls, and returns its port.
+func listenForMessages() (int, error) {
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+endedPath, func(_ http.ResponseWriter, r *http.Request) {
+		messages <- r.PostFormValue("logout_token")
+	})
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = server.Serve(listener) }()
+	port := listener.Addr().(*net.TCPAddr).Port
+	notifyURL = "http://" + net.JoinHostPort(testcontainers.HostInternal, strconv.Itoa(port))
+	return port, nil
+}
+
 func startEngine() (string, error) {
+	port, err := listenForMessages()
+	if err != nil {
+		return "", err
+	}
 	// Exactly the release that an installation runs.
 	dockerfile, err := os.ReadFile("../../keycloak/Dockerfile")
 	if err != nil {
@@ -50,6 +78,7 @@ func startEngine() (string, error) {
 			"KC_HEALTH_ENABLED": "true",
 		}),
 		testcontainers.WithCmd("start-dev"),
+		testcontainers.WithHostPortAccess(port),
 		testcontainers.WithExposedPorts("8080/tcp", "9000/tcp"),
 		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
 			wait.ForHTTP("/health/ready").WithPort("9000/tcp"), wait.ForListeningPort("8080/tcp")),
@@ -61,11 +90,11 @@ func startEngine() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	port, err := container.MappedPort(ctx, "8080/tcp")
+	published, err := container.MappedPort(ctx, "8080/tcp")
 	if err != nil {
 		return "", err
 	}
-	return "http://" + net.JoinHostPort(host, port.Port()), nil
+	return "http://" + net.JoinHostPort(host, published.Port()), nil
 }
 
 // administrator signs in with all rights, to prepare and to look, like somebody in the console of the engine.

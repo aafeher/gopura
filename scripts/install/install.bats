@@ -93,19 +93,35 @@ status() {
 
 answers() { [ "$(status "$1")" = "$2" ]; }
 
-# Asks for a new password for the person $1, as a browser does.
-forget_password() {
-  local port cookies=$BATS_TEST_TMPDIR/cookies page action
-  rm -f "$cookies"
+# Opens a page as a browser does, with its cookies.
+browse() {
+  local port
   port=$(docker compose port proxy 443)
-  port=${port##*:}
-  local -a browser=(curl --silent --fail --location --max-time 20 --cookie "$cookies" --cookie-jar "$cookies"
-    --cacert "$BATS_FILE_TMPDIR/certificate.pem" --connect-to "gopura.test:443:127.0.0.1:$port")
-  page=$("${browser[@]}" "https://gopura.test/realms/gopura/login-actions/reset-credentials")
-  action=$(sed -n 's/.*action="\([^"]*\)".*/\1/p' <<<"$page" | sed 's/&amp;/\&/g')
-  [[ $action == https://gopura.test/* ]]
-  "${browser[@]}" --data-urlencode "username=$1" "$action" >/dev/null
+  curl --silent --fail --location --max-time 20 --cookie "$BATS_TEST_TMPDIR/cookies" \
+    --cookie-jar "$BATS_TEST_TMPDIR/cookies" --cacert "$BATS_FILE_TMPDIR/certificate.pem" \
+    --connect-to "gopura.test:443:127.0.0.1:${port##*:}" "$@"
 }
+
+# Sends the form of the page $1 with the other arguments as its fields.
+submit() {
+  local action field
+  local -a fields=()
+  action=$(sed -n 's/.*action="\([^"]*\)".*/\1/p' <<<"$1" | sed 's/&amp;/\&/g')
+  # The page to sign out names no host.
+  [[ $action != /* ]] || action=https://gopura.test$action
+  [[ $action == https://gopura.test/* ]] || return
+  shift
+  for field in "$@"; do fields+=(--data-urlencode "$field"); done
+  browse "${fields[@]}" "$action"
+}
+
+# Asks for a new password for the person $1.
+forget_password() {
+  rm -f "$BATS_TEST_TMPDIR/cookies"
+  submit "$(browse https://gopura.test/realms/gopura/login-actions/reset-credentials)" "username=$1" >/dev/null
+}
+
+session_is() { [ "$(browse --no-fail --output /dev/null --write-out '%{http_code}' https://gopura.test/api/v1/session)" = "$1" ]; }
 
 mails() { curl --silent --fail "http://$(docker port "$mail" 8025/tcp)/api/v1/messages"; }
 
@@ -198,6 +214,29 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   forget_password bela
   [[ $(mails) == *'"total":1'*'"Address":"gopura@gopura.test"'* ]]
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
+}
+
+@test "a session of the portal ends together with the one in the sign-in engine" {
+  local link page code
+  sql_keycloak "insert into user_entity (id, email, email_constraint, email_verified, enabled, realm_id, username,
+    first_name, last_name, created_timestamp, not_before)
+    select 'cili', 'cili@gopura.test', 'cili@gopura.test', true, true, id, 'cili', 'Cili', 'Kiss', 0, 0
+    from realm where name = 'gopura'"
+  forget_password cili
+  link=$(curl --silent --fail "http://$(docker port "$mail" 8025/tcp)/view/latest.txt" |
+    grep -o 'https://gopura.test/realms/gopura/login-actions/action-token[^[:space:]]*' | head -n 1)
+  submit "$(browse "$link")" "password-new=correct horse battery" "password-confirm=correct horse battery" >/dev/null
+
+  rm -f "$BATS_TEST_TMPDIR/cookies"
+  session_is 401
+  submit "$(browse https://gopura.test/api/v1/sign-in)" "username=cili" "password=correct horse battery" >/dev/null
+  session_is 200
+  # Signed out there, not here. The portal itself asks only once a minute, so it knows from the message.
+  page=$(browse https://gopura.test/realms/gopura/protocol/openid-connect/logout)
+  code=$(sed -n 's/.*name="session_code" value="\([^"]*\)".*/\1/p' <<<"$page")
+  submit "$page" "session_code=$code" "confirmLogout=yes" >/dev/null
+  wait_until 10 session_is 401
+  sql_keycloak "delete from credential where user_id = 'cili'; delete from user_entity where id = 'cili'"
 }
 
 @test "an administrator with all rights exists only while the emergency command runs" {

@@ -74,6 +74,7 @@ services:
       GOPURA_DATABASE_URL: postgres://gopura_app@postgres:5432/gopura?sslmode=disable
       GOPURA_DATABASE_PASSWORD_FILE: /run/secrets/database-app
       GOPURA_KEYCLOAK_URL: http://keycloak:8080
+      GOPURA_KEYCLOAK_NOTIFY_URL: http://gopura:8080
       GOPURA_URL: https://${GOPURA_HOST:?}
       GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
       GOPURA_KEY_FILE: /run/secrets/portal-key

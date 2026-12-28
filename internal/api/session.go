@@ -14,6 +14,16 @@ type sessionOutput struct {
 	Body CurrentSession
 }
 
+// SignedOut is exported for the same reason.
+type SignedOut struct {
+	Everywhere bool `json:"everywhere" doc:"False if the sign-in engine did not answer. Then closing the browser ends its session."`
+}
+
+type signedOutOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      SignedOut
+}
+
 func (s *server) registerSession() {
 	register(s, operation{
 		id:         "get-session",
@@ -23,6 +33,19 @@ func (s *server) registerSession() {
 		permission: permissionSignedIn,
 	}, func(ctx context.Context, _ *struct{}) (*sessionOutput, error) {
 		return &sessionOutput{Body: CurrentSession{DisplayName: currentSession(ctx).displayName}}, nil
+	})
+	register(s, operation{
+		id:         "end-session",
+		method:     http.MethodDelete,
+		path:       "/session",
+		summary:    "Sign out",
+		permission: permissionSignedIn,
+	}, func(ctx context.Context, _ *struct{}) (*signedOutOutput, error) {
+		everywhere, err := s.sessions.end(ctx, currentSession(ctx))
+		if err != nil {
+			return nil, err
+		}
+		return &signedOutOutput{SetCookie: without(sessionCookie), Body: SignedOut{Everywhere: everywhere}}, nil
 	})
 }
 

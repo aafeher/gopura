@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/keycloak"
+	"github.com/aafeher/gopura/internal/secret"
 	"github.com/aafeher/gopura/internal/store"
 	"github.com/aafeher/gopura/internal/ui"
 	"github.com/aafeher/gopura/web"
@@ -22,9 +24,9 @@ import (
 const defaultStopTimeout = 8 * time.Second
 
 // publicHandler answers what the proxy forwards.
-func publicHandler(logger *slog.Logger, files fs.FS) (http.Handler, error) {
+func publicHandler(logger *slog.Logger, sessions *api.Sessions, files fs.FS) (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(logger))
+	mux.Handle("/api/", api.New(logger, sessions))
 	// Otherwise the page would answer 200, and a monitor with the wrong address would always see a healthy portal.
 	mux.Handle("/health/", http.NotFoundHandler())
 	pages, err := ui.New(files)
@@ -52,7 +54,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	public, err := publicHandler(logger, web.Files())
+	box, err := secret.NewBox(cfg.Keycloak.Key.Reveal())
+	if err != nil {
+		return err
+	}
+	sessions := api.NewSessions(logger, db, engine, box)
+	public, err := publicHandler(logger, sessions, web.Files())
 	if err != nil {
 		return err
 	}
@@ -61,15 +68,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	// In the background: without the sign-in engine the open sessions still work.
-	engineCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		setUpSignIn(engineCtx, logger, engine.EnsureRealm, time.Second)
-	}()
+	working, cancel := context.WithCancel(ctx)
+	var background sync.WaitGroup
+	background.Go(func() { setUpSignIn(working, logger, engine.EnsureRealm, time.Second) })
+	background.Go(func() { sessions.Clean(working) })
 	defer func() {
 		cancel()
-		<-done
+		background.Wait()
 	}()
 	return s.run(ctx)
 }

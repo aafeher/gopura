@@ -36,6 +36,37 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 	return err
 }
 
+const deleteOldSessions = `-- name: DeleteOldSessions :execrows
+delete from session where ended_at <= $1::timestamptz
+`
+
+func (q *Queries) DeleteOldSessions(ctx context.Context, endedBefore time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldSessions, endedBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endOldSessions = `-- name: EndOldSessions :execrows
+update session set ended_at = $1::timestamptz, tokens_encrypted = null
+where ended_at is null and (expires_at <= $1 or last_seen_at <= $2)
+`
+
+type EndOldSessionsParams struct {
+	Now       time.Time
+	IdleSince time.Time
+}
+
+// Nobody can use these any more, so their tokens go too.
+func (q *Queries) EndOldSessions(ctx context.Context, arg EndOldSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endOldSessions, arg.Now, arg.IdleSince)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const endSession = `-- name: EndSession :exec
 update session set ended_at = $1::timestamptz, tokens_encrypted = null where token_hash = $2 and ended_at is null
 `
@@ -101,6 +132,20 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 	return i, err
 }
 
+const renewSession = `-- name: RenewSession :exec
+update session set tokens_encrypted = $1::bytea where token_hash = $2 and ended_at is null
+`
+
+type RenewSessionParams struct {
+	TokensEncrypted []byte
+	TokenHash       []byte
+}
+
+func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) error {
+	_, err := q.db.Exec(ctx, renewSession, arg.TokensEncrypted, arg.TokenHash)
+	return err
+}
+
 const savePerson = `-- name: SavePerson :one
 insert into person (keycloak_user_id, username, email, display_name, updated_at)
 values ($1, $2, $3, $4, $5)
@@ -131,17 +176,22 @@ func (q *Queries) SavePerson(ctx context.Context, arg SavePersonParams) (string,
 	return id, err
 }
 
-const touchSession = `-- name: TouchSession :exec
-update session set last_seen_at = $1 where token_hash = $2 and ended_at is null and last_seen_at < $1
+const touchSession = `-- name: TouchSession :execrows
+update session set last_seen_at = $1
+where token_hash = $2 and ended_at is null and last_seen_at <= $3 and last_seen_at < $1
 `
 
 type TouchSessionParams struct {
-	Now       time.Time
-	TokenHash []byte
+	Now        time.Time
+	TokenHash  []byte
+	SeenBefore time.Time
 }
 
-// Never backwards, because requests can overtake each other.
-func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
-	_, err := q.db.Exec(ctx, touchSession, arg.Now, arg.TokenHash)
-	return err
+// Of several requests at the same moment only one changes the row.
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchSession, arg.Now, arg.TokenHash, arg.SeenBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
