@@ -1,0 +1,23 @@
+{
+  "passwordReset": {
+    "subject": "Choose a new password",
+    "text": "Somebody asked for a new password for your Gopura account. If it was you, choose one here:",
+    "button": "Choose a new password",
+    "expiry": "This link expires in {duration}.",
+    "note": "If it was not you, you do not have to do anything. Your password stays the same."
+  },
+  "emailVerification": {
+    "subject": "Confirm your email address",
+    "text": "Please confirm that this email address belongs to your Gopura account:",
+    "button": "Confirm the address",
+    "expiry": "This link expires in {duration}.",
+    "note": "If you do not have an account, ignore this message."
+  },
+  "executeActions": {
+    "subject": "Your account needs your attention",
+    "text": "Your administrator asks you to do the following in your Gopura account: {actions}.",
+    "button": "Continue",
+    "expiry": "This link expires in {duration}.",
+    "note": "If you did not expect this message, ask your administrator before you open the link."
+  }
+}

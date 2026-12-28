@@ -9,6 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import { administer } from "./engine";
+import { link, message, received } from "./mail";
 import { applications, base } from "./prepare";
 import { expect, test } from "./test";
 
@@ -48,6 +49,29 @@ const withOtp = {
 const withTwoOtps = {
   credentials: [...withOtp.credentials, { ...otp, userLabel: "Tablet" }],
 };
+
+const addressOf = (username: string) => `${username}@example.org`;
+
+/** Asks for a new password on the page that the sign-in page links to. */
+async function forget(page: Page, username: string) {
+  await open(page);
+  await page.locator("a[href*=reset-credentials]").click();
+  await page.locator("#username").fill(username);
+  await send(page);
+  await expect(page.locator("main .pf-v5-c-alert")).toBeVisible();
+}
+
+/** Sends a mail in which the administrator asks for something. */
+async function ask(username: string, ...actions: string[]) {
+  const [user] = (await administer("GET", `/users?username=${username}`)) as {
+    id: string;
+  }[];
+  await administer(
+    "PUT",
+    `/users/${user?.id ?? ""}/execute-actions-email`,
+    actions,
+  );
+}
 
 async function open(page: Page, parameters: Record<string, string> = {}) {
   const query = new URLSearchParams({
@@ -138,6 +162,32 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await page.locator("#otp").fill("000000");
     await send(page);
     await expect(mistake(page)).toBeVisible();
+  },
+  "login-reset-password": async (page) => {
+    await open(page);
+    await page.locator("a[href*=reset-credentials]").click();
+  },
+  "login with a mail on its way": async (page) => {
+    await forget(page, await person());
+  },
+  "login-verify-email": (page) => task(page, "VERIFY_EMAIL"),
+  "login-verify-email asked again too early": async (page) => {
+    await task(page, "VERIFY_EMAIL");
+    await page
+      .locator("#kc-info a, .pf-v5-c-login__main-footer a")
+      .first()
+      .click();
+  },
+  "info before the tasks of a mail": async (page) => {
+    const username = await person();
+    await ask(username, "UPDATE_PASSWORD", "CONFIGURE_TOTP");
+    await page.goto(link(await message(addressOf(username))));
+  },
+  "error with an old link": async (page) => {
+    const username = await person();
+    await ask(username, "UPDATE_PASSWORD");
+    const address = link(await message(addressOf(username)));
+    await page.goto(address.slice(0, -4));
   },
   "login-update-password": (page) => task(page, "UPDATE_PASSWORD"),
   "login-update-password with an error": async (page) => {
@@ -277,11 +327,8 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
 
 /** Pages that nobody can reach yet, with the reason. */
 const unreachable: Record<string, string[]> = {
-  "needs a mail server, which M1.2 has yet to add": [
-    "login-reset-password",
+  "a mailbox must not be enough to replace the second factor": [
     "login-reset-otp",
-    "login-verify-email",
-    "update-email",
   ],
   "people cannot register or delete themselves": [
     "register",
@@ -303,6 +350,7 @@ const unreachable: Record<string, string[]> = {
     "login-x509-info",
     "oid4vc-credential-offer",
     "terms",
+    "update-email",
   ],
   "a part of other pages": [
     "buttons",
@@ -334,7 +382,7 @@ for (const language of ["en", "hu"] as const)
 
     for (const [name, visit] of Object.entries(pages))
       test(`sign-in page ${name}`, async ({ page, problems }) => {
-        if (name === "error") problems.allow(/status of 400/);
+        if (template(name) === "error") problems.allow(/status of 400/);
         await visit(page);
         await expect(page.locator("body")).toHaveAttribute(
           "data-page-id",
@@ -437,6 +485,112 @@ test("one of two devices can be chosen with the keyboard", async ({ page }) => {
   await expect(phone).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#selectedCredentialId")).not.toHaveValue(before);
 });
+
+test("somebody who can only read the mailbox does not get in", async ({
+  page,
+}) => {
+  const username = await person(withOtp);
+  await forget(page, username);
+  await page.goto(link(await message(addressOf(username))));
+  const chosen = "another long password";
+  await page.locator("#password-new").fill(chosen);
+  await page.locator("#password-confirm").fill(chosen);
+  await send(page);
+  // No new second factor, and no session either.
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-page-id",
+    "login-info",
+  );
+  await open(page);
+  await page.locator("#username").fill(username);
+  await page.locator("#password").fill(chosen);
+  await send(page);
+  await expect(page.locator("#otp")).toBeVisible();
+});
+
+test("no page tells whether an account exists", async ({ page }) => {
+  const known = await person();
+  const words = async (name: string) => {
+    await forget(page, name);
+    return page.locator("main").innerText();
+  };
+  const unknown = `nobody-${randomUUID()}`;
+  const answer = await words(unknown);
+  expect((await words(known)).replaceAll(known, unknown)).toBe(answer);
+  expect(await received(addressOf(unknown))).toEqual([]);
+});
+
+for (const language of ["en", "hu"] as const)
+  test.describe(language, () => {
+    test.use({ locale: language });
+
+    /** How to make the engine send a mail, named after its texts. */
+    const mails: Record<string, (page: Page) => Promise<string>> = {
+      passwordReset: async (page) => {
+        const username = await person();
+        await forget(page, username);
+        return username;
+      },
+      emailVerification: async (page) => {
+        const username = await person({ requiredActions: ["VERIFY_EMAIL"] });
+        await signIn(page, username);
+        return username;
+      },
+      executeActions: async () => {
+        const username = await person({ attributes: { locale: [language] } });
+        await ask(username, "UPDATE_PASSWORD", "webauthn-register");
+        return username;
+      },
+    };
+    for (const [name, cause] of Object.entries(mails))
+      test(`mail ${name}`, async ({ page }) => {
+        const mail = await message(addressOf(await cause(page)));
+        const texts = (
+          JSON.parse(
+            readFileSync(`../locales/${language}/sign-in-mail.json`, "utf8"),
+          ) as Record<string, Record<string, string>>
+        )[name];
+        expect(mail.Subject).toBe(texts?.["subject"]);
+        expect(mail.From).toMatchObject({
+          Name: "Gopura",
+          Address: "gopura@example.org",
+        });
+        // An address of another host would tell it who reads the mail, and when.
+        expect(
+          [...mail.HTML.matchAll(/(?:https?:)?\/\/[^/"]+/g)].map(
+            ([address]) => address,
+          ),
+        ).toEqual([base]);
+        expect(mail.Text).toContain(link(mail));
+        await page.setContent(mail.HTML);
+        if (process.env["SHOTS"])
+          for (const width of [1024, 390]) {
+            await page.setViewportSize({ width, height: 560 });
+            await page.screenshot({
+              path: `${process.env["SHOTS"]}/mail-${name}-${language}-${String(width)}.png`,
+            });
+          }
+        const words = `${mail.Subject} ${mail.Text} ${await page.locator("body").innerText()}`;
+        expect(words).toContain(texts?.["note"]);
+        expect(words).not.toMatch(/keycloak|requiredAction|[{}]/i);
+        if (language === "hu") expect(words).not.toMatch(formal);
+        const button = page.getByRole("link", {
+          name: texts?.["button"] ?? "",
+        });
+        await expect(button).toHaveCSS("background-color", "rgb(15, 118, 110)");
+        // The engine removes some styles, and the button must still not lie on the text above.
+        const above = await page.locator("p").nth(1).boundingBox();
+        const place = await button.boundingBox();
+        expect(place?.y).toBeGreaterThan(
+          (above?.y ?? 0) + (above?.height ?? 0) + 8,
+        );
+        const { violations } = await new AxeBuilder({ page })
+          // A mail is no page of its own, and its frame comes from the engine.
+          .disableRules(["document-title", "landmark-one-main", "region"])
+          .analyze();
+        expect(violations.map(({ id }) => id)).toEqual([]);
+      });
+  });
 
 test("the application can ask for a language", async ({ page }) => {
   await open(page, { ui_locales: "hu" });

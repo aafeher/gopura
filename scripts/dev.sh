@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Runs all services for development until Ctrl C. "dev.sh reset" deletes the development data instead.
 #
-#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The five ports after it are used too.
+#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The six ports after it are used too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 port=${GOPURA_DEV_PORT:-8000}
-if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65530)); then
-  echo "GOPURA_DEV_PORT must be a number from 1024 to 65530." >&2
+if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65529)); then
+  echo "GOPURA_DEV_PORT must be a number from 1024 to 65529." >&2
   exit 1
 fi
 address=http://localhost:$port
 export PORTAL_PORT=$((port + 1)) HEALTH_PORT=$((port + 2)) VITE_PORT=$((port + 3))
-export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5))
+export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5)) MAIL_PORT=$((port + 6))
 export STATE=$PWD/.dev
 
 # The data belongs to this checkout, like the passwords in .dev.
@@ -219,7 +219,7 @@ while true; do
   for i in "${!pids[@]}"; do
     if ! kill -0 "${pids[i]}" 2>/dev/null; then
       case ${names[i]} in
-      postgres | keycloak) "${docker[@]}" logs --tail 20 "${names[i]}" >&2 || true ;;
+      postgres | keycloak | mail) "${docker[@]}" logs --tail 20 "${names[i]}" >&2 || true ;;
       esac
       echo "\"${names[i]}\" ended. Its messages are above." >&2
       exit 1
@@ -228,6 +228,7 @@ while true; do
   if [[ -n $step ]] && ! kill -0 "$step" 2>/dev/null; then
     finish keycloak
     watch keycloak
+    watch mail
   fi
   if [[ -z $announced$step ]] && answers; then
     announced=yes
@@ -235,6 +236,7 @@ while true; do
     echo "Ready: $address"
     echo "Administration of the sign-in engine: http://localhost:$KEYCLOAK_PORT/admin/"
     echo "  user administrator, password in .dev/passwords/administrator"
+    echo "E-mails: http://localhost:$MAIL_PORT"
     echo "Ctrl C stops everything. The data stays until \"mise run dev:reset\"."
     echo
   fi

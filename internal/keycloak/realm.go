@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/aafeher/gopura/internal/config"
@@ -32,7 +33,7 @@ var serviceRoles = []string{"manage-clients", "manage-realm", "manage-users"}
 var unusedClients = []string{"account-console", "admin-cli", "security-admin-console"}
 
 // realmSettings says how the realm must be. What is not listed stays as the engine has it.
-func realmSettings() object {
+func realmSettings(mail config.Mail) object {
 	return object{ //nolint:gosec // The policy for passwords, not a password.
 		"enabled":     true,
 		"displayName": "Gopura",
@@ -49,6 +50,7 @@ func realmSettings() object {
 
 		// Our own look, from keycloak/theme, in the languages of the interface.
 		"loginTheme":                  "gopura",
+		"emailTheme":                  "gopura",
 		"internationalizationEnabled": true,
 		"supportedLocales":            []any{"en", "hu"},
 		"defaultLocale":               "en",
@@ -73,7 +75,42 @@ func realmSettings() object {
 		// The browser shows this name when it asks for a passkey.
 		"webAuthnPolicyRpEntityName":             "Gopura",
 		"webAuthnPolicyPasswordlessRpEntityName": "Gopura",
+
+		// The one that correctReset corrects, not a copy.
+		"resetCredentialsFlow": "reset credentials",
+		// A mail can take longer than the 5 minutes of the engine.
+		"actionTokenGeneratedByUserLifespan": int((15 * time.Minute).Seconds()),
+
+		"smtpServer": mailServer(mail),
+		// Without a mail server the link would lead nowhere.
+		"resetPasswordAllowed": mail.Host != "",
 	}
+}
+
+// mailServer describes the mail server as the engine wants it: every value is a text.
+func mailServer(mail config.Mail) object {
+	if mail.Host == "" {
+		return object{}
+	}
+	server := object{
+		"host":            mail.Host,
+		"port":            strconv.Itoa(mail.Port),
+		"from":            mail.From,
+		"fromDisplayName": "Gopura",
+	}
+	switch mail.Encryption {
+	case config.MailStartTLS:
+		server["starttls"] = "true"
+	case config.MailTLS:
+		server["ssl"] = "true"
+	}
+	if mail.User != "" {
+		server["auth"] = "true"
+		server["user"] = mail.User
+		// Not the password: the engine reads it from the file gopura_mail whenever it sends.
+		server["password"] = "${vault.mail}"
+	}
+	return server
 }
 
 const keyProvider = "org.keycloak.keys.KeyProvider"
@@ -90,6 +127,7 @@ var signingKeys = []struct {
 // Service sets up and uses the sign-in engine.
 type Service struct {
 	client      *client
+	mail        config.Mail
 	signer      *signer
 	setupSecret config.Secret
 	logger      *slog.Logger
@@ -97,13 +135,13 @@ type Service struct {
 }
 
 // New prepares the connection. It does not contact the engine yet.
-func New(cfg config.Keycloak, logger *slog.Logger) (*Service, error) {
+func New(cfg config.Keycloak, mail config.Mail, logger *slog.Logger) (*Service, error) {
 	signer, err := newSigner(cfg.Key.Reveal())
 	if err != nil {
 		return nil, err
 	}
 	return &Service{
-		client: newClient(cfg.URL), signer: signer, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
+		client: newClient(cfg.URL), mail: mail, signer: signer, setupSecret: cfg.SetupSecret, logger: logger, now: time.Now,
 	}, nil
 }
 
@@ -164,7 +202,7 @@ func (s *Service) signIn(ctx context.Context) (*session, error) {
 func (s *Service) setUp(ctx context.Context, setup *session) error {
 	err := setup.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, nil)
 	if isStatus(err, http.StatusNotFound) {
-		settings := realmSettings()
+		settings := realmSettings(s.mail)
 		settings["realm"] = realm
 		if err := setup.call(ctx, http.MethodPost, "/admin/realms", settings, nil); err != nil {
 			return err
@@ -290,12 +328,17 @@ func (s *Service) correct(ctx context.Context, own *session) error {
 	if err := s.correctKeys(ctx, own); err != nil {
 		return err
 	}
+	// Before the settings, which can add a mail server. At the very first start nobody has an account yet.
+	if err := s.correctReset(ctx, own); err != nil {
+		return err
+	}
 	var present object
 	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, &present); err != nil {
 		return err
 	}
-	if wrong := different(present, realmSettings()); len(wrong) > 0 {
-		if err := own.call(ctx, http.MethodPut, "/admin/realms/"+realm, realmSettings(), nil); err != nil {
+	wanted := realmSettings(s.mail)
+	if wrong := different(present, wanted); len(wrong) > 0 {
+		if err := own.call(ctx, http.MethodPut, "/admin/realms/"+realm, wanted, nil); err != nil {
 			return err
 		}
 		s.logger.Info("corrected the sign-in engine", "settings", wrong)
@@ -326,6 +369,77 @@ func (s *Service) disable(ctx context.Context, own *session, name string) error 
 	}
 	s.logger.Info("disabled an application of the sign-in engine", "client", name)
 	return nil
+}
+
+// correctReset makes a forgotten password replace only the password. As the engine is delivered, whoever can read the
+// mailbox also sets up a new second factor and is signed in at once.
+func (s *Service) correctReset(ctx context.Context, own *session) error {
+	const (
+		flow     = "/admin/realms/" + realm + "/authentication/flows/reset%20credentials/executions"
+		settings = "/admin/realms/" + realm + "/authentication"
+	)
+	var steps []object
+	if err := own.call(ctx, http.MethodGet, flow, nil, &steps); err != nil {
+		return err
+	}
+	mailed, replaced := false, false
+	for i, step := range steps {
+		switch step["providerId"] {
+		case "reset-otp":
+			replaced = true
+			// The group around it, not only the step: the engine refuses everybody in a group where nothing is left to do.
+			for _, earlier := range slices.Backward(steps[:i]) {
+				if level(earlier) < level(step) {
+					step = earlier
+					break
+				}
+			}
+			if step["requirement"] == "DISABLED" {
+				continue
+			}
+			step["requirement"] = "DISABLED"
+			if err := own.call(ctx, http.MethodPut, flow, step, nil); err != nil {
+				return err
+			}
+		case "reset-credential-email":
+			mailed = true
+			// Afterwards the person signs in as always, with the second factor.
+			wanted := object{"force-login": "true"}
+			id, _ := step["authenticationConfig"].(string)
+			if id == "" {
+				if err := own.call(ctx, http.MethodPost, fmt.Sprintf("%s/executions/%s/config", settings, step["id"]),
+					object{"alias": "gopura-reset", "config": wanted}, nil); err != nil {
+					return err
+				}
+				break
+			}
+			var present object
+			if err := own.call(ctx, http.MethodGet, settings+"/config/"+id, nil, &present); err != nil {
+				return err
+			}
+			config, _ := present["config"].(object)
+			if len(different(config, wanted)) == 0 {
+				continue
+			}
+			present["config"] = wanted
+			if err := own.call(ctx, http.MethodPut, settings+"/config/"+id, present, nil); err != nil {
+				return err
+			}
+		default:
+			continue
+		}
+		s.logger.Info("corrected what a forgotten password can replace", "step", step["displayName"])
+	}
+	if !mailed || !replaced {
+		return errors.New("the sign-in engine resets passwords in an unknown way")
+	}
+	return nil
+}
+
+// level says how deep a step is inside of groups.
+func level(step object) float64 {
+	depth, _ := step["level"].(float64)
+	return depth
 }
 
 func (s *Service) correctKeys(ctx context.Context, own *session) error {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepares an installation: asks for what it cannot know, and makes .env, secrets/ and data/.
 # It can be run again. It adds what is missing and never changes what is there, except for secrets/keycloak.conf, which it
-# always derives from the other files.
+# always derives from the other files, and the end of the line in secrets/mail-password, which it removes.
 set -euo pipefail
 
 usage() {
@@ -16,6 +16,12 @@ Prepares an installation. Asks for every answer that is not given as an option.
   --key-file FILE           with own: the private key, as PEM
   --trusted-proxy ADDRESS   with behind-proxy: address or network of the proxy that handles TLS. "local" if it runs on
                             this server, outside of a container
+  --mail-host NAME          mail server, or "none" to go without one for now
+  --mail-encryption TYPE    starttls, tls or none
+  --mail-port PORT          port of the mail server, 587, 465 or 25 depending on the encryption
+  --mail-user NAME          user name at the mail server, or "none"
+  --mail-password-file FILE file that contains the password of that user
+  --mail-from ADDRESS       address of the sender
   --help                    print this text
 EOF
 }
@@ -26,13 +32,15 @@ fail() {
 }
 
 host="" certificate="" certificate_file="" key_file="" trusted_proxy=""
+mail_host="" mail_encryption="" mail_port="" mail_user="" mail_password_file="" mail_from=""
 while (($# > 0)); do
   case $1 in
   --help | -h)
     usage
     exit 0
     ;;
-  --host | --certificate | --certificate-file | --key-file | --trusted-proxy)
+  --host | --certificate | --certificate-file | --key-file | --trusted-proxy | --mail-host | --mail-encryption | \
+    --mail-port | --mail-user | --mail-password-file | --mail-from)
     [[ -n ${2:-} ]] || fail "$1 needs a value." "./setup.sh --help lists the options."
     name=${1#--}
     printf -v "${name//-/_}" '%s' "$2"
@@ -123,6 +131,36 @@ check_addresses() {
       return
     fi
   done
+}
+
+check_mail_host() {
+  local label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?'
+  if [[ ! $1 =~ ^$label(\.$label)*$ ]]; then
+    echo "\"$1\" is not a host name like mail.example.org. Leave out smtp:// and the port."
+  fi
+}
+
+check_mail_encryption() {
+  case $1 in
+  starttls | tls | none) ;;
+  *) echo "\"$1\" is none of starttls, tls, none." ;;
+  esac
+}
+
+check_port() {
+  if [[ ! $1 =~ ^[1-9][0-9]{0,4}$ ]] || (($1 > 65535)); then echo "\"$1\" is not a port."; fi
+}
+
+check_mail_user() {
+  # Docker Compose would replace or cut these.
+  if [[ $1 == *[[:space:]\"\'\$\#\\]* ]]; then echo "The user name contains a space or one of \" ' \$ # \\."; fi
+}
+
+check_mail_from() {
+  local label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?' name='[A-Za-z0-9_%+-]+'
+  if [[ ! $1 =~ ^$name(\.$name)*@$label(\.$label)*$ ]]; then
+    echo "\"$1\" is not an address like gopura@example.org."
+  fi
 }
 
 check_subnet() {
@@ -216,6 +254,107 @@ elif [[ -n $certificate_file$key_file ]]; then
   fail "--certificate-file and --key-file belong only to the type own, but this is $certificate."
 fi
 
+# The mail server can be added later: without one, only what needs an e-mail does not work. So nobody is asked in an
+# automated installation that does not name it.
+if [[ (-z $mail_host || $mail_host == none) && -z $(setting GOPURA_MAIL_HOST) ]]; then
+  if [[ -n $mail_encryption$mail_port$mail_user$mail_password_file$mail_from ]]; then
+    fail "The other options for mail need --mail-host with the name of a server."
+  fi
+  if [[ ! -t 0 ]]; then mail_host=none; fi
+fi
+if [[ -f .env ]]; then
+  # The portal would not start with these.
+  while IFS='=' read -r name value; do
+    case $name in
+    GOPURA_MAIL_*)
+      if [[ -z $value || ($value == none && $name != GOPURA_MAIL_ENCRYPTION) ]]; then
+        fail "$name in .env has no value. Delete the whole line if you do not need it."
+      elif [[ -z $(setting GOPURA_MAIL_HOST) ]]; then
+        fail "$name in .env is useless without GOPURA_MAIL_HOST." \
+          "Delete every line that begins with GOPURA_MAIL_ to go without a mail server."
+      fi
+      ;;
+    esac
+  done <.env
+fi
+mail_password=""
+if [[ $mail_host == none && -z $(setting GOPURA_MAIL_HOST) ]]; then
+  mail_host=""
+else
+  ask mail_host GOPURA_MAIL_HOST --mail-host 'Mail server, or "none" to add it later' check_mail_host none
+  if [[ $mail_host == none ]]; then mail_host=""; fi
+fi
+if [[ -n $mail_host ]]; then
+  # Where nobody can be asked, the usual answers count.
+  if [[ ! -t 0 && -z $mail_encryption && -z $(setting GOPURA_MAIL_ENCRYPTION) ]]; then mail_encryption=starttls; fi
+  if [[ -z $mail_encryption && -z $(setting GOPURA_MAIL_ENCRYPTION) && -t 0 ]]; then
+    cat <<'EOF'
+Encryption:
+  starttls   usual with port 587
+  tls        usual with port 465
+  none       only for a server in your own network that asks for no password
+EOF
+  fi
+  ask mail_encryption GOPURA_MAIL_ENCRYPTION --mail-encryption "Encryption" check_mail_encryption starttls
+  case $mail_encryption in
+  starttls) mail_port_usual=587 ;;
+  tls) mail_port_usual=465 ;;
+  *) mail_port_usual=25 ;;
+  esac
+  if [[ ! -t 0 && -z $mail_port && -z $(setting GOPURA_MAIL_PORT) ]]; then mail_port=$mail_port_usual; fi
+  ask mail_port GOPURA_MAIL_PORT --mail-port "Port of the mail server" check_port "$mail_port_usual"
+  if [[ $mail_encryption == none ]]; then
+    if [[ -n $mail_password_file || -n $(setting GOPURA_MAIL_USER) || (-n $mail_user && $mail_user != none) ]]; then
+      fail "Without encryption everybody on the way could read the password for the mail server." \
+        "Choose starttls or tls, or a server that asks for no password."
+    fi
+    mail_user=none
+  elif [[ -z $mail_user && -z $(setting GOPURA_MAIL_USER) ]] && [[ ! -t 0 || -n $(setting GOPURA_MAIL_FROM) ]]; then
+    # The second case is an earlier answer.
+    mail_user=none
+  else
+    ask mail_user GOPURA_MAIL_USER --mail-user 'User name there, or "none"' check_mail_user none
+  fi
+  if [[ $mail_user == none ]]; then
+    mail_user=""
+    [[ -z $mail_password_file ]] || fail "--mail-password-file needs --mail-user."
+  fi
+  ask mail_from GOPURA_MAIL_FROM --mail-from "Address of the sender" check_mail_from
+  if [[ -n $mail_password_file ]]; then
+    mail_password_file=$(absolute "$mail_password_file")
+    [[ -r $mail_password_file && ! -d $mail_password_file ]] ||
+      fail "--mail-password-file: The file \"$mail_password_file\" cannot be read."
+    # Only once, because it can be a pipe.
+    mail_password=$(<"$mail_password_file")
+    # The end of the line of Windows.
+    mail_password=${mail_password%$'\r'}
+    [[ -n $mail_password ]] || fail "--mail-password-file: The file \"$mail_password_file\" is empty."
+    [[ $mail_password != *$'\n'* ]] || fail "--mail-password-file: The file \"$mail_password_file\" has more than one line."
+  fi
+  if [[ -n $mail_user ]]; then
+    stored=""
+    if [[ -f secrets/mail-password ]]; then stored=$(<secrets/mail-password); fi
+    if [[ -n $stored ]]; then
+      if [[ -n $mail_password && $mail_password != "$stored" ]]; then
+        fail "There is already another password, and setup.sh changes nothing that is there. To replace it:" \
+          "Empty the file secrets/mail-password, then run ./setup.sh again."
+      fi
+      if [[ -z $(setting GOPURA_MAIL_USER) ]]; then echo "The password that is in secrets/mail-password is kept."; fi
+      mail_password=""
+    elif [[ -n $mail_password ]]; then
+      :
+    elif [[ -t 0 ]]; then
+      while [[ -z $mail_password ]]; do
+        IFS= read -r -s -p "Password of $mail_user (it stays invisible): " mail_password ||
+          fail "" "Stopped. Nothing is lost, run ./setup.sh again."
+        echo
+      done
+    else
+      fail "--mail-password-file is missing, and nobody can be asked." "./setup.sh --help lists the options."
+    fi
+  fi
+fi
+
 # A new password would not open the old database.
 project=${COMPOSE_PROJECT_NAME:-$(setting COMPOSE_PROJECT_NAME)}
 volume=${project:-gopura}_database
@@ -262,6 +401,18 @@ if [[ ! -s secrets/keycloak.conf || $(<secrets/keycloak.conf) != "$keycloak_conf
   create secrets/keycloak.conf 644 <<<"$keycloak_conf"
 fi
 
+# Docker needs this file, also without a password.
+if [[ ! -e secrets/mail-password ]]; then create secrets/mail-password 644 </dev/null; fi
+if [[ -s secrets/mail-password && -z $(tail -c 1 secrets/mail-password) ]]; then
+  # The sign-in engine would send the end of the line as a part of the password. Editors add it.
+  if [[ -z $mail_password ]]; then mail_password=$(<secrets/mail-password); fi
+fi
+if [[ -n $mail_password ]]; then
+  # Into the same file, not a new one: a running service then sees it at once.
+  printf '%s' "$mail_password" >secrets/mail-password
+  echo "Wrote secrets/mail-password"
+fi
+
 if [[ $certificate == own ]]; then
   if [[ ! -s secrets/certificate/certificate.pem ]]; then
     create secrets/certificate/certificate.pem 600 <"$certificate_file"
@@ -305,6 +456,11 @@ add GOPURA_HTTPS_PORT "${https_port:-443}" "The same for HTTPS."
 add GOPURA_SUBNET "$subnet" "Network between the services. Change it if your network uses the same addresses." \
   "If its first address is in GOPURA_TRUSTED_PROXY, change it there too."
 add GOPURA_PROXY_USER "$proxy_user" "User and group that own data/proxy and secrets/certificate."
+add GOPURA_MAIL_HOST "$mail_host" "Mail server."
+add GOPURA_MAIL_ENCRYPTION "${mail_host:+$mail_encryption}" "Encryption of the connection to it: starttls, tls or none."
+add GOPURA_MAIL_PORT "${mail_host:+$mail_port}" "Its port."
+add GOPURA_MAIL_USER "$mail_user" "User name there. The password is in secrets/mail-password."
+add GOPURA_MAIL_FROM "$mail_from" "Address of the sender."
 if ((${#added[@]} > 0)); then
   create .env 600 <<<"$settings"
 fi
@@ -318,6 +474,13 @@ if [[ $certificate == behind-proxy ]]; then
   hint="
 The other proxy must forward to $http_port on this server, see \"Certificates\" in docs/operations.md.
 "
+fi
+if [[ -z $mail_host ]]; then
+  cat >&2 <<'EOF'
+
+Warning: there is no mail server, so nobody can replace a forgotten password, and nobody gets a message.
+Run ./setup.sh again to add one.
+EOF
 fi
 cat <<EOF
 

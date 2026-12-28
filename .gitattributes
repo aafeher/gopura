@@ -17,3 +17,4 @@ keycloak/theme/gopura/login/resources/css/fonts.css linguist-generated
 keycloak/theme/gopura/login/resources/css/icons.css linguist-generated
 keycloak/theme/gopura/login/resources/js/theme.js linguist-generated
 keycloak/theme/gopura/login/resources/img/icon.svg linguist-generated
+keycloak/theme/gopura/email/messages/** linguist-generated

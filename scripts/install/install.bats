@@ -20,15 +20,41 @@ setup_file() {
   chmod -R go-rwx .
   openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=gopura.test -addext subjectAltName=DNS:gopura.test \
     -keyout "$BATS_FILE_TMPDIR/key.pem" -out "$BATS_FILE_TMPDIR/certificate.pem" 2>/dev/null
+  # A mail server in the network of the company, with an authority that only the company knows. It wants encryption and a
+  # password.
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=authority -addext basicConstraints=critical,CA:TRUE \
+    -keyout "$BATS_FILE_TMPDIR/authority-key.pem" -out "$BATS_FILE_TMPDIR/authority.pem" 2>/dev/null
+  openssl req -newkey rsa:2048 -nodes -subj /CN=mail.gopura.test -keyout "$BATS_FILE_TMPDIR/mail-key.pem" 2>/dev/null |
+    openssl x509 -req -CA "$BATS_FILE_TMPDIR/authority.pem" -CAkey "$BATS_FILE_TMPDIR/authority-key.pem" -days 2 -set_serial 2 \
+      -extfile <(echo subjectAltName=DNS:mail.gopura.test) -out "$BATS_FILE_TMPDIR/mail.pem" 2>/dev/null
+  chmod 644 "$BATS_FILE_TMPDIR/mail-key.pem" "$BATS_FILE_TMPDIR/mail.pem"
+  echo "not the password" >"$BATS_FILE_TMPDIR/mail-password"
+  # From the section "An authority of your own" of the guide, like "install" below.
+  cat >compose.override.yaml <<'EOF'
+services:
+  keycloak:
+    volumes:
+      - ./secrets/authority.pem:/opt/keycloak/conf/truststores/authority.pem:ro
+EOF
   # The only difference from a server: ports and network that are free here.
   printf '%s\n' GOPURA_HTTP_PORT=127.0.0.1:0 GOPURA_HTTPS_PORT=127.0.0.1:0 "GOPURA_SUBNET=$GOPURA_SUBNET" >.env
   ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
-    --key-file "$BATS_FILE_TMPDIR/key.pem" </dev/null
+    --key-file "$BATS_FILE_TMPDIR/key.pem" --mail-host mail.gopura.test --mail-port 1025 --mail-user gopura \
+    --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test </dev/null
+  install -m 644 "$BATS_FILE_TMPDIR/authority.pem" secrets/authority.pem
   # On a server the image is missing and is built. Here an older one may exist.
   start --build
+  export mail=$COMPOSE_PROJECT_NAME-mail
+  docker run --detach --name "$mail" --network "${COMPOSE_PROJECT_NAME}_outside" --network-alias mail.gopura.test \
+    --publish 127.0.0.1::8025 --volume "$BATS_FILE_TMPDIR/mail.pem:/mail.pem:ro" \
+    --volume "$BATS_FILE_TMPDIR/mail-key.pem:/mail-key.pem:ro" --env MP_DISABLE_VERSION_CHECK=true \
+    --env MP_SMTP_TLS_CERT=/mail.pem --env MP_SMTP_TLS_KEY=/mail-key.pem --env MP_SMTP_REQUIRE_STARTTLS=true \
+    --env "MP_SMTP_AUTH=gopura:right-password" \
+    "$(sed -n 's/^ *image: \(axllent\/mailpit:\)/\1/p' scripts/dev/compose.yaml)" >/dev/null
 }
 
 teardown_file() {
+  docker rm --force "$mail" >/dev/null 2>&1
   cd "$top" && docker compose down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
 }
 
@@ -66,6 +92,22 @@ status() {
 }
 
 answers() { [ "$(status "$1")" = "$2" ]; }
+
+# Asks for a new password for the person $1, as a browser does.
+forget_password() {
+  local port cookies=$BATS_TEST_TMPDIR/cookies page action
+  rm -f "$cookies"
+  port=$(docker compose port proxy 443)
+  port=${port##*:}
+  local -a browser=(curl --silent --fail --location --max-time 20 --cookie "$cookies" --cookie-jar "$cookies"
+    --cacert "$BATS_FILE_TMPDIR/certificate.pem" --connect-to "gopura.test:443:127.0.0.1:$port")
+  page=$("${browser[@]}" "https://gopura.test/realms/gopura/login-actions/reset-credentials")
+  action=$(sed -n 's/.*action="\([^"]*\)".*/\1/p' <<<"$page" | sed 's/&amp;/\&/g')
+  [[ $action == https://gopura.test/* ]]
+  "${browser[@]}" --data-urlencode "username=$1" "$action" >/dev/null
+}
+
+mails() { curl --silent --fail "http://$(docker port "$mail" 8025/tcp)/api/v1/messages"; }
 
 # Runs SQL as the superuser of the database.
 sql() { docker compose exec -T postgres psql --username postgres --dbname gopura --no-align --tuples-only --command "$1"; }
@@ -120,6 +162,25 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   [ "$(accounts)" = service-account-gopura-service ]
 }
 
+@test "e-mails are sent with encryption and the password from its file, which can change at any time" {
+  wait_until 60 no_temporary_access
+  # Two people, because nobody gets two messages within a short time.
+  sql_keycloak "insert into user_entity (id, email, email_constraint, email_verified, enabled, realm_id, username,
+    created_timestamp, not_before) select person, person || '@gopura.test', person || '@gopura.test', true, true, id,
+    person, 0, 0
+    from realm, (values ('anna'), ('bela')) as people (person) where name = 'gopura'"
+  forget_password anna
+  [[ $(docker compose logs keycloak) == *AuthenticationFailedException* ]]
+  [[ $(mails) == *'"total":0'* ]]
+  # As the guide says.
+  : >secrets/mail-password
+  echo "right-password" >"$BATS_TEST_TMPDIR/password"
+  ./setup.sh --mail-password-file "$BATS_TEST_TMPDIR/password" </dev/null
+  forget_password bela
+  [[ $(mails) == *'"total":1'*'"Address":"gopura@gopura.test"'* ]]
+  sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
+}
+
 @test "the proxy does not reach the database" {
   local address
   address=$(inspect postgres '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
@@ -170,7 +231,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
 databases: database-app database-keycloak database-owner database-postgres
 gopura: database-app keycloak-setup portal-key
-keycloak: keycloak.conf
+keycloak: authority.pem keycloak.conf mail-password
 migrate: database-owner
 postgres: database-postgres
 proxy: certificate
@@ -188,7 +249,7 @@ EOF
 
 @test "no password is in a log or in the description of a container" {
   local file
-  for file in secrets/database-* secrets/keycloak-setup secrets/portal-key; do
+  for file in secrets/database-* secrets/keycloak-setup secrets/portal-key secrets/mail-password; do
     [ -s "$file" ]
     # shellcheck disable=SC2046 # Every word is one container.
     run ! grep -qF -f "$file" <(

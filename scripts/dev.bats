@@ -178,7 +178,7 @@ listen() {
   grep "^caddy .*BIND=127.0.0.1$" "$CALLS"
   grep "^vite .*--host 127.0.0.1 --port $((GOPURA_DEV_PORT + 3)) --strictPort" "$CALLS"
   run grep -E '^ +ports:' "$BATS_TEST_DIRNAME/dev/compose.yaml"
-  [ "${#lines[@]}" -eq 2 ]
+  [ "${#lines[@]}" -eq 3 ]
   for line in "${lines[@]}"; do [[ $line == *'["127.0.0.1:$'* ]]; done
   grep 'GOPURA_LISTEN="127.0.0.1:.*GOPURA_INTERNAL_LISTEN="127.0.0.1:' "$BATS_TEST_DIRNAME/dev/portal.sh"
 }
@@ -192,7 +192,7 @@ listen() {
   person "Ready: " SIGINT
   [[ $output == *"ended with 130" ]]
   nothing_is_left
-  for name in caddy vite watchexec "docker wait container-of-postgres" "docker wait container-of-keycloak"; do
+  for name in caddy vite watchexec "docker wait container-of-postgres" "docker wait container-of-keycloak" "docker wait container-of-mail"; do
     grep -x "asked to end: $name" "$CALLS"
   done
   person "Ready: " SIGINT SIGINT SIGINT
@@ -231,7 +231,7 @@ listen() {
 }
 
 @test "everything stops if a container ends or does not start" {
-  for problem in "wait container-of-postgres" "wait container-of-keycloak" "--wait postgres" "--wait keycloak"; do
+  for problem in "wait container-of-postgres" "wait container-of-keycloak" "wait container-of-mail" "--wait postgres" "--wait keycloak"; do
     DOCKER_FAILS=$problem person "never"
     [[ $output == *"ended with 1" ]]
     grep " logs " "$CALLS"

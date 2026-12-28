@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Serves a whole installation on the given port until it is asked to stop: bin/gopura, the image of the sign-in engine and
-# an empty database, behind the proxy. The three ports after it are used too. For the browser tests.
+# an empty database, behind the proxy, and a mail server that keeps every message. The four ports after it are used too. For
+# the browser tests.
 set -euo pipefail
 port=$1
 cd "$(dirname "$0")/.."
@@ -14,7 +15,7 @@ stop() {
   if ((${#programs[@]})); then kill "${programs[@]}" 2>/dev/null || true; fi
   # Also for "docker run": a container that is still being created cannot be removed.
   wait || true
-  docker rm --force --volumes "$name-database" "$name-engine" >/dev/null 2>&1 || true
+  docker rm --force --volumes "$name-database" "$name-engine" "$name-mail" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -84,6 +85,8 @@ database="$address/gopura?sslmode=disable"
 # A clean environment: the program refuses unknown settings, and the ones of the developer must not count.
 env -i GOPURA_DATABASE_URL="postgres://gopura@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/owner" \
   bin/gopura migrate >&2
+docker_step run --detach --name "$name-mail" --network "$name" --network-alias mail --env MP_DISABLE_VERSION_CHECK=true \
+  --publish "127.0.0.1:$((port + 4)):8025" "$(sed -n 's/^ *image: \(axllent\/mailpit:\)/\1/p' scripts/dev/compose.yaml)"
 docker_step run --detach --name "$name-engine" --network "$name" --publish "127.0.0.1:$((port + 1)):8080" \
   --volume "$work/keycloak.conf:/opt/keycloak/conf/keycloak.conf:ro" gopura-keycloak:local
 until_works "$name-engine" curl --disable --noproxy '*' --fail --silent "http://127.0.0.1:$((port + 1))/realms/master"
@@ -91,6 +94,7 @@ until_works "$name-engine" curl --disable --noproxy '*' --fail --silent "http://
 env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/app" \
   GOPURA_KEYCLOAK_URL="http://127.0.0.1:$((port + 1))" GOPURA_KEY_FILE="$work/key" \
   GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$work/setup" \
+  GOPURA_MAIL_HOST=mail GOPURA_MAIL_PORT=1025 GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
   GOPURA_LISTEN="127.0.0.1:$((port + 2))" GOPURA_INTERNAL_LISTEN="127.0.0.1:$((port + 3))" bin/gopura serve >&2 &
 programs+=($!)
 GOPURA_PROXY_CERTIFICATE=behind-proxy GOPURA_PROXY_HOST=localhost GOPURA_PROXY_HTTP_PORT=$port \

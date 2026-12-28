@@ -3,7 +3,7 @@
 setup() {
   root=$BATS_TEST_DIRNAME/..
   mkdir -p "$BATS_TEST_TMPDIR/web/src" "$BATS_TEST_TMPDIR/keycloak"
-  cp -R "$root/go.mod" "$root/go.sum" "$root/sqlc.yaml" "$root/api" "$root/internal" "$root/migrations" "$root/scripts" \
+  cp -R "$root/go.mod" "$root/go.sum" "$root/sqlc.yaml" "$root/api" "$root/internal" "$root/locales" "$root/migrations" "$root/scripts" \
     "$BATS_TEST_TMPDIR/"
   cp -R "$root/keycloak/theme" "$BATS_TEST_TMPDIR/keycloak/"
   cp -R "$root/web/src/api" "$root/web/src/styles" "$BATS_TEST_TMPDIR/web/src/"
@@ -78,6 +78,13 @@ setup() {
   [ "$status" -ne 0 ]
   [ -s api/openapi.yaml ]
   [ -s web/src/api/generated/schema.ts ]
+}
+
+@test "a changed text of an e-mail without a new mail is refused" {
+  sed -i.old 's/"subject": "/&New: /' locales/en/sign-in-mail.json
+  run scripts/check-generated.sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"email/messages/messages_en.properties"* ]]
 }
 
 @test "a changed color without the copy for the sign-in pages is refused" {

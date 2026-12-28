@@ -21,6 +21,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - **No password form in the portal.** Password change and second factor setup open the sign-in engine and return.
 - **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
 - **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
+- **A forgotten password** is replaced through a link by e-mail, which works once and for 15 minutes. It replaces the password only: afterwards the person signs in with it and the second factor. Otherwise a stolen mailbox would be enough to get in, as it is for an account that has no second factor. The answer says the same whether an account exists or not. Its time can tell the difference, because the engine sends the mail before it answers: the slower the mail server, the clearer. Use one that is close.
 - **Tokens stay on the server**, encrypted. The browser gets a random 256-bit session ID, of which the database keeps only the SHA-256 hash.
 - **Cookie:** `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`.
 - **Lifetime:** 30 minutes idle, 10 hours in total. Both can be shortened.
@@ -79,6 +80,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 - Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
 - `gopura` image without shell or package manager.
+- E-mails go only over an encrypted connection with a checked certificate, unless the installation chooses `none`. A password is never sent without encryption.
 - Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.
 - Secrets are mounted as files, not passed as environment variables. The one exception is the repair in [operations](operations.md#the-portal-is-refused): its secret is useless again afterwards. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.

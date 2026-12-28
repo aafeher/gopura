@@ -67,6 +67,12 @@ services:
       GOPURA_KEYCLOAK_URL: http://keycloak:8080
       GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
       GOPURA_KEY_FILE: /run/secrets/portal-key
+      # Without a value: what is not in .env does not get into the container either.
+      GOPURA_MAIL_HOST:
+      GOPURA_MAIL_PORT:
+      GOPURA_MAIL_ENCRYPTION:
+      GOPURA_MAIL_USER:
+      GOPURA_MAIL_FROM:
     # It waits for the sign-in engine by itself, and works without it.
     secrets: [database-app, keycloak-setup, portal-key]
     depends_on:
@@ -90,10 +96,15 @@ services:
       KC_PROXY_HEADERS: xforwarded
       # One server, no cluster.
       KC_CACHE: local
+      # The password for the mail server. It is read whenever a mail is sent.
+      KC_VAULT_DIR: /run/secrets
     secrets:
       # Only secrets are in it.
       - source: keycloak.conf
         target: /opt/keycloak/conf/keycloak.conf
+      # The engine looks for this name: the realm, then the password.
+      - source: mail-password
+        target: gopura_mail
     depends_on:
       databases: { condition: service_completed_successfully }
 
@@ -164,4 +175,5 @@ secrets:
   database-keycloak: { file: ./secrets/database-keycloak }
   keycloak.conf: { file: ./secrets/keycloak.conf }
   keycloak-setup: { file: ./secrets/keycloak-setup }
+  mail-password: { file: ./secrets/mail-password }
   portal-key: { file: ./secrets/portal-key }

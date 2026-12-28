@@ -59,13 +59,15 @@ The image of the portal is built with the same tools and the same task: `deploy/
 | 8003 | Interface                      | Vite on your computer       | Appears at once                                     |
 | 8004 | Sign-in engine, administration | Container                   | Start again                                         |
 | 8005 | Database                       | Container                   | Start again                                         |
+| 8006 | E-mails                        | Container                   |                                                     |
 
-- `GOPURA_DEV_PORT` moves all six ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
+- `GOPURA_DEV_PORT` moves all seven ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
 - Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
 - The portal sets up the sign-in engine, as in an installation. If its messages say that its key is not known, the data is from before the key: run `mise run dev:reset`.
+- No e-mail leaves your computer. Port 8006 shows every message.
 - After a change of queries or of the API run `mise run gen`.
 - `mise run dev:reset` deletes the data. You need it after switching to a branch with fewer migrations, or after editing a migration that has already run.
-- A change in `keycloak/theme` shows after a reload. After a change of colors, fonts or icons in `web/` run `mise run gen`, because the theme has copies of them.
+- A change in `keycloak/theme` shows after a reload. After a change of colors, fonts or icons in `web/`, or of the e-mails in `locales/`, run `mise run gen`, because the theme has copies of them.
 - Vite serves the interface here, not the portal, so the security headers are missing. `mise run e2e` tests the built program with them.
 - If one service ends, all of them stop. To end the environment from a script, signal `scripts/dev.sh`, because `mise` does not pass a request to end on.
 
@@ -149,8 +151,8 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
-- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal and proxy. It uses the ports 38481 to 38484, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
-- `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them.
+- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 38481 to 38485, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
+- `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.
 - No sleeping in tests, no dependence on order, no outside network.
 - Coverage is a hint, not a goal. In `internal/access` every branch is covered.
