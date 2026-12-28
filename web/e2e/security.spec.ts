@@ -22,6 +22,8 @@ async function settings(page: Page) {
   const somebody = await person();
   await signIn(page, somebody.username);
   await page.goto("/settings");
+  // Before that the page would still take the task that a test remembers.
+  await expect(page.locator("#security")).toBeVisible();
   return somebody;
 }
 
@@ -85,6 +87,8 @@ test("a person adds a passkey, with the keyboard", async ({ page }) => {
   const { id } = await settings(page);
   await button(page, "Add passkey").press("Enter");
   page.once("dialog", (dialog) => void dialog.accept("Laptop"));
+  // The button works only when the scripts of the page have run.
+  await page.waitForLoadState();
   await page.locator("#registerWebAuthn").press("Enter");
   await expect(status(page)).toContainText("The passkey is added.");
   expect(await credentials(id)).toEqual([
