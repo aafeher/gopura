@@ -21,6 +21,7 @@ const longestPause = 5 * time.Minute
 type Engine interface {
 	SetEnabled(ctx context.Context, id string, enabled bool) error
 	FindAccount(ctx context.Context, username, email string) (string, error)
+	SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error)
 }
 
 // People is what the jobs need from the database.
@@ -29,10 +30,17 @@ type People interface {
 	ChangeAccount(ctx context.Context, id, previous, next, email string, now time.Time) error
 }
 
+// Applications is what the jobs need from the database to set up applications.
+type Applications interface {
+	Application(ctx context.Context, id string) (store.ApplicationDetail, error)
+	ApplicationIsSetUp(ctx context.Context, id, client string, groups map[string]string) error
+}
+
 // Start does the jobs in the background until the context ends. Wait returns when the last one has stopped.
 func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine) (wait func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
+	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	return db.Work(ctx, logger, workers)
 }
 
@@ -98,4 +106,46 @@ func (w *accountWorker) NextRetry(job *river.Job[store.AccountJob]) time.Time {
 func pauseAfter(attempt int) time.Duration {
 	// 2 to the power of 9 seconds is longer than the longest pause.
 	return min(time.Second<<min(max(attempt-1, 0), 9), longestPause)
+}
+
+// applicationWorker sets up an application with its roles.
+type applicationWorker struct {
+	river.WorkerDefaults[store.ApplicationJob]
+	logger       *slog.Logger
+	applications Applications
+	engine       Engine
+}
+
+// Work is called by the queue.
+func (w *applicationWorker) Work(ctx context.Context, job *river.Job[store.ApplicationJob]) error {
+	err := w.setUp(ctx, job.Args.ApplicationID)
+	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
+		w.logger.Warn("an application could not be set up in the sign-in engine. Trying again.",
+			"application", job.Args.ApplicationID, "attempt", job.Attempt, "error", err)
+	}
+	return err
+}
+
+func (w *applicationWorker) setUp(ctx context.Context, id string) error {
+	application, err := w.applications.Application(ctx, id)
+	if err != nil {
+		return err
+	}
+	wanted := keycloak.Application{
+		ID: application.ID, Key: application.Key, URL: application.URL, RedirectURIs: application.RedirectURIs,
+		PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm, Roles: make([]keycloak.Role, len(application.Roles)),
+	}
+	for i, role := range application.Roles {
+		wanted.Roles[i] = keycloak.Role{ID: role.ID, Key: role.Key}
+	}
+	client, groups, err := w.engine.SetUpApplication(ctx, wanted)
+	if err != nil {
+		return err
+	}
+	return w.applications.ApplicationIsSetUp(ctx, id, client, groups)
+}
+
+// NextRetry is called by the queue.
+func (w *applicationWorker) NextRetry(job *river.Job[store.ApplicationJob]) time.Time {
+	return time.Now().Add(pauseAfter(job.Attempt))
 }

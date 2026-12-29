@@ -162,7 +162,7 @@ func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID s
 		}); err != nil {
 			return err
 		}
-		return s.addAccountJob(ctx, tx, id)
+		return s.addJob(ctx, tx, AccountJob{PersonID: id})
 	})
 	if err != nil {
 		return fmt.Errorf("change whether a person is active: %w", err)

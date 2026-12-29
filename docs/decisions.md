@@ -144,3 +144,13 @@ If both sides could change them, a sign-in would undo what an administrator has 
 
 The queue needs tables that belong to its version. A copy of them in our files would have to be kept equal by hand, and a second tool would be one more step for the operator, with a lock of its own.
 **Consequence:** one of our migrations calls the one of the library, up to a fixed version. A test compares that version with the newest one of the library. If they differ after an update, a new migration follows, with the rights for `gopura_app`. The steps of the library are transactions of their own, so a migration that was interrupted continues where it stopped. The queue cannot rebuild its indexes in operation, because that needs the owner of the tables.
+
+### D-30 The application refuses people without a role
+
+The sign-in engine could refuse them itself, but only with a sign-in flow of its own for each application. Such a flow goes around the one of the realm, and with it around the mandatory second factor, and it would have to follow every new version of the engine.
+**Consequence:** everybody with an account can sign in at the engine for every application. The token says which roles they have there, and the application must let nobody in without one. The guide of an application that cannot do this says so.
+
+### D-31 The client secret stays in the sign-in engine
+
+The engine needs the secret to check it, so a copy in the portal would only be a second place from which it can be stolen.
+**Consequence:** the portal has to ask the engine whenever an administrator wants to see the secret, and cannot show it while the engine is down.

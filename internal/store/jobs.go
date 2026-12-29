@@ -28,11 +28,25 @@ type AccountJob struct {
 // Kind is the name of the job in the queue. It must not change while there are open jobs.
 func (AccountJob) Kind() string { return "account" }
 
-// InsertOpts makes the job last until it succeeds: with a pause of 5 minutes this is more than 3 months.
-func (AccountJob) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: math.MaxInt16} }
+// InsertOpts makes the job last until it succeeds.
+func (AccountJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
 
-func (s *Store) addAccountJob(ctx context.Context, tx pgx.Tx, personID string) error {
-	if _, err := s.jobs.InsertTx(ctx, tx, AccountJob{PersonID: personID}, nil); err != nil {
+// ApplicationJob brings an application in the sign-in engine to what the portal says. It holds no wish of its own either.
+type ApplicationJob struct {
+	ApplicationID string `json:"application_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (ApplicationJob) Kind() string { return "application" }
+
+// InsertOpts makes the job last until it succeeds.
+func (ApplicationJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
+
+// With a pause of 5 minutes this is more than 3 months.
+var untilItSucceeds = river.InsertOpts{MaxAttempts: math.MaxInt16}
+
+func (s *Store) addJob(ctx context.Context, tx pgx.Tx, job river.JobArgs) error {
+	if _, err := s.jobs.InsertTx(ctx, tx, job, nil); err != nil {
 		return fmt.Errorf("add a job: %w", err)
 	}
 	return nil

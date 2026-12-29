@@ -56,16 +56,17 @@ type (
 type identify func(*http.Request) (*session, error)
 
 type server struct {
-	logger   *slog.Logger
-	identify identify
-	sessions *Sessions
-	people   *People
-	mux      *http.ServeMux
-	huma     huma.API
+	logger       *slog.Logger
+	identify     identify
+	sessions     *Sessions
+	people       *People
+	applications *Applications
+	mux          *http.ServeMux
+	huma         huma.API
 }
 
 // New returns the API. It answers everything below /api/.
-func New(logger *slog.Logger, sessions *Sessions, people *People) http.Handler {
+func New(logger *slog.Logger, sessions *Sessions, people *People, applications *Applications) http.Handler {
 	s := newServer(logger, func(r *http.Request) (*session, error) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
@@ -73,7 +74,7 @@ func New(logger *slog.Logger, sessions *Sessions, people *People) http.Handler {
 		}
 		return sessions.find(r.Context(), c.Value)
 	})
-	s.sessions, s.people = sessions, people
+	s.sessions, s.people, s.applications = sessions, people, applications
 	s.registerAll()
 	return s.handler()
 }
@@ -90,6 +91,7 @@ func (s *server) registerAll() {
 	s.registerSession()
 	s.registerSignIn()
 	s.registerPeople()
+	s.registerApplications()
 }
 
 func newServer(logger *slog.Logger, identify identify) *server {

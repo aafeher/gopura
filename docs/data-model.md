@@ -17,7 +17,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 | Table            | Main columns                                                                                                                                                                                                                                 |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `former_status`, `invited_at`, `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
-| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`)                                                                                               |
+| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `keycloak_client_id`, `status` (`active`, `retired`)                            |
 | `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                                   |
 | `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                             |
 | `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                                                                                        |
@@ -27,6 +27,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 Empty fields have a meaning:
 
 - `keycloak_client_id`, `keycloak_group_id`: the application is `manual`, or it is not set up yet.
+- `owner_id`: the application has no owner.
 - `max_days`: no limit. `ends_on`: no planned leaving date.
 - `given_name`, `family_name`: the sign-in engine did not know them at the last sign-in.
 - `manager_id`: the person has no manager.
@@ -40,6 +41,8 @@ A person is added by an invitation, or at the first sign-in if the account was m
 Whoever is deactivated has the status `left`, and `former_status` keeps what they were. Their sessions, their invitation and their portal roles end in the same transaction. If they come back, they are `active` or `invited` as before. The portal roles stay ended, and an invitation has to be sent again. Nothing else about somebody who has left can be changed.
 
 A change of `locale` or `theme` is not logged and is no new version of the person. `time_zone` comes with [M1.6](../ROADMAP.md#m1-one-application-end-to-end), `starts_on` and `ends_on` with [M3.3](../ROADMAP.md#m3-governance).
+
+The `key` of an application is its client ID, and the `key` of a role is what the application finds in the token. Both never change, and the portal has no right to change them. Two keys of roles in one application differ by more than upper and lower case. The names that the sign-in engine and the portal need for themselves are refused. `redirect_uris`, `pkce` and `signature_algorithm` count for OIDC only. `max_days`, `requestable` and `critical` come with [M1.6](../ROADMAP.md#m1-one-application-end-to-end).
 
 ### Process
 
@@ -71,7 +74,7 @@ The columns `previous_hash` and `hash` of `audit_event` come with [M1.8](../ROAD
 
 `signed_in_at` is when the person proved who they are, which can be before the session began. An ended session has `ended_at` and no tokens. The only token is the one with which the portal renews the session in the sign-in engine.
 
-The job queue and the migration tool add their own tables. The names of the ones of the queue begin with `river_`. A job names only the ID of a person, and reads the rest when it runs.
+The job queue and the migration tool add their own tables. The names of the ones of the queue begin with `river_`. A job names only the ID of a person or an application, and reads the rest when it runs.
 
 ## Rules the code must keep
 

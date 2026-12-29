@@ -1,4 +1,7 @@
 {
+  "application": {
+    "key_taken": "Ez az azonosító már foglalt. Válassz másikat."
+  },
   "mail": {
     "missing": "Ennek a telepítésnek nincs levelezőkiszolgálója, ezért nem lehet meghívót küldeni. Előbb állíts be egyet."
   },

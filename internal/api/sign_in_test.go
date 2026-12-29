@@ -130,7 +130,9 @@ func (p *portal) withKey(digit string) {
 	p.accounts = &fakeAccounts{accounts: map[string]string{}}
 	p.people = NewPeople(logger, p.store, p.accounts, true)
 	p.people.now = p.sessions.now
-	p.handler = New(logger, p.sessions, p.people)
+	applications := NewApplications(p.store, "hu")
+	applications.now = p.sessions.now
+	p.handler = New(logger, p.sessions, p.people, applications)
 }
 
 func (p *portal) send(method, path, body string, header ...string) *httptest.ResponseRecorder {

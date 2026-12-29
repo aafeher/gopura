@@ -282,12 +282,10 @@ func (s *Store) EditPerson(ctx context.Context, id string, edit Edit, actorID st
 }
 
 func checkManager(ctx context.Context, queries *generated.Queries, id, managerID string) error {
-	manager, err := queries.PersonByID(ctx, managerID)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (manager.Status == statusLeaving || manager.Status == StatusLeft) {
-		return ErrNoManager
-	}
-	if err != nil {
+	if stays, err := staysHere(ctx, queries, managerID); err != nil {
 		return err
+	} else if !stays {
+		return ErrNoManager
 	}
 	circle, err := queries.ReportsTo(ctx, generated.ReportsToParams{ID: managerID, Other: id})
 	if err == nil && circle {
@@ -317,7 +315,7 @@ func (s *Store) ChangeAccount(ctx context.Context, id, previous, next, email str
 			return err
 		}
 		left = true
-		return s.addAccountJob(ctx, tx, id)
+		return s.addJob(ctx, tx, AccountJob{PersonID: id})
 	})
 	if err == nil && left {
 		err = ErrLeft
