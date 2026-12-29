@@ -1,6 +1,8 @@
 package keycloak
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -90,5 +92,78 @@ func TestOnlyTheWholeUserNameCounts(t *testing.T) {
 	id, added, err := s.AddPerson(t.Context(), other)
 	if err != nil || !added || id == jane {
 		t.Errorf("AddPerson() = %q, %v, %v, want a new account", id, added, err)
+	}
+}
+
+func TestWhoeverIsDisabledIsOutEverywhere(t *testing.T) {
+	s, a := withMail(t)
+	jane, err := a.userID(t.Context(), "jane")
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := signInJane(t, s)
+	invited, err := s.AddInvited(t.Context(), anna)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SendInvitation(t.Context(), invited); err != nil {
+		t.Fatal(err)
+	}
+	link := sent(t)
+	for range 2 { // It can be repeated.
+		for _, id := range []string{jane, invited} {
+			if err := s.SetEnabled(t.Context(), id, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.RenewSession(t.Context(), person.RefreshToken.Reveal()); !errors.Is(err, ErrSessionOver) {
+		t.Errorf("her session: %v, want ErrSessionOver", err)
+	}
+	var sessions []object
+	do(t, a, http.MethodGet, users+"/"+jane+"/sessions", nil, &sessions)
+	if len(sessions) != 0 {
+		t.Errorf("%d sessions are open", len(sessions))
+	}
+	if open(t, browse(t, s), link) != nil {
+		t.Error("the invitation still opens the account")
+	}
+	if err := s.SendInvitation(t.Context(), invited); err == nil {
+		t.Error("an invitation went to somebody who is disabled")
+	}
+	address, _, err := s.BeginSignIn(t.Context(), "en", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor := browse(t, s)
+	page := visitor(http.MethodPost, form(t, visitor(http.MethodGet, address, nil)), url.Values{"username": {"jane"}, "password": {testPassword}})
+	if content, err := io.ReadAll(page.Body); err != nil || strings.Contains(string(content), `name="otp"`) || page.StatusCode == http.StatusFound {
+		t.Errorf("her password still counts: %d, %v", page.StatusCode, err)
+	}
+
+	var account struct {
+		FirstName, Email string
+		Enabled          bool
+	}
+	if err := s.SetEnabled(t.Context(), jane, true); err != nil {
+		t.Fatal(err)
+	}
+	do(t, a, http.MethodGet, users+"/"+jane, nil, &account)
+	if !account.Enabled || account.FirstName != "Jane" || account.Email != "jane@example.org" {
+		t.Errorf("the account = %+v, want it as it was", account)
+	}
+	signInJane(t, s)
+	if id, err := s.FindAccount(t.Context(), "jane", "Jane@example.org"); err != nil || id != jane {
+		t.Errorf("FindAccount() = %q, %v, want %q", id, err, jane)
+	}
+	for username, email := range map[string]string{"jane": "other@example.org", "jan": "jane@example.org"} {
+		if id, err := s.FindAccount(t.Context(), username, email); !errors.Is(err, ErrNoAccount) {
+			t.Errorf("FindAccount(%s, %s) = %q, %v, want ErrNoAccount", username, email, id, err)
+		}
+	}
+	for _, enabled := range []bool{true, false} {
+		if err := s.SetEnabled(t.Context(), "0194d3a0-0000-7000-8000-000000000000", enabled); !errors.Is(err, ErrNoAccount) {
+			t.Errorf("nobody: %v, want ErrNoAccount", err)
+		}
 	}
 }

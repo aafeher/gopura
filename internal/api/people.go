@@ -108,6 +108,11 @@ type AdministratorChange struct {
 	Administrator bool `json:"administrator"`
 }
 
+// ActiveChange is exported for the same reason.
+type ActiveChange struct {
+	Active bool `json:"active"`
+}
+
 type (
 	peopleInput struct {
 		Search string `query:"search" maxLength:"255" doc:"Words that all have to be in the names or the address"`
@@ -127,6 +132,10 @@ type (
 	administratorChange struct {
 		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
 		Body AdministratorChange
+	}
+	activeChange struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body ActiveChange
 	}
 )
 
@@ -155,6 +164,14 @@ func (s *server) registerPeople() {
 		errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *administratorChange) (*personOutput, error) {
 		return s.people.setAdministrator(ctx, input.ID, input.Body.Administrator, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "set-active", method: http.MethodPut, path: "/people/{id}/active",
+		summary:    "Deactivate somebody, who is signed out and cannot sign in any more, or take that back. Nobody deactivates themselves.",
+		permission: permissionAdministrator,
+		errors:     []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *activeChange) (*personOutput, error) {
+		return s.people.setActive(ctx, input.ID, input.Body.Active, currentSession(ctx).personID)
 	})
 	register(s, operation{
 		id: "invite-person", method: http.MethodPost, path: "/people", summary: "Invite somebody by e-mail",
@@ -320,6 +337,13 @@ func (p *People) setAdministrator(ctx context.Context, id string, wanted bool, a
 	return p.get(ctx, id)
 }
 
+func (p *People) setActive(ctx context.Context, id string, wanted bool, actorID string) (*personOutput, error) {
+	if err := p.store.SetActive(ctx, id, wanted, actorID, p.now()); err != nil {
+		return nil, storeProblem(err)
+	}
+	return p.get(ctx, id)
+}
+
 func (p *People) invite(ctx context.Context, wanted NewInvitation, actorID string) (*personOutput, error) {
 	if !p.mail {
 		return nil, fail(codeMailMissing)
@@ -426,6 +450,10 @@ func storeProblem(err error) error {
 		return invalid("body.managerId")
 	case errors.Is(err, store.ErrNotActive):
 		return fail(codeNotActive)
+	case errors.Is(err, store.ErrLeft):
+		return fail(codeLeft)
+	case errors.Is(err, store.ErrOwnAccount):
+		return fail(codeOwnAccount)
 	case errors.Is(err, store.ErrOwnRole):
 		return fail(codeOwnRole)
 	case errors.Is(err, store.ErrNotAdministrator):

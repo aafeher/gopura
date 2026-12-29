@@ -102,6 +102,20 @@ export function useSetAdministrator(id: string) {
   });
 }
 
+export function useSetActive(id: string) {
+  return useMutation({
+    mutation: (active: boolean) =>
+      contentOf(
+        api.PUT("/api/v1/people/{id}/active", {
+          params: { path: { id } },
+          body: { active },
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
 export function useInviteAgain(id: string) {
   return useMutation({
     mutation: () =>

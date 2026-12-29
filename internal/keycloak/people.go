@@ -118,3 +118,46 @@ func (s *session) emailTaken(ctx context.Context, person NewPerson, id string) (
 	}
 	return false, nil
 }
+
+// FindAccount returns the ID of the account with this user name and this address. Without one the error is ErrNoAccount.
+func (s *Service) FindAccount(ctx context.Context, username, email string) (string, error) {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return "", err
+	}
+	var found []struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+		Email    string `json:"email"`
+	}
+	query := url.Values{"username": {username}, "exact": {"true"}, "briefRepresentation": {"true"}}
+	if err := own.call(ctx, http.MethodGet, users+"?"+query.Encode(), nil, &found); err != nil {
+		return "", err
+	}
+	for _, user := range found {
+		if user.Username == username && strings.EqualFold(user.Email, email) {
+			return user.ID, nil
+		}
+	}
+	return "", ErrNoAccount
+}
+
+// SetEnabled lets somebody sign in, or no longer. Whoever may not is signed out everywhere. It can be repeated. If the
+// account does not exist, the error is ErrNoAccount.
+func (s *Service) SetEnabled(ctx context.Context, id string, enabled bool) error {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return err
+	}
+	path := users + "/" + url.PathEscape(id)
+	// What is not named here stays as it is.
+	err = own.call(ctx, http.MethodPut, path, object{"enabled": enabled}, nil)
+	if err == nil && !enabled {
+		// Afterwards, so that no session begins in between.
+		err = own.call(ctx, http.MethodPost, path+"/logout", nil, nil)
+	}
+	if isStatus(err, http.StatusNotFound) {
+		return ErrNoAccount
+	}
+	return err
+}

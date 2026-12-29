@@ -38,7 +38,7 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 
 const adoptAccount = `-- name: AdoptAccount :exec
 update person p set keycloak_user_id = $1, updated_at = $2
-where p.status = 'invited' and p.username = $3 and lower(p.email) = lower($4::text)
+where 'invited' in (p.status, p.former_status) and p.username = $3 and lower(p.email) = lower($4::text)
   and not exists (select from person where keycloak_user_id = $1)
 `
 
@@ -121,6 +121,31 @@ func (q *Queries) EndSessionsOfEngine(ctx context.Context, arg EndSessionsOfEngi
 	return err
 }
 
+const endSessionsOfPerson = `-- name: EndSessionsOfPerson :exec
+update session set ended_at = $1::timestamptz, tokens_encrypted = null where person_id = $2 and ended_at is null
+`
+
+type EndSessionsOfPersonParams struct {
+	Now      time.Time
+	PersonID string
+}
+
+func (q *Queries) EndSessionsOfPerson(ctx context.Context, arg EndSessionsOfPersonParams) error {
+	_, err := q.db.Exec(ctx, endSessionsOfPerson, arg.Now, arg.PersonID)
+	return err
+}
+
+const hasLeft = `-- name: HasLeft :one
+select exists (select from person where keycloak_user_id = $1 and status = 'left')::boolean
+`
+
+func (q *Queries) HasLeft(ctx context.Context, keycloakUserID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLeft, keycloakUserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const openSession = `-- name: OpenSession :one
 select s.person_id, p.display_name,
   -- At every request, so that a role that ends counts at once.
@@ -191,7 +216,7 @@ set username = excluded.username,
   -- It is the version for changes, so a sign-in that changes nothing leaves it.
   updated_at = case when p.status = 'invited' or p.username <> excluded.username or p.given_name is null
     then greatest(excluded.updated_at, p.updated_at + interval '1 microsecond') else p.updated_at end
-where p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email)
+where p.status <> 'left' and (p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email))
 returning id
 `
 
@@ -208,6 +233,7 @@ type SavePersonParams struct {
 // Adds a person at the first sign-in. Whoever was invited is active now. The names and the address come from the sign-in
 // engine until the portal knows a given name: from then on they are changed in the portal.
 // An account with another address than the invitation is from before a correction, so it may belong to somebody else.
+// Whoever has left stays out, also until the account in the engine is disabled.
 func (q *Queries) SavePerson(ctx context.Context, arg SavePersonParams) (string, error) {
 	row := q.db.QueryRow(ctx, savePerson,
 		arg.KeycloakUserID,

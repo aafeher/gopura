@@ -13,6 +13,7 @@ import (
 
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/jobs"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/secret"
 	"github.com/aafeher/gopura/internal/store"
@@ -88,6 +89,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		cancel()
 		background.Wait()
 	}()
+	wait, err := jobs.Start(working, logger, db, engine)
+	if err != nil {
+		s.close()
+		return err
+	}
+	background.Go(wait)
 	return s.run(ctx)
 }
 

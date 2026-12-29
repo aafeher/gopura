@@ -19,6 +19,8 @@ const (
 	codeManagerCircle   Code = "person.manager_circle"
 	codeNotActive       Code = "person.not_active"
 	codeNotInvited      Code = "person.not_invited"
+	codeLeft            Code = "person.left"
+	codeOwnAccount      Code = "person.own_account"
 	codeOwnRole         Code = "person.own_role"
 	codePersonChanged   Code = "person.changed"
 	codeUsernameTaken   Code = "person.username_taken"
@@ -49,6 +51,8 @@ var codes = []struct {
 	{codeManagerCircle, http.StatusConflict},
 	{codeNotActive, http.StatusConflict},
 	{codeNotInvited, http.StatusConflict},
+	{codeLeft, http.StatusConflict},
+	{codeOwnAccount, http.StatusConflict},
 	{codeOwnRole, http.StatusConflict},
 	{codeUsernameTaken, http.StatusConflict},
 	{codeForeignOrigin, http.StatusForbidden},

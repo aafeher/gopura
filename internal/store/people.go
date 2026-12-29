@@ -22,6 +22,8 @@ var (
 	ErrPersonChanged = errors.New("the person has changed in the meantime")
 	// ErrOtherAddress means that the first sign-in of somebody comes with another address than their invitation.
 	ErrOtherAddress = errors.New("the invitation went to another address")
+	// ErrLeft means that somebody was deactivated.
+	ErrLeft = errors.New("the person has left")
 	// ErrNoManager means that nobody has the ID of the manager, or that they have left.
 	ErrNoManager = errors.New("no such manager")
 	// ErrManagerCircle means that the manager is the person, or reports to the person.
@@ -34,8 +36,12 @@ const (
 	fieldEmail = "email"
 )
 
-// StatusInvited is the status of somebody who has not signed in yet.
-const StatusInvited = "invited"
+const (
+	// StatusInvited is the status of somebody who has not signed in yet.
+	StatusInvited = "invited"
+	// StatusLeft is the status of somebody who was deactivated.
+	StatusLeft = "left"
+)
 
 // PersonEntry is a person in the list.
 type PersonEntry struct {
@@ -218,6 +224,9 @@ func (s *Store) EditPerson(ctx context.Context, id string, edit Edit, actorID st
 			return err
 		case !before.UpdatedAt.Equal(edit.Version) || !equal(before.ManagerID, seen.ManagerID):
 			return ErrPersonChanged
+		case before.Status == StatusLeft:
+			// An earlier invitation would work again after the return, also from the mailbox of a corrected address.
+			return ErrLeft
 		}
 		var changed []string
 		if !equal(before.GivenName, &edit.GivenName) || !equal(before.FamilyName, &edit.FamilyName) {
@@ -274,7 +283,7 @@ func (s *Store) EditPerson(ctx context.Context, id string, edit Edit, actorID st
 
 func checkManager(ctx context.Context, queries *generated.Queries, id, managerID string) error {
 	manager, err := queries.PersonByID(ctx, managerID)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (manager.Status == statusLeaving || manager.Status == statusLeft) {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (manager.Status == statusLeaving || manager.Status == StatusLeft) {
 		return ErrNoManager
 	}
 	if err != nil {
@@ -293,14 +302,28 @@ func equal(one, other *string) bool {
 }
 
 // ChangeAccount gives somebody who is invited the account that was made for this address. If the person has signed in, or
-// has another address or account by now, the error is ErrPersonChanged.
+// has another address or account by now, the error is ErrPersonChanged. If the person was deactivated in the meantime, the
+// account is noted, a job disables it, and the error is ErrLeft.
 func (s *Store) ChangeAccount(ctx context.Context, id, previous, next, email string, now time.Time) error {
-	changed, err := s.queries.ChangeAccount(ctx, generated.ChangeAccountParams{ID: id, Previous: previous, Next: next, Email: email, Now: now})
+	left := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		status, err := s.queries.WithTx(tx).ChangeAccount(ctx, generated.ChangeAccountParams{
+			ID: id, Previous: previous, Next: next, Email: email, Now: now,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrPersonChanged
+		}
+		if err != nil || status != StatusLeft {
+			return err
+		}
+		left = true
+		return s.addAccountJob(ctx, tx, id)
+	})
+	if err == nil && left {
+		err = ErrLeft
+	}
 	if err != nil {
 		return fmt.Errorf("change the account of a person: %w", err)
-	}
-	if changed == 0 {
-		return ErrPersonChanged
 	}
 	return nil
 }

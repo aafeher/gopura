@@ -244,7 +244,7 @@ func TestNobodyIsTheirOwnManagerNotEvenThroughOthers(t *testing.T) {
 	if err := manage(ids[0], "0194d3a0-0000-7000-8000-000000000000"); !errors.Is(err, ErrNoManager) {
 		t.Errorf("nobody: %v, want ErrNoManager", err)
 	}
-	if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "update person set status = 'left' where id = $1", ids[3]); err != nil {
+	if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "update person set status = 'left', former_status = 'active' where id = $1", ids[3]); err != nil {
 		t.Fatal(err)
 	}
 	if err := manage(ids[0], ids[3]); !errors.Is(err, ErrNoManager) {

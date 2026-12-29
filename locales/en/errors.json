@@ -6,9 +6,11 @@
     "account_missing": "The service for signing in has no account for this person any more, so nothing was changed. Ask whoever runs the server.",
     "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
     "email_taken": "Somebody already has this email address. Enter another one.",
+    "left": "This person is deactivated. Reactivate them first, then you can change them.",
     "manager_circle": "This would make a circle: the person you chose reports to this one, directly or through others. Choose somebody else.",
     "not_active": "Only somebody who has signed in can become an administrator. Wait until the account is set up.",
     "not_invited": "This person has set up the account already and can sign in. No invitation is needed.",
+    "own_account": "Nobody can deactivate themselves. Ask another administrator.",
     "own_role": "Nobody can end their own administrator role. Ask another administrator.",
     "username_taken": "Somebody already has this username. Choose another one."
   },

@@ -82,9 +82,10 @@ func (q *Queries) AddPortalRole(ctx context.Context, arg AddPortalRoleParams) er
 	return err
 }
 
-const changeAccount = `-- name: ChangeAccount :execrows
+const changeAccount = `-- name: ChangeAccount :one
 update person set keycloak_user_id = $1, updated_at = greatest($2, updated_at + interval '1 microsecond')
-where id = $3 and keycloak_user_id = $4 and lower(email) = lower($5::text) and status = 'invited'
+where id = $3 and keycloak_user_id = $4 and lower(email) = lower($5::text) and 'invited' in (status, former_status)
+returning status
 `
 
 type ChangeAccountParams struct {
@@ -95,19 +96,37 @@ type ChangeAccountParams struct {
 	Email    string
 }
 
-// Only while nobody has signed in, and only if the address and the account are still the same.
-func (q *Queries) ChangeAccount(ctx context.Context, arg ChangeAccountParams) (int64, error) {
-	result, err := q.db.Exec(ctx, changeAccount,
+// Only while nobody has signed in, and only if the address and the account are still the same. Whoever was deactivated in
+// the meantime has the new account too, otherwise nobody would disable it.
+func (q *Queries) ChangeAccount(ctx context.Context, arg ChangeAccountParams) (string, error) {
+	row := q.db.QueryRow(ctx, changeAccount,
 		arg.Next,
 		arg.Now,
 		arg.ID,
 		arg.Previous,
 		arg.Email,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const deactivate = `-- name: Deactivate :exec
+update person
+set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null,
+  updated_at = greatest($1, updated_at + interval '1 microsecond')
+where id = $2
+`
+
+type DeactivateParams struct {
+	Now time.Time
+	ID  string
+}
+
+// The invitation no longer counts, also if the person returns.
+func (q *Queries) Deactivate(ctx context.Context, arg DeactivateParams) error {
+	_, err := q.db.Exec(ctx, deactivate, arg.Now, arg.ID)
+	return err
 }
 
 const editPerson = `-- name: EditPerson :exec
@@ -162,6 +181,35 @@ func (q *Queries) EndPortalRole(ctx context.Context, arg EndPortalRoleParams) (i
 	return result.RowsAffected(), nil
 }
 
+const endPortalRoles = `-- name: EndPortalRoles :many
+update portal_role set ended_at = $1::timestamptz where person_id = $2 and ended_at is null returning role
+`
+
+type EndPortalRolesParams struct {
+	Now      time.Time
+	PersonID string
+}
+
+func (q *Queries) EndPortalRoles(ctx context.Context, arg EndPortalRolesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, endPortalRoles, arg.Now, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hadAdministrator = `-- name: HadAdministrator :one
 select exists (select from portal_role where role = 'administrator')::boolean
 `
@@ -176,7 +224,7 @@ func (q *Queries) HadAdministrator(ctx context.Context) (bool, error) {
 
 const invitationSent = `-- name: InvitationSent :exec
 update person set invited_at = $1::timestamptz, updated_at = greatest($1, updated_at + interval '1 microsecond')
-where id = $2 and keycloak_user_id = $3 and lower(email) = lower($4::text)
+where id = $2 and keycloak_user_id = $3 and lower(email) = lower($4::text) and status = 'invited'
 `
 
 type InvitationSentParams struct {
@@ -231,7 +279,7 @@ func (q *Queries) LockManagers(ctx context.Context) error {
 }
 
 const lockPerson = `-- name: LockPerson :one
-select keycloak_user_id, email, given_name, family_name, manager_id, updated_at from person where id = $1 for no key update
+select keycloak_user_id, email, given_name, family_name, manager_id, status, updated_at from person where id = $1 for no key update
 `
 
 type LockPersonRow struct {
@@ -240,6 +288,7 @@ type LockPersonRow struct {
 	GivenName      *string
 	FamilyName     *string
 	ManagerID      *string
+	Status         string
 	UpdatedAt      time.Time
 }
 
@@ -253,6 +302,7 @@ func (q *Queries) LockPerson(ctx context.Context, id string) (LockPersonRow, err
 		&i.GivenName,
 		&i.FamilyName,
 		&i.ManagerID,
+		&i.Status,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -386,6 +436,25 @@ func (q *Queries) PersonIsKnown(ctx context.Context, username string) (bool, err
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const reactivate = `-- name: Reactivate :one
+update person
+set status = former_status, former_status = null, updated_at = greatest($1, updated_at + interval '1 microsecond')
+where id = $2
+returning status
+`
+
+type ReactivateParams struct {
+	Now time.Time
+	ID  string
+}
+
+func (q *Queries) Reactivate(ctx context.Context, arg ReactivateParams) (string, error) {
+	row := q.db.QueryRow(ctx, reactivate, arg.Now, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const reportsTo = `-- name: ReportsTo :one
