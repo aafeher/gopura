@@ -22,7 +22,10 @@ importers:
         version: 1.2.169
       '@nuxt/ui':
         specifier: 4.13.3
-        version: 4.13.3(e4df59e45fa93b2d96399c917551435d)
+        version: 4.13.3(f4116c5d1d76de788a11d2ea14ee2c53)
+      '@pinia/colada':
+        specifier: 2.0.4
+        version: 2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3))
       openapi-fetch:
         specifier: 0.17.0
         version: 0.17.0
@@ -40,7 +43,7 @@ importers:
         version: 11.6.0(vue@3.5.48(typescript@6.0.3))
       vue-router:
         specifier: 5.7.6
-        version: 5.7.6(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3))
+        version: 5.7.6(@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3)))(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3))
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.1
@@ -415,6 +418,12 @@ packages:
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
+
+  '@pinia/colada@2.0.4':
+    resolution: {integrity: sha512-IqvKDMZExtVsur0CEv1AD1qaFLHIud20GCwWKUU85RYLaZIU2FTIjBcrawyQRcPpEp4mlPiNiyRJiPPoNEfN9w==}
+    peerDependencies:
+      pinia: ^2.2.6 || ^3.0.0 || ^4.0.2
+      vue: ^3.5.41
 
   '@playwright/test@1.66.1':
     resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
@@ -2961,7 +2970,7 @@ snapshots:
       pkg-types: 2.4.0
       std-env: 4.3.0
 
-  '@nuxt/ui@4.13.3(e4df59e45fa93b2d96399c917551435d)':
+  '@nuxt/ui@4.13.3(f4116c5d1d76de788a11d2ea14ee2c53)':
     dependencies:
       '@floating-ui/dom': 1.8.1
       '@iconify/vue': 5.0.6(vue@3.5.48(typescript@6.0.3))
@@ -3030,7 +3039,7 @@ snapshots:
       vaul-vue: 0.4.1(reka-ui@2.11.0(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3))
       vue-component-type-helpers: 3.4.4
     optionalDependencies:
-      vue-router: 5.7.6(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3))
+      vue-router: 5.7.6(@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3)))(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3))
     transitivePeerDependencies:
       - '@azure/app-configuration'
       - '@azure/cosmos'
@@ -3117,6 +3126,12 @@ snapshots:
       - unplugin
 
   '@oxc-project/types@0.164.0': {}
+
+  '@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      nostics: 1.4.0
+      pinia: 4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))
+      vue: 3.5.48(typescript@6.0.3)
 
   '@playwright/test@1.66.1':
     dependencies:
@@ -5070,7 +5085,7 @@ snapshots:
       '@vue/devtools-api': 6.6.4
       vue: 3.5.48(typescript@6.0.3)
 
-  vue-router@5.7.6(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3)):
+  vue-router@5.7.6(@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3)))(@vue/compiler-sfc@3.5.48)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(rolldown@1.6.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))(vue@3.5.48(typescript@6.0.3)):
     dependencies:
       '@vue-macros/common': 3.1.4(vue@3.5.48(typescript@6.0.3))
       '@vue/devtools-api': 8.2.1
@@ -5089,6 +5104,7 @@ snapshots:
       unplugin-utils: 0.3.2
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
+      '@pinia/colada': 2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3)))(vue@3.5.48(typescript@6.0.3))
       '@vue/compiler-sfc': 3.5.48
       pinia: 4.1.1(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.48(typescript@6.0.3))
       vite: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)

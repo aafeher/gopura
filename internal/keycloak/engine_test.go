@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
 	"strconv"
@@ -52,9 +53,62 @@ func listenForMessages() (int, error) {
 	return port, nil
 }
 
+// The mail server of the tests, and what it received.
+var (
+	mailPort int
+	mails    = make(chan string, 100)
+)
+
+// listenForMail accepts every message, and returns the port.
+func listenForMail() (int, error) {
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go receive(textproto.NewConn(connection))
+		}
+	}()
+	return listener.Addr().(*net.TCPAddr).Port, nil
+}
+
+func receive(c *textproto.Conn) {
+	defer func() { _ = c.Close() }()
+	_ = c.PrintfLine("220 mail")
+	for {
+		line, err := c.ReadLine()
+		if err != nil {
+			return
+		}
+		switch verb, _, _ := strings.Cut(strings.ToUpper(line), " "); verb {
+		case "DATA":
+			_ = c.PrintfLine("354 go on")
+			content, err := c.ReadDotBytes()
+			if err != nil {
+				return
+			}
+			mails <- string(content)
+			_ = c.PrintfLine("250 ok")
+		case "QUIT":
+			_ = c.PrintfLine("221 bye")
+			return
+		default:
+			_ = c.PrintfLine("250 ok")
+		}
+	}
+}
+
 func startEngine() (string, error) {
 	port, err := listenForMessages()
 	if err != nil {
+		return "", err
+	}
+	if mailPort, err = listenForMail(); err != nil {
 		return "", err
 	}
 	// Exactly the release that an installation runs.
@@ -78,7 +132,7 @@ func startEngine() (string, error) {
 			"KC_HEALTH_ENABLED": "true",
 		}),
 		testcontainers.WithCmd("start-dev"),
-		testcontainers.WithHostPortAccess(port),
+		testcontainers.WithHostPortAccess(port, mailPort),
 		testcontainers.WithExposedPorts("8080/tcp", "9000/tcp"),
 		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
 			wait.ForHTTP("/health/ready").WithPort("9000/tcp"), wait.ForListeningPort("8080/tcp")),

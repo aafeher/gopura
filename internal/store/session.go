@@ -73,6 +73,11 @@ func savePerson(ctx context.Context, queries *generated.Queries, person Person, 
 	if person.Email != "" {
 		email = &person.Email
 	}
+	if err := queries.AdoptAccount(ctx, generated.AdoptAccountParams{
+		KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email, Now: now,
+	}); err != nil {
+		return "", err
+	}
 	return queries.SavePerson(ctx, generated.SavePersonParams{
 		KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email,
 		DisplayName: cmp.Or(person.DisplayName, person.Username), Now: now,

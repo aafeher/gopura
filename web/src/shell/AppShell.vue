@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import UIcon from "@nuxt/ui/components/Icon.vue";
-import { onScopeDispose, ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { connectionLost } from "../connection";
 import { t } from "../i18n";
 import { usePreferences } from "../preferences";
-import { signingOut, signOut } from "../session";
+import { isAdministrator, signingOut, signOut } from "../session";
 import AccountMenu from "./AccountMenu.vue";
 import CommandDialog from "./CommandDialog.vue";
 import { destinations } from "./destinations";
 import NavigationEntry from "./NavigationEntry.vue";
+import NotAllowedPage from "./NotAllowedPage.vue";
 import { handleShortcuts, useShortcuts } from "./shortcuts";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
 
@@ -23,8 +24,10 @@ const commandsOpen = ref(false);
 const shortcutsOpen = ref(false);
 const signOutProblem = ref("");
 let commandsNext = false;
-const [home, settings] = destinations;
 const commandKeys = ["mod", "K"];
+const mainPages = computed(() =>
+  destinations().filter(({ name }) => name !== "settings"),
+);
 
 useShortcuts([
   {
@@ -46,7 +49,7 @@ useShortcuts([
     },
   },
   {
-    keys: home.keys,
+    keys: ["G", "H"],
     description: () => t("shortcuts.goHome"),
     run: () => void router.push({ name: "home" }),
   },
@@ -93,10 +96,12 @@ function toggleTheme(): void {
         class="mb-4 hidden size-5 text-accent rail:block"
       />
       <NavigationEntry
-        :to="{ name: home.name }"
-        :label="home.title()"
-        :icon="home.icon"
-        :keys="home.keys"
+        v-for="{ name, title, icon, keys } in mainPages"
+        :key="name"
+        :to="{ name }"
+        :label="title()"
+        :icon="icon"
+        :keys="keys"
       />
       <NavigationEntry
         class="rail:mt-auto"
@@ -105,7 +110,9 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
+      <!-- A phone has room for five entries. The settings and the search have the theme too. -->
       <NavigationEntry
+        class="max-rail:hidden"
         :label="
           preferences.isDark
             ? t('commands.theme.light')
@@ -115,9 +122,9 @@ function toggleTheme(): void {
         @click="toggleTheme"
       />
       <NavigationEntry
-        :to="{ name: settings.name }"
-        :label="settings.title()"
-        :icon="settings.icon"
+        :to="{ name: 'settings' }"
+        :label="t('settings.title')"
+        icon="i-lucide-settings"
       />
       <AccountMenu :display-name="displayName" @sign-out="leave" />
     </nav>
@@ -144,7 +151,7 @@ function toggleTheme(): void {
           {{ signOutProblem }}
         </p>
         <p
-          v-if="preferences.languageFailed && route.name !== settings.name"
+          v-if="preferences.languageFailed && route.name !== 'settings'"
           class="flex items-center gap-2 border-b border-line bg-surface px-4 py-2 text-danger rail:px-8"
         >
           <UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
@@ -156,7 +163,8 @@ function toggleTheme(): void {
         tabindex="-1"
         class="mx-auto max-w-7xl p-4 outline-none rail:p-8"
       >
-        <RouterView />
+        <NotAllowedPage v-if="route.meta.administrator && !isAdministrator()" />
+        <RouterView v-else />
       </main>
     </div>
     <CommandDialog

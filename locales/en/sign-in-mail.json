@@ -14,10 +14,10 @@
     "note": "If you do not have an account, ignore this message."
   },
   "executeActions": {
-    "subject": "Your account needs your attention",
-    "text": "Your administrator asks you to do the following in your Gopura account: {actions}.",
-    "button": "Continue",
+    "subject": "Set up your Gopura account",
+    "text": "An administrator has invited you to Gopura. With this link you confirm your email address, set up an authenticator app and choose a password:",
+    "button": "Set up the account",
     "expiry": "This link expires in {duration}.",
-    "note": "If you did not expect this message, ask your administrator before you open the link."
+    "note": "If you are interrupted, open the link again. If you did not expect this message, ask your administrator before you open it."
   }
 }

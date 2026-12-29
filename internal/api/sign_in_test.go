@@ -92,6 +92,8 @@ type portal struct {
 	store    *store.Store
 	engine   *fakeEngine
 	sessions *Sessions
+	people   *People
+	accounts *fakeAccounts
 	handler  http.Handler
 	now      time.Time
 	log      bytes.Buffer
@@ -123,7 +125,10 @@ func (p *portal) withKey(digit string) {
 	logger := slog.New(slog.NewTextHandler(&p.log, nil))
 	p.sessions = NewSessions(logger, p.store, p.engine, box)
 	p.sessions.now = func() time.Time { return p.now }
-	p.handler = New(logger, p.sessions)
+	p.accounts = &fakeAccounts{accounts: map[string]string{}}
+	p.people = NewPeople(logger, p.store, p.accounts, true)
+	p.people.now = p.sessions.now
+	p.handler = New(logger, p.sessions, p.people)
 }
 
 func (p *portal) send(method, path, body string, header ...string) *httptest.ResponseRecorder {

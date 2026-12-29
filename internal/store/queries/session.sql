@@ -1,9 +1,17 @@
+-- name: AdoptAccount :exec
+-- Sending an invitation again stopped after the new account was there, and before the portal noted it.
+-- A user name belongs to one account at a time, so the earlier one is gone.
+update person p set keycloak_user_id = @keycloak_user_id, updated_at = @now
+where p.status = 'invited' and p.username = @username and lower(p.email) = lower(sqlc.narg(email)::text)
+  and not exists (select from person where keycloak_user_id = @keycloak_user_id);
+
 -- name: SavePerson :one
--- Adds a person at the first sign-in, and takes over changed names at every later one.
+-- Adds a person at the first sign-in, and takes over changed names at every later one. Whoever was invited is active now.
 insert into person (keycloak_user_id, username, email, display_name, updated_at)
 values (@keycloak_user_id, @username, sqlc.narg(email), @display_name, @now)
 on conflict (keycloak_user_id) do update
-set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at
+set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at,
+  status = case person.status when 'invited' then 'active' else person.status end
 returning id;
 
 -- name: AddSession :exec

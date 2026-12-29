@@ -18,6 +18,7 @@
     "title": "Keresés és parancsok"
   },
   "connection": {
+    "failed": "A portál nem válaszol. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "lost": "Nincs kapcsolat a portállal. Amit látsz, elavult lehet, és a módosításokat most nem lehet menteni."
   },
   "home": {
@@ -28,10 +29,63 @@
     "skip": "Ugrás a tartalomra",
     "title": "Fő navigáció"
   },
+  "notAllowed": {
+    "description": "Csak adminisztrátorok nyithatják meg. Ha szükséged van rá, fordulj egyikükhöz.",
+    "home": "Ugrás a kezdőlapra",
+    "title": "Ehhez az oldalhoz nincs jogosultságod"
+  },
   "notFound": {
     "description": "Lehet, hogy hibás a cím, vagy az oldal már nem létezik.",
     "home": "Ugrás a kezdőlapra",
     "title": "Az oldal nem található"
+  },
+  "people": {
+    "administrator": "Adminisztrátor",
+    "again": "Próbáld újra",
+    "back": "Vissza a listához",
+    "choose": "Válassz valakit a listából, és itt látod az adatait.",
+    "email": "E-mail-cím",
+    "empty": "Senki nem felel meg a keresésnek. Próbáld a név vagy az e-mail-cím egy részletével.",
+    "invitation": {
+      "action": "Meghívó újraküldése",
+      "expired": "A meghívóban lévő hivatkozás lejárt. Küldj újat.",
+      "failed": "A meghívót nem sikerült elküldeni. Ellenőrizd a levelezőkiszolgálót, majd küldd el újra.",
+      "failedAgain": "Ez sem sikerült. Az okot a bejelentkezésért felelős szolgáltatás naplója tartalmazza.",
+      "note": "Új hivatkozást küldünk, a korábbi levelekben lévők pedig nem működnek többé.",
+      "sent": "Elküldve: {date}. A hivatkozás eddig érvényes: {end}.",
+      "sentAgain": "Az új meghívó úton van.",
+      "title": "Meghívó"
+    },
+    "invite": {
+      "action": "Meghívó küldése",
+      "description": "A meghívott levelet kap egy három napig érvényes hivatkozással. Ezzel választ jelszót, és beállít egy hitelesítő alkalmazást.",
+      "email": "E-mail-cím",
+      "emailInvalid": "Ez a cím hiányos vagy el van gépelve. Nézd meg még egyszer.",
+      "failed": "{name} meghívása nem sikerült",
+      "familyName": "Vezetéknév",
+      "givenName": "Utónév",
+      "nameInvalid": "Adj meg egy nevet. Betű, szóköz, kötőjel és aposztróf lehet benne, zárójel és hasonló jel nem.",
+      "title": "Új meghívó",
+      "username": "Felhasználónév",
+      "usernameHelp": "Ezzel lehet bejelentkezni. Később nem módosítható.",
+      "usernameInvalid": "Legalább három karakter legyen: ékezet nélküli kisbetűk és számok, közöttük pont, kötőjel és aláhúzás is lehet."
+    },
+    "loading": "A lista betöltése",
+    "loadingPerson": "Az adatok betöltése",
+    "more": "Továbbiak megjelenítése",
+    "next": "A lista következő tagja",
+    "noMail": "A meghívókat e-mailben küldjük, de ennek a telepítésnek még nincs levelezőkiszolgálója. Előbb állíts be egyet, utána hívhatsz meg másokat.",
+    "previous": "A lista előző tagja",
+    "search": "Keresés név vagy e-mail-cím alapján",
+    "status": {
+      "active": "Aktív",
+      "invited": "Meghívva",
+      "leaving": "Távozik",
+      "left": "Távozott",
+      "title": "Állapot"
+    },
+    "title": "Felhasználók",
+    "username": "Felhasználónév"
   },
   "sessionEnded": {
     "description": "A munkameneted véget ért, például azért, mert egy ideje nem használtad a portált, vagy máshol kijelentkeztél. Jelentkezz be, és visszakerülsz erre az oldalra.",
@@ -107,7 +161,6 @@
   },
   "start": {
     "failed": {
-      "connection": "A portál nem válaszol. Ellenőrizd a kapcsolatot, és próbáld újra.",
       "title": "Nem sikerült megnyitni a portált"
     },
     "loading": "A portál betöltése"

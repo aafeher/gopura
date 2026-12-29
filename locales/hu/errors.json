@@ -1,4 +1,13 @@
 {
+  "mail": {
+    "missing": "Ennek a telepítésnek nincs levelezőkiszolgálója, ezért nem lehet meghívót küldeni. Előbb állíts be egyet."
+  },
+  "person": {
+    "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",
+    "email_taken": "Ez az e-mail-cím már foglalt. Adj meg másikat.",
+    "not_invited": "A fiók már be van állítva, és be lehet vele jelentkezni. Nincs szükség meghívóra.",
+    "username_taken": "Ez a felhasználónév már foglalt. Válassz másikat."
+  },
   "request": {
     "foreign_origin": "Ez a kérés egy másik webhelyről érkezett. Nyisd meg közvetlenül a Gopurát, és próbáld újra.",
     "invalid": "Valami hiányzik vagy nem megfelelő. Nézd át a mezőket, és próbáld újra.",
@@ -15,5 +24,8 @@
   },
   "session": {
     "missing": "Nem vagy bejelentkezve. A folytatáshoz jelentkezz be."
+  },
+  "sign_in": {
+    "unavailable": "A bejelentkezésért felelős szolgáltatás nem válaszol. Próbáld újra néhány perc múlva."
   }
 }

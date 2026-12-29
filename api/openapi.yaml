@@ -3,6 +3,9 @@ components:
     CurrentSession:
       additionalProperties: false
       properties:
+        administrator:
+          description: Whether the person may manage the portal
+          type: boolean
         displayName:
           description: Name of the person who is signed in
           type: string
@@ -12,6 +15,7 @@ components:
       required:
         - personId
         - displayName
+        - administrator
       type: object
     InputError:
       additionalProperties: false
@@ -22,12 +26,111 @@ components:
       required:
         - location
       type: object
+    Invitation:
+      additionalProperties: false
+      properties:
+        expiresAt:
+          description: When the link stops working
+          format: date-time
+          type: string
+        sentAt:
+          format: date-time
+          type: string
+      required:
+        - sentAt
+        - expiresAt
+      type: object
+    NewInvitation:
+      additionalProperties: false
+      properties:
+        email:
+          maxLength: 255
+          pattern: ^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$
+          type: string
+        familyName:
+          maxLength: 255
+          minLength: 1
+          pattern: ^[^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+( [^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+)*$
+          type: string
+        givenName:
+          maxLength: 255
+          minLength: 1
+          pattern: ^[^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+( [^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+)*$
+          type: string
+        username:
+          description: It cannot be changed later
+          maxLength: 255
+          minLength: 3
+          pattern: ^[a-z0-9][a-z0-9._-]+[a-z0-9]$
+          type: string
+      required:
+        - givenName
+        - familyName
+        - username
+        - email
+      type: object
+    PeoplePage:
+      additionalProperties: false
+      properties:
+        canInvite:
+          description: False without a mail server
+          type: boolean
+        next:
+          description: The cursor of the next page. Missing on the last one.
+          type: string
+        people:
+          items:
+            $ref: "#/components/schemas/Person"
+          type: array
+      required:
+        - people
+        - canInvite
+      type: object
+    Person:
+      additionalProperties: false
+      properties:
+        administrator:
+          description: Whether the person may manage the portal
+          type: boolean
+        displayName:
+          type: string
+        email:
+          description: Missing if the person has none
+          type: string
+        id:
+          type: string
+        invitation:
+          $ref: "#/components/schemas/Invitation"
+          description: The last one that was sent, as long as the person is invited. Missing if it could not be sent.
+        status:
+          description: Invited people have not signed in yet
+          enum:
+            - invited
+            - active
+            - leaving
+            - left
+          type: string
+        username:
+          description: The name for the sign-in
+          type: string
+      required:
+        - id
+        - displayName
+        - username
+        - status
+        - administrator
+      type: object
     Problem:
       additionalProperties: false
       properties:
         code:
           description: What went wrong. Stable, for programs.
           enum:
+            - mail.missing
+            - person.changed
+            - person.email_taken
+            - person.not_invited
+            - person.username_taken
             - request.foreign_origin
             - request.invalid
             - request.malformed
@@ -39,6 +142,7 @@ components:
             - request.unsupported_type
             - server.failed
             - session.missing
+            - sign_in.unavailable
           type: string
         errors:
           description: The parts of the request that are wrong
@@ -71,6 +175,267 @@ info:
   version: "1"
 openapi: 3.1.0
 paths:
+  /api/v1/people:
+    get:
+      operationId: list-people
+      parameters:
+        - description: Words that all have to be in the names or the address
+          explode: false
+          in: query
+          name: search
+          schema:
+            description: Words that all have to be in the names or the address
+            maxLength: 255
+            type: string
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            maxLength: 2000
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeoplePage"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The people of the portal, by name
+    post:
+      operationId: invite-person
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewInvitation"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      summary: Invite somebody by e-mail
+  /api/v1/people/{id}:
+    get:
+      operationId: get-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: One person
+  /api/v1/people/{id}/invitation:
+    post:
+      operationId: renew-invitation
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Person"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      summary: Send the invitation again. Links in earlier ones stop working.
   /api/v1/session:
     delete:
       operationId: end-session

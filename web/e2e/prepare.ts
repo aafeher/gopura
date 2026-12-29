@@ -1,7 +1,14 @@
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 
 import { administer } from "./engine";
-import { person, signedIn, signIn } from "./people";
+import {
+  administratorSession,
+  password,
+  person,
+  signedIn,
+  signIn,
+} from "./people";
+import { totp } from "./totp";
 
 /** The applications of the tests. */
 export const applications = {
@@ -119,7 +126,29 @@ export default async function prepare() {
   // The engine must not know the person: its tests begin with nobody signed in.
   await context.clearCookies({ name: /^(?!__Host-gopura-session$)/ });
   await context.storageState({ path: signedIn });
+
+  const administrator = await (
+    await browser.newContext({ baseURL: base })
+  ).newPage();
+  await signInFirst(administrator);
+  await administrator.context().storageState({ path: administratorSession });
   await browser.close();
+}
+
+/** The first administrator sets up an app and replaces the start password. That is possible only once. */
+async function signInFirst(page: Page) {
+  const next = () => page.locator("[type=submit]:visible").first().click();
+  await page.goto("/api/v1/sign-in");
+  await page.locator("#username").fill("first");
+  await page.locator("#password").fill("start-password-of-e2e");
+  await next();
+  const secret = await page.locator("#totpSecret").inputValue();
+  await page.locator("#totp").fill(totp(secret));
+  await next();
+  await page.locator("#password-new").fill(password);
+  await page.locator("#password-confirm").fill(password);
+  await next();
+  await page.waitForURL((url) => url.pathname === "/");
 }
 
 interface Execution {

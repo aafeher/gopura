@@ -18,6 +18,7 @@
     "title": "Search and commands"
   },
   "connection": {
+    "failed": "The portal does not answer. Check your connection and try again.",
     "lost": "No connection to the portal. What you see may be out of date, and changes cannot be saved."
   },
   "home": {
@@ -28,10 +29,63 @@
     "skip": "Skip to the content",
     "title": "Main navigation"
   },
+  "notAllowed": {
+    "description": "Only administrators can open it. If you need it, ask one of them.",
+    "home": "Go to the home page",
+    "title": "This page is not for you"
+  },
   "notFound": {
     "description": "The address may be wrong, or the page no longer exists.",
     "home": "Go to the home page",
     "title": "Page not found"
+  },
+  "people": {
+    "administrator": "Administrator",
+    "again": "Try again",
+    "back": "Back to the list",
+    "choose": "Choose somebody from the list to see the details.",
+    "email": "Email address",
+    "empty": "Nobody matches this search. Try a part of the name or of the email address.",
+    "invitation": {
+      "action": "Send the invitation again",
+      "expired": "The link in the invitation has expired. Send a new one.",
+      "failed": "The invitation could not be sent. Check the mail server, then send it again.",
+      "failedAgain": "That did not work either. The service for signing in has written the reason into its log.",
+      "note": "The person gets a new link, and the ones in earlier messages stop working.",
+      "sent": "Sent on {date}. The link works until {end}.",
+      "sentAgain": "A new invitation is on its way.",
+      "title": "Invitation"
+    },
+    "invite": {
+      "action": "Send the invitation",
+      "description": "The person gets an email with a link that works for three days. With it they choose a password and set up an authenticator app.",
+      "email": "Email address",
+      "emailInvalid": "This address is not complete or has a typing mistake. Check it.",
+      "failed": "{name} was not invited",
+      "familyName": "Family name",
+      "givenName": "Given name",
+      "nameInvalid": "Enter a name. It can have letters, spaces, hyphens and apostrophes, but no brackets or similar signs.",
+      "title": "Invite somebody",
+      "username": "Username",
+      "usernameHelp": "For the sign-in. It cannot be changed later.",
+      "usernameInvalid": "Use at least three characters: small letters without accents, digits, and in between also dots, hyphens and underscores."
+    },
+    "loading": "The list is loading",
+    "loadingPerson": "The details are loading",
+    "more": "Show more",
+    "next": "Next person in the list",
+    "noMail": "Invitations go out by email, and this installation has no mail server yet. Set one up first, then you can invite people.",
+    "previous": "Previous person in the list",
+    "search": "Search for a name or an email address",
+    "status": {
+      "active": "Active",
+      "invited": "Invited",
+      "leaving": "Leaving",
+      "left": "Left",
+      "title": "Status"
+    },
+    "title": "People",
+    "username": "Username"
   },
   "sessionEnded": {
     "description": "Your session has ended, for example because you did not use the portal for a while or signed out somewhere else. Sign in, and you return to this page.",
@@ -107,7 +161,6 @@
   },
   "start": {
     "failed": {
-      "connection": "The portal does not answer. Check your connection and try again.",
       "title": "The portal could not be opened"
     },
     "loading": "The portal is loading"

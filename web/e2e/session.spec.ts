@@ -22,7 +22,11 @@ test("signs in, keeps the session out of reach of scripts, and signs out everywh
   await signIn(page, username);
   expect(await session(page)).toEqual({
     status: 200,
-    body: { personId: expect.any(String), displayName: "Béla Kiss" },
+    body: {
+      personId: expect.any(String),
+      displayName: "Béla Kiss",
+      administrator: false,
+    },
   });
   expect(await page.evaluate(() => document.cookie)).toBe("");
   const cookie = (await page.context().cookies()).find(

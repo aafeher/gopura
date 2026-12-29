@@ -152,7 +152,7 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
-- They are signed in as one person that `web/e2e/prepare.ts` creates. A test that signs out uses a person of its own. All of them have the same authenticator app, and there a code works more than once.
+- They are signed in as one person that `web/e2e/prepare.ts` creates. For the pages of administrators there is a second session, the one of the first administrator. A test that signs out uses a person of its own. All of them have the same authenticator app, and there a code works more than once.
 - `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 38481 to 38485, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
 - `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.

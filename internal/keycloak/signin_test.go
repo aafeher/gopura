@@ -27,8 +27,11 @@ const (
 )
 
 // code returns what an authenticator app shows now (RFC 6238).
-func code() string {
-	hash := hmac.New(sha1.New, []byte(testSecret))
+func code() string { return codeOf(testSecret) }
+
+// codeOf does the same for any secret.
+func codeOf(secret string) string {
+	hash := hmac.New(sha1.New, []byte(secret))
 	_ = binary.Write(hash, binary.BigEndian, time.Now().Unix()/30)
 	sum := hash.Sum(nil)
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1_000_000)

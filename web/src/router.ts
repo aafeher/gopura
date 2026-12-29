@@ -2,11 +2,14 @@ import { watchEffect } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 
 import HomePage from "./features/home/HomePage.vue";
+import InvitePerson from "./features/people/InvitePerson.vue";
+import PeoplePage from "./features/people/PeoplePage.vue";
+import PersonDetail from "./features/people/PersonDetail.vue";
 import SettingsPage from "./features/settings/SettingsPage.vue";
 import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
 import SignInFailedPage from "./features/sign-in/SignInFailedPage.vue";
 import { t } from "./i18n";
-import { session } from "./session";
+import { isAdministrator, session } from "./session";
 import { focusTitle } from "./shell/focus";
 import NotFoundPage from "./shell/NotFoundPage.vue";
 import { returnToPage } from "./storage";
@@ -16,6 +19,8 @@ declare module "vue-router" {
     title: () => string;
     /** Also for people who are not signed in. Such a page appears without the navigation. */
     public?: true;
+    /** Only for administrators. */
+    administrator?: true;
   }
 }
 
@@ -32,6 +37,22 @@ export const router = createRouter({
       name: "home",
       component: HomePage,
       meta: { title: () => t("home.title") },
+    },
+    {
+      path: "/people",
+      component: PeoplePage,
+      meta: { title: () => t("people.title"), administrator: true },
+      children: [
+        // Nobody is chosen: only the list.
+        { path: "", name: "people", components: {} },
+        {
+          path: "invite",
+          name: "invite-person",
+          component: InvitePerson,
+          meta: { title: () => t("people.invite.title") },
+        },
+        { path: ":id", name: "person", component: PersonDetail },
+      ],
     },
     {
       path: "/settings",
@@ -64,6 +85,8 @@ export const router = createRouter({
 function replacedTitle(): string | undefined {
   if (session.value.state === "ended") return t("sessionEnded.title");
   if (session.value.state === "failed") return t("start.failed.title");
+  if (router.currentRoute.value.meta.administrator && !isAdministrator())
+    return session.value.state === "open" ? t("notAllowed.title") : undefined;
   return undefined;
 }
 

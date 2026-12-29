@@ -200,7 +200,7 @@ func TestTheRunningRoleCannotForgeSessions(t *testing.T) {
 		"update session set person_id = uuidv7()",
 		"update session set token_hash = sha256('x')",
 		"update session set signed_in_at = now()",
-		"update person set keycloak_user_id = 'other'",
+		"update person set keycloak_user_id = 'other'", "update person set status = 'invited'",
 		"delete from person",
 	} {
 		_, err := app.Exec(t.Context(), statement)

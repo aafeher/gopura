@@ -36,6 +36,31 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 	return err
 }
 
+const adoptAccount = `-- name: AdoptAccount :exec
+update person p set keycloak_user_id = $1, updated_at = $2
+where p.status = 'invited' and p.username = $3 and lower(p.email) = lower($4::text)
+  and not exists (select from person where keycloak_user_id = $1)
+`
+
+type AdoptAccountParams struct {
+	KeycloakUserID string
+	Now            time.Time
+	Username       string
+	Email          *string
+}
+
+// Sending an invitation again stopped after the new account was there, and before the portal noted it.
+// A user name belongs to one account at a time, so the earlier one is gone.
+func (q *Queries) AdoptAccount(ctx context.Context, arg AdoptAccountParams) error {
+	_, err := q.db.Exec(ctx, adoptAccount,
+		arg.KeycloakUserID,
+		arg.Now,
+		arg.Username,
+		arg.Email,
+	)
+	return err
+}
+
 const deleteOldSessions = `-- name: DeleteOldSessions :execrows
 delete from session where ended_at <= $1::timestamptz
 `
@@ -157,7 +182,8 @@ const savePerson = `-- name: SavePerson :one
 insert into person (keycloak_user_id, username, email, display_name, updated_at)
 values ($1, $2, $3, $4, $5)
 on conflict (keycloak_user_id) do update
-set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at
+set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at,
+  status = case person.status when 'invited' then 'active' else person.status end
 returning id
 `
 
@@ -169,7 +195,7 @@ type SavePersonParams struct {
 	Now            time.Time
 }
 
-// Adds a person at the first sign-in, and takes over changed names at every later one.
+// Adds a person at the first sign-in, and takes over changed names at every later one. Whoever was invited is active now.
 func (q *Queries) SavePerson(ctx context.Context, arg SavePersonParams) (string, error) {
 	row := q.db.QueryRow(ctx, savePerson,
 		arg.KeycloakUserID,
