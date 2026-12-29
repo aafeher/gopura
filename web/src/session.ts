@@ -1,9 +1,15 @@
-import { readonly, ref } from "vue";
+import { readonly, ref, shallowRef } from "vue";
 
 import { api } from "./api/client";
-import type { operations } from "./api/generated/schema";
+import type { components, operations } from "./api/generated/schema";
 import { errorText, language, t } from "./i18n";
 import { forgetPage, rememberPage, rememberTask } from "./storage";
+
+/** What the person has chosen, on whatever device. Missing if nothing was chosen. */
+export type Settings = Pick<
+  components["schemas"]["CurrentSession"],
+  "language" | "theme"
+>;
 
 type Session =
   | { state: "unknown" }
@@ -18,11 +24,14 @@ type Session =
 
 const current = ref<Session>({ state: "unknown" });
 const leaving = ref(false);
+const answered = shallowRef<Settings>({});
 /** The person whose content this page has shown. */
 let person: string | undefined;
 
 /** Who is signed in, as far as this page knows. */
 export const session = readonly(current);
+/** What the portal knew when it was last asked who is signed in. */
+export const storedSettings = readonly(answered);
 /** True while a sign-out is running. */
 export const signingOut = readonly(leaving);
 
@@ -67,11 +76,7 @@ export function signInAndReturn(): void {
   signIn();
 }
 
-function open(found: {
-  personId: string;
-  displayName: string;
-  administrator: boolean;
-}): void {
+function open(found: components["schemas"]["CurrentSession"]): void {
   if (person !== undefined && person !== found.personId) {
     // Somebody else signed in, in another tab. Nothing of the first person may stay.
     location.reload();
@@ -84,6 +89,32 @@ function open(found: {
     displayName: found.displayName,
     administrator: found.administrator,
   };
+  answered.value = {
+    ...(found.language && { language: found.language }),
+    ...(found.theme && { theme: found.theme }),
+  };
+}
+
+/** lookAgain drops the answers that are on their way, because they may not know the latest change. */
+function outdateLooks(): void {
+  if (current.value.state === "open") current.value = { ...current.value };
+}
+
+/** Stores what the person has chosen. Returns whether that worked. */
+export async function saveSettings(settings: Settings): Promise<boolean> {
+  if (current.value.state !== "open") return false;
+  const { personId } = current.value;
+  outdateLooks();
+  try {
+    const { error } = await api.PATCH("/api/v1/session/settings", {
+      body: { personId, ...settings },
+    });
+    outdateLooks();
+    if (error?.code === "session.other_person") void lookAgain();
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 /** Finds out who is signed in. Somebody who is not goes to the sign-in page. */
@@ -110,8 +141,9 @@ export async function lookAgain(): Promise<void> {
   const before = current.value;
   try {
     const { data, error } = await api.GET("/api/v1/session");
-    // In the meantime something newer was found out.
-    if (current.value !== before || leaving.value) return;
+    if (leaving.value) return;
+    // In the meantime something newer was found out. That somebody else signed in is always news.
+    if (current.value !== before && (!data || data.personId === person)) return;
     if (data) open(data);
     else if (error.code === "session.missing")
       current.value = { state: "ended" };

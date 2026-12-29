@@ -181,3 +181,56 @@ func TestTheRunningRoleCannotChangeTheLogOrRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsBelongToOnePerson(t *testing.T) {
+	db := migrated(t)
+	s := opened(t, db)
+	start(t, s, "jane", "engine-1", jane)
+	start(t, s, "john", "engine-2", john)
+	settings := func(id string) string {
+		t.Helper()
+		session, err := s.OpenSession(t.Context(), hash(id), begin, idle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := func(value *string) string {
+			if value == nil {
+				return "-"
+			}
+			return *value
+		}
+		return shown(session.Locale) + " " + shown(session.Theme)
+	}
+	if got := settings("jane"); got != "- -" {
+		t.Errorf("at the beginning: %q", got)
+	}
+	id := idOf(t, s, "jane")
+	version := personOf(t, s, id).Version
+	hu, dark, browser := "hu", "dark", "browser"
+	for _, step := range []struct {
+		settings Settings
+		want     string
+	}{
+		{Settings{Theme: &dark}, "- dark"}, {Settings{Locale: &hu}, "hu dark"}, {Settings{}, "hu dark"}, {Settings{Locale: &browser}, "browser dark"},
+	} {
+		if err := s.SaveSettings(t.Context(), id, step.settings); err != nil {
+			t.Fatal(err)
+		}
+		if got := settings("jane"); got != step.want {
+			t.Errorf("settings = %q, want %q", got, step.want)
+		}
+	}
+	if got := settings("john"); got != "- -" {
+		t.Errorf("of somebody else: %q", got)
+	}
+	// Otherwise an administrator who edits the name at this moment would be refused.
+	if !personOf(t, s, id).Version.Equal(version) {
+		t.Error("it is a new version of the person")
+	}
+	wrong := "Hungarian!"
+	for _, settings := range []Settings{{Locale: &wrong}, {Theme: &wrong}} {
+		if err := s.SaveSettings(t.Context(), id, settings); err == nil {
+			t.Error("the table accepts anything")
+		}
+	}
+}

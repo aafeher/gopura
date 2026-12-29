@@ -36,6 +36,7 @@ const (
 	codeTooLarge        Code = "request.too_large"
 	codeUnsupportedType Code = "request.unsupported_type"
 	codeServerFailed    Code = "server.failed"
+	codeOtherPerson     Code = "session.other_person"
 	codeSessionMissing  Code = "session.missing"
 )
 
@@ -54,6 +55,7 @@ var codes = []struct {
 	{codeLeft, http.StatusConflict},
 	{codeOwnAccount, http.StatusConflict},
 	{codeOwnRole, http.StatusConflict},
+	{codeOtherPerson, http.StatusConflict},
 	{codeUsernameTaken, http.StatusConflict},
 	{codeForeignOrigin, http.StatusForbidden},
 	{codeInvalid, http.StatusUnprocessableEntity},

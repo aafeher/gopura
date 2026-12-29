@@ -133,7 +133,7 @@
     "title": "Már nem vagy bejelentkezve"
   },
   "settings": {
-    "description": "A módosítások azonnal érvényesek. A témát, a nyelvet és a billentyűzet beállítását ez a böngésző jegyzi meg.",
+    "description": "A módosítások azonnal érvényesek. Az itt választott téma és nyelv minden eszközödön érvényes lesz. A billentyűzet beállítását ez a böngésző jegyzi meg.",
     "keyboard": {
       "description": "Például G, majd H a kezdőlaphoz. A Ctrl vagy ⌘ billentyűvel induló parancsok mindig működnek.",
       "singleKeys": "Billentyűparancsok Ctrl és ⌘ nélkül",
@@ -144,6 +144,7 @@
       "failed": "A nyelvet nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
       "title": "Nyelv"
     },
+    "notSaved": "A választásodat nem sikerült elmenteni, ezért a portál következő megnyitásakor elveszhet. Válassz újra.",
     "sections": "A beállítások részei",
     "security": {
       "authenticator": {

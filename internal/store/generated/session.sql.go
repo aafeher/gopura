@@ -151,7 +151,7 @@ select s.person_id, p.display_name,
   -- At every request, so that a role that ends counts at once.
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
-  )::boolean as administrator,
+  )::boolean as administrator, p.locale, p.theme,
   s.tokens_encrypted::bytea as tokens_encrypted, s.signed_in_at, s.last_seen_at, s.expires_at
 from session s join person p on p.id = s.person_id
 where s.token_hash = $1 and s.ended_at is null and s.expires_at > $2 and s.last_seen_at > $3
@@ -167,6 +167,8 @@ type OpenSessionRow struct {
 	PersonID        string
 	DisplayName     string
 	Administrator   bool
+	Locale          *string
+	Theme           *string
 	TokensEncrypted []byte
 	SignedInAt      time.Time
 	LastSeenAt      time.Time
@@ -181,6 +183,8 @@ func (q *Queries) OpenSession(ctx context.Context, arg OpenSessionParams) (OpenS
 		&i.PersonID,
 		&i.DisplayName,
 		&i.Administrator,
+		&i.Locale,
+		&i.Theme,
 		&i.TokensEncrypted,
 		&i.SignedInAt,
 		&i.LastSeenAt,

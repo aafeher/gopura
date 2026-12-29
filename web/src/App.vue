@@ -6,10 +6,12 @@ import { useRoute } from "vue-router";
 import SessionEndedPage from "./features/sign-in/SessionEndedPage.vue";
 import StartPage from "./features/sign-in/StartPage.vue";
 import { libraryLocale } from "./i18n";
-import { openSession, session } from "./session";
+import { usePreferences } from "./preferences";
+import { openSession, session, storedSettings } from "./session";
 import AppShell from "./shell/AppShell.vue";
 
 const route = useRoute();
+const preferences = usePreferences();
 const isPublic = computed(() => route.meta.public === true);
 
 watch(
@@ -19,6 +21,8 @@ watch(
   },
   { immediate: true },
 );
+
+watch(storedSettings, preferences.adopt);
 </script>
 
 <template>

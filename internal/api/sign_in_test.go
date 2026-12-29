@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -495,5 +497,40 @@ func TestTheRoleOfThePersonCounts(t *testing.T) {
 		if err != nil || current == nil || current.administrator != (statement != "") {
 			t.Errorf("after %q: %+v, %v", statement, current, err)
 		}
+	}
+}
+
+func TestSettingsOfThePerson(t *testing.T) {
+	p := newPortal(t)
+	const path = "/session/settings"
+	personID := "0194d3a0-0000-7000-8000-000000000000"
+	change := func(settings string) *httptest.ResponseRecorder {
+		return p.send(http.MethodPatch, path, fmt.Sprintf(`{"personId":%q,%s}`, personID, settings), "Content-Type", "application/json")
+	}
+	wantProblem(t, change(`"theme":"dark"`), 401, codeSessionMissing)
+	p.signIn()
+	// The page still shows somebody else.
+	wantProblem(t, change(`"theme":"dark"`), 409, codeOtherPerson)
+	var session CurrentSession
+	if err := json.Unmarshal(p.send(http.MethodGet, "/session", "").Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	personID = session.PersonID
+	for _, body := range []string{
+		`"theme":"pink"`, `"language":"Hungarian!"`, `"language":""`, `"administrator":true`,
+	} {
+		wantProblem(t, change(body), 422, codeInvalid)
+	}
+	if got := p.send(http.MethodGet, "/session", "").Body.String(); strings.Contains(got, "theme") || strings.Contains(got, "language") {
+		t.Errorf("before a choice: %s", got)
+	}
+	for _, body := range []string{`"theme":"dark"`, `"language":"hu"`} {
+		if response := change(body); response.Code != http.StatusNoContent {
+			t.Errorf("%s: %d %s", body, response.Code, response.Body)
+		}
+	}
+	got := p.send(http.MethodGet, "/session", "").Body.String()
+	if !strings.Contains(got, `"language":"hu"`) || !strings.Contains(got, `"theme":"dark"`) {
+		t.Errorf("afterwards: %s", got)
 	}
 }

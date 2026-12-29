@@ -88,7 +88,10 @@ func (s *Sessions) find(ctx context.Context, id string) (*session, error) {
 			return nil, err
 		}
 	}
-	return &session{hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, tokens: open.TokensEncrypted}, nil
+	return &session{
+		hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, tokens: open.TokensEncrypted,
+		settings: store.Settings{Locale: open.Locale, Theme: open.Theme},
+	}, nil
 }
 
 // renew asks the sign-in engine whether the session still exists there. If the engine says no, the session is over here

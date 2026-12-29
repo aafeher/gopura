@@ -222,3 +222,16 @@ func addEvent(ctx context.Context, queries *generated.Queries, e event) error {
 	}
 	return queries.AddAuditEvent(ctx, params)
 }
+
+// Settings are what somebody has chosen for themselves. Nil changes nothing.
+type Settings struct {
+	Locale, Theme *string
+}
+
+// SaveSettings stores what a person has chosen. It gives no access, so the log does not mention it.
+func (s *Store) SaveSettings(ctx context.Context, id string, settings Settings) error {
+	if err := s.queries.SaveSettings(ctx, generated.SaveSettingsParams{ID: id, Locale: settings.Locale, Theme: settings.Theme}); err != nil {
+		return fmt.Errorf("save the settings of a person: %w", err)
+	}
+	return nil
+}

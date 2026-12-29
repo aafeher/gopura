@@ -133,7 +133,7 @@
     "title": "You are no longer signed in"
   },
   "settings": {
-    "description": "Changes apply right away. This browser remembers the theme, the language and the keyboard.",
+    "description": "Changes apply right away. The theme and the language that you choose here apply on all your devices. This browser remembers the keyboard.",
     "keyboard": {
       "description": "For example G then H for the home page. Shortcuts with Ctrl or ⌘ always work.",
       "singleKeys": "Shortcuts without Ctrl or ⌘",
@@ -144,6 +144,7 @@
       "failed": "The language could not be loaded. Check your connection and try again.",
       "title": "Language"
     },
+    "notSaved": "The choice could not be saved. It may be gone the next time you open the portal. Choose again.",
     "sections": "Sections of the settings",
     "security": {
       "authenticator": {
