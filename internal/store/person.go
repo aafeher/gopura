@@ -16,7 +16,6 @@ const (
 	administrator = "administrator"
 	statusActive  = "active"
 	statusLeaving = "leaving"
-	statusLeft    = "left"
 )
 
 var (
@@ -26,6 +25,8 @@ var (
 	ErrNotActive = errors.New("the person is not active")
 	// ErrOwnRole means that somebody wanted to end their own role.
 	ErrOwnRole = errors.New("nobody ends their own role")
+	// ErrOwnAccount means that somebody wanted to deactivate themselves.
+	ErrOwnAccount = errors.New("nobody deactivates themselves")
 )
 
 // HadAdministrator says whether the portal has, or ever had, an administrator.
@@ -74,14 +75,8 @@ func (s *Store) AddFirstAdministrator(ctx context.Context, person Person, now ti
 func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		if err := queries.LockAdministrators(ctx); err != nil {
+		if err := lockAdministrators(ctx, queries, actorID); err != nil {
 			return err
-		}
-		// Again, now that nobody else changes it: two people could end the roles of each other.
-		if allowed, err := queries.IsAdministrator(ctx, actorID); err != nil {
-			return err
-		} else if !allowed {
-			return ErrNotAdministrator
 		}
 		person, err := queries.PersonByID(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -114,6 +109,84 @@ func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, ac
 	})
 	if err != nil {
 		return fmt.Errorf("change who is an administrator: %w", err)
+	}
+	return nil
+}
+
+// lockAdministrators waits until nobody else changes who is an administrator, and then checks the actor again. Otherwise
+// two people could end the roles of each other.
+func lockAdministrators(ctx context.Context, queries *generated.Queries, actorID string) error {
+	if err := queries.LockAdministrators(ctx); err != nil {
+		return err
+	}
+	allowed, err := queries.IsAdministrator(ctx, actorID)
+	if err == nil && !allowed {
+		err = ErrNotAdministrator
+	}
+	return err
+}
+
+// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session and no role in the portal from
+// now on, and a job passes it on to the sign-in engine. The roles do not come back. If nothing changes, nothing is logged.
+// The errors are ErrNoPerson, ErrOwnAccount and ErrNotAdministrator.
+func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		queries := s.queries.WithTx(tx)
+		if err := lockAdministrators(ctx, queries, actorID); err != nil {
+			return err
+		}
+		// A sign-in at the same moment waits for this, or this waits for it and ends its session.
+		before, err := queries.LockPerson(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoPerson
+		}
+		if err != nil || (before.Status != StatusLeft) == wanted {
+			return err
+		}
+		if id == actorID {
+			return ErrOwnAccount
+		}
+		action, after := "person.returned", ""
+		if wanted {
+			after, err = queries.Reactivate(ctx, generated.ReactivateParams{ID: id, Now: now})
+		} else {
+			action, after = "person.left", StatusLeft
+			err = deactivate(ctx, queries, id, actorID, now)
+		}
+		if err != nil {
+			return err
+		}
+		if err := addEvent(ctx, queries, event{
+			at: now, actorID: &actorID, action: action, objectType: "person", objectID: id,
+			before: map[string]any{"status": before.Status}, after: map[string]any{"status": after},
+		}); err != nil {
+			return err
+		}
+		return s.addAccountJob(ctx, tx, id)
+	})
+	if err != nil {
+		return fmt.Errorf("change whether a person is active: %w", err)
+	}
+	return nil
+}
+
+func deactivate(ctx context.Context, queries *generated.Queries, id, actorID string, now time.Time) error {
+	if err := queries.Deactivate(ctx, generated.DeactivateParams{ID: id, Now: now}); err != nil {
+		return err
+	}
+	if err := queries.EndSessionsOfPerson(ctx, generated.EndSessionsOfPersonParams{PersonID: id, Now: now}); err != nil {
+		return err
+	}
+	roles, err := queries.EndPortalRoles(ctx, generated.EndPortalRolesParams{PersonID: id, Now: now})
+	if err != nil {
+		return err
+	}
+	for _, role := range roles {
+		if err := addEvent(ctx, queries, event{
+			at: now, actorID: &actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: map[string]any{"role": role},
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -27,6 +27,7 @@ type fakeAccounts struct {
 	edit     error
 	edited   []keycloak.NewPerson
 	meantime func()
+	atTheEnd func()
 }
 
 func (f *fakeAccounts) EditPerson(_ context.Context, _ string, person keycloak.NewPerson) error {
@@ -59,6 +60,9 @@ func (f *fakeAccounts) ReplaceInvited(ctx context.Context, id string, person key
 	}
 	if err := begin(); err != nil {
 		return "", err
+	}
+	if f.atTheEnd != nil {
+		f.atTheEnd()
 	}
 	delete(f.accounts, person.Username)
 	return f.AddInvited(ctx, person)
@@ -147,6 +151,7 @@ func TestOnlyAdministratorsSeeAndInvitePeople(t *testing.T) {
 		{http.MethodPost, somebody + "/invitation", ""},
 		{http.MethodPut, somebody, `{"givenName":"Mia","familyName":"Doe","email":"mia@example.org","version":"2026-12-29T09:30:00Z"}`},
 		{http.MethodPut, somebody + "/administrator", `{"administrator":true}`},
+		{http.MethodPut, somebody + "/active", `{"active":false}`},
 	}
 	for _, r := range requests {
 		wantProblem(t, p.send(r[0], r[1], r[2], "Content-Type", "application/json"), 401, codeSessionMissing)
@@ -507,5 +512,58 @@ func TestSetAdministrator(t *testing.T) {
 		if status, after, code := set(person.ID, wanted); status != 200 || after.Administrator != wanted {
 			t.Errorf("%v: %d %s %+v", wanted, status, code, after)
 		}
+	}
+}
+
+func TestDeactivateAndReactivate(t *testing.T) {
+	p := administered(t)
+	jane := p.list("").People[0]
+	person := p.invited(mia)
+	path := "/people/" + person.ID + "/active"
+	if status, _, code := p.ask(http.MethodPut, "/people/"+jane.ID+"/active", `{"active":false}`); status != 409 || code != codeOwnAccount {
+		t.Errorf("themselves: %d %s", status, code)
+	}
+	if status, _, code := p.ask(http.MethodPut, "/people/0194d3a0-0000-7000-8000-000000000000/active", `{"active":false}`); status != 404 || code != codeNotFound {
+		t.Errorf("nobody: %d %s", status, code)
+	}
+	if status, _, code := p.ask(http.MethodPut, path, `{}`); status != 422 || code != codeInvalid {
+		t.Errorf("nothing said: %d %s", status, code)
+	}
+	status, left, code := p.ask(http.MethodPut, path, `{"active":false}`)
+	if status != 200 || left.Status != "left" || left.Invitation != nil {
+		t.Fatalf("deactivate: %d %s %+v", status, code, left)
+	}
+	change := fmt.Sprintf(`{"givenName":"Mia","familyName":"Doe","email":"mia@example.org","version":%q}`, left.Version.Format(time.RFC3339Nano))
+	if status, _, code := p.ask(http.MethodPut, "/people/"+person.ID, change); status != 409 || code != codeLeft {
+		t.Errorf("a change: %d %s", status, code)
+	}
+	// Neither may a new address make a new account.
+	if status, _, code := p.ask(http.MethodPut, "/people/"+person.ID, strings.Replace(change, "mia@", "new@", 1)); status != 409 || code != codeLeft {
+		t.Errorf("a new address: %d %s", status, code)
+	}
+	if status, _, code := p.post("/people/"+person.ID+"/invitation", ""); status != 409 || code != codeNotInvited {
+		t.Errorf("an invitation: %d %s", status, code)
+	}
+	if len(p.accounts.edited) != 0 || p.accounts.made != 1 || len(p.accounts.sent) != 1 {
+		t.Error("the account of somebody who left was changed")
+	}
+	if status, back, code := p.ask(http.MethodPut, path, `{"active":true}`); status != 200 || back.Status != "invited" {
+		t.Errorf("reactivate: %d %s %+v", status, code, back)
+	}
+	if status, again, code := p.post("/people/"+person.ID+"/invitation", ""); status != 200 || again.Invitation == nil {
+		t.Errorf("an invitation after the return: %d %s", status, code)
+	}
+	p.accounts.meantime = func() { _, _, _ = p.ask(http.MethodPut, path, `{"active":false}`) }
+	if status, _, code := p.post("/people/"+person.ID+"/invitation", ""); status != 409 || code != codePersonChanged {
+		t.Errorf("deactivated in the meantime: %d %s", status, code)
+	}
+	p.accounts.meantime = nil
+	if status, _, code := p.ask(http.MethodPut, path, `{"active":true}`); status != 200 {
+		t.Fatalf("reactivate: %d %s", status, code)
+	}
+	sent := len(p.accounts.sent)
+	p.accounts.atTheEnd = func() { _, _, _ = p.ask(http.MethodPut, path, `{"active":false}`) }
+	if status, _, code := p.post("/people/"+person.ID+"/invitation", ""); status != 409 || code != codeLeft || len(p.accounts.sent) != sent {
+		t.Errorf("deactivated at the last moment: %d %s, %d sent", status, code, len(p.accounts.sent)-sent)
 	}
 }

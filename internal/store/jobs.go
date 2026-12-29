@@ -1,0 +1,102 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
+)
+
+// How long a job may take. One that was running when the portal was killed starts again soon after that time.
+const (
+	jobTimeout  = 30 * time.Second
+	rescueAfter = 2 * jobTimeout
+)
+
+// AccountJob brings the account of a person in the sign-in engine to what the portal says. It holds no wish of its own:
+// whoever does it reads the person, so the order of several jobs does not matter.
+type AccountJob struct {
+	PersonID string `json:"person_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (AccountJob) Kind() string { return "account" }
+
+// InsertOpts makes the job last until it succeeds: with a pause of 5 minutes this is more than 3 months.
+func (AccountJob) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: math.MaxInt16} }
+
+func (s *Store) addAccountJob(ctx context.Context, tx pgx.Tx, personID string) error {
+	if _, err := s.jobs.InsertTx(ctx, tx, AccountJob{PersonID: personID}, nil); err != nil {
+		return fmt.Errorf("add a job: %w", err)
+	}
+	return nil
+}
+
+// Work does the jobs in the background until the context ends. Wait returns when the last one has stopped. It waits only
+// briefly: if the database hangs, the queue would keep the process, and a job that is cut off starts again later.
+func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Workers) (wait func(), err error) {
+	client, err := river.NewClient(riverpgxv5.New(s.pool), &river.Config{
+		Logger:               slog.New(warnings{logger.Handler()}),
+		Queues:               map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
+		Workers:              workers,
+		JobTimeout:           jobTimeout,
+		RescueStuckJobsAfter: rescueAfter,
+		ErrorHandler:         panics{logger},
+		// Only the owner of the tables may do that, and the portal is not.
+		ReindexerSchedule: river.NeverSchedule(),
+	})
+	if err == nil {
+		err = client.Start(ctx)
+	}
+	if ctx.Err() != nil {
+		// Asked to stop while starting.
+		return func() {}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("start the job queue: %w", err)
+	}
+	stopped := client.Stopped()
+	return func() {
+		<-ctx.Done()
+		select {
+		case <-stopped:
+		case <-time.After(closeTimeout):
+		}
+	}, nil
+}
+
+// panics reports a mistake in a job, which the queue itself hardly mentions. The job is repeated like after an error.
+type panics struct{ logger *slog.Logger }
+
+// HandleError is called by the queue. The job has written the warning already.
+func (panics) HandleError(context.Context, *rivertype.JobRow, error) *river.ErrorHandlerResult {
+	return nil
+}
+
+// HandlePanic is called by the queue.
+func (p panics) HandlePanic(_ context.Context, job *rivertype.JobRow, value any, trace string) *river.ErrorHandlerResult {
+	p.logger.Error("a job has panicked", "job", job.ID, "kind", job.Kind, "panic", value, "trace", trace)
+	return nil
+}
+
+// warnings leaves out what the queue tells about its daily life.
+type warnings struct{ slog.Handler }
+
+// Enabled is called by the logger.
+func (w warnings) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= slog.LevelWarn && w.Handler.Enabled(ctx, level)
+}
+
+// WithAttrs is called by the logger.
+func (w warnings) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return warnings{w.Handler.WithAttrs(attrs)}
+}
+
+// WithGroup is called by the logger.
+func (w warnings) WithGroup(name string) slog.Handler { return warnings{w.Handler.WithGroup(name)} }

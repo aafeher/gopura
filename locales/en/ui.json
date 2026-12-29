@@ -43,6 +43,18 @@
     "title": "Page not found"
   },
   "people": {
+    "access": {
+      "end": "Deactivate",
+      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. An invitation and the administrator role end too. An application that is already open can keep working for a short time.",
+      "endTitle": "Deactivate {name}?",
+      "give": "Reactivate",
+      "giveDescription": "They can sign in again as before. Whoever had only an invitation needs a new one. The administrator role does not come back by itself.",
+      "giveTitle": "Reactivate {name}?",
+      "has": "If this person leaves, deactivate them. You can take that back.",
+      "hasNot": "This person can no longer sign in. If the service for signing in is down, the applications follow as soon as it is back.",
+      "own": "Nobody can deactivate themselves. Ask another administrator.",
+      "title": "Access"
+    },
     "administrator": "Administrator",
     "again": "Try again",
     "back": "Back to the list",
@@ -110,7 +122,7 @@
       "active": "Active",
       "invited": "Invited",
       "leaving": "Leaving",
-      "left": "Left",
+      "left": "Deactivated",
       "title": "Status"
     },
     "title": "People",

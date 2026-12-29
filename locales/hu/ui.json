@@ -43,6 +43,18 @@
     "title": "Az oldal nem található"
   },
   "people": {
+    "access": {
+      "end": "Letiltás",
+      "endDescription": "Mostantól mindenhonnan kijelentkeztetjük, és nem tud újra bejelentkezni. A meghívója és az adminisztrátori szerepe is megszűnik. Egy már megnyitott alkalmazás még rövid ideig működhet.",
+      "endTitle": "Letiltod {name} hozzáférését?",
+      "give": "Újraengedélyezés",
+      "giveDescription": "Ismét be tud jelentkezni, mint korábban. Akinek csak meghívója volt, annak újat kell küldeni. Az adminisztrátori szerep magától nem jár vissza.",
+      "giveTitle": "Újra engedélyezed {name} hozzáférését?",
+      "has": "Ha ez a felhasználó távozik, tiltsd le. Ezt később visszavonhatod.",
+      "hasNot": "Ez a felhasználó már nem tud bejelentkezni. Ha a bejelentkezésért felelős szolgáltatás éppen nem érhető el, az alkalmazásokra ez akkor lesz érvényes, amint újra működik.",
+      "own": "Saját magát senki nem tilthatja le. Kérj meg egy másik adminisztrátort.",
+      "title": "Hozzáférés"
+    },
     "administrator": "Adminisztrátor",
     "again": "Próbáld újra",
     "back": "Vissza a listához",
@@ -110,7 +122,7 @@
       "active": "Aktív",
       "invited": "Meghívva",
       "leaving": "Távozik",
-      "left": "Távozott",
+      "left": "Letiltva",
       "title": "Állapot"
     },
     "title": "Felhasználók",

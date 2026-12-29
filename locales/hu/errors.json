@@ -6,9 +6,11 @@
     "account_missing": "A bejelentkezésért felelős szolgáltatásban már nincs fiókja ennek a felhasználónak, ezért semmi nem változott. Fordulj a kiszolgáló üzemeltetőjéhez.",
     "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",
     "email_taken": "Ez az e-mail-cím már foglalt. Adj meg másikat.",
+    "left": "Ez a felhasználó le van tiltva. Előbb engedélyezd újra, utána módosíthatod az adatait.",
     "manager_circle": "Így kör alakulna ki: akit választottál, annak közvetlenül vagy másokon keresztül ez a felhasználó a vezetője. Válassz mást.",
     "not_active": "Csak az lehet adminisztrátor, aki már bejelentkezett. Várd meg, amíg beállítja a fiókját.",
     "not_invited": "A fiók már be van állítva, és be lehet vele jelentkezni. Nincs szükség meghívóra.",
+    "own_account": "Saját magát senki nem tilthatja le. Kérj meg egy másik adminisztrátort.",
     "own_role": "A saját adminisztrátori szerepét senki nem veheti el. Kérj meg egy másik adminisztrátort.",
     "username_taken": "Ez a felhasználónév már foglalt. Válassz másikat."
   },

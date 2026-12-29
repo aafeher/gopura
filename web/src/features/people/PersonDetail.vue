@@ -2,10 +2,10 @@
 import UButton from "@nuxt/ui/components/Button.vue";
 import UIcon from "@nuxt/ui/components/Icon.vue";
 import USkeleton from "@nuxt/ui/components/Skeleton.vue";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 
-import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import ConfirmedButton from "../../components/ConfirmedButton.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { failureText, t } from "../../i18n";
 import { formatTime } from "../../i18n/format";
@@ -14,6 +14,7 @@ import {
   type Person,
   useInviteAgain,
   usePerson,
+  useSetActive,
   useSetAdministrator,
 } from "./queries";
 
@@ -53,43 +54,66 @@ const invitation = computed(() => {
 const isMyself = computed(
   () => session.value.state === "open" && session.value.personId === id,
 );
-const asking = ref(false);
+/** Perhaps the person here is no longer an administrator. */
+function failed(error: unknown): never {
+  void lookAgain();
+  throw error;
+}
+
 const {
   mutateAsync: setAdministrator,
-  isLoading: changing,
-  error: refusal,
-  reset,
+  isLoading: changingRole,
+  error: roleProblem,
+  reset: resetRole,
 } = useSetAdministrator(id);
-/** What the dialog is about. It stays while the dialog closes, although the person has changed. */
-const ending = ref(false);
-function ask(): void {
-  reset();
-  ending.value = person.value?.administrator === true;
-  asking.value = true;
-}
-async function confirm(): Promise<void> {
-  if (changing.value) return;
-  try {
-    await setAdministrator(!ending.value);
-    asking.value = false;
-  } catch {
-    // The dialog says why. Perhaps the person here is no longer an administrator.
-    void lookAgain();
-  }
-}
 const role = computed(() => {
   const name = person.value?.displayName ?? "";
-  return ending.value
-    ? {
-        title: t("people.role.endTitle", { name }),
-        description: t("people.role.endDescription"),
-        action: t("people.role.end"),
-      }
-    : {
-        title: t("people.role.giveTitle", { name }),
-        description: t("people.role.giveDescription"),
-        action: t("people.role.give"),
-      };
+  const administrator = person.value?.administrator === true;
+  return {
+    destructive: administrator,
+    run: () => setAdministrator(!administrator).catch(failed),
+    running: changingRole.value,
+    problem: roleProblem.value ? failureText(roleProblem.value) : "",
+    ...(administrator
+      ? {
+          title: t("people.role.endTitle", { name }),
+          description: t("people.role.endDescription"),
+          action: t("people.role.end"),
+        }
+      : {
+          title: t("people.role.giveTitle", { name }),
+          description: t("people.role.giveDescription"),
+          action: t("people.role.give"),
+        }),
+  };
+});
+
+const {
+  mutateAsync: setActive,
+  isLoading: changingAccess,
+  error: accessProblem,
+  reset: resetAccess,
+} = useSetActive(id);
+const access = computed(() => {
+  const name = person.value?.displayName ?? "";
+  const active = person.value?.status !== "left";
+  return {
+    destructive: active,
+    run: () => setActive(!active).catch(failed),
+    running: changingAccess.value,
+    problem: accessProblem.value ? failureText(accessProblem.value) : "",
+    ...(active
+      ? {
+          title: t("people.access.endTitle", { name }),
+          description: t("people.access.endDescription"),
+          action: t("people.access.end"),
+        }
+      : {
+          title: t("people.access.giveTitle", { name }),
+          description: t("people.access.giveDescription"),
+          action: t("people.access.give"),
+        }),
+  };
 });
 </script>
 
@@ -111,7 +135,7 @@ const role = computed(() => {
         </template>
       </h2>
       <UButton
-        v-if="details"
+        v-if="details && details.status !== 'left'"
         :to="{ name: 'edit-person', params: { id }, query: route.query }"
         color="neutral"
         variant="outline"
@@ -223,23 +247,29 @@ const role = computed(() => {
                 : t("people.role.hasNot")
           }}
         </p>
-        <UButton
+        <ConfirmedButton
           v-if="!isMyself"
-          color="neutral"
-          variant="outline"
-          class="mt-4"
-          @click="ask"
-          >{{
-            details.administrator ? t("people.role.end") : t("people.role.give")
-          }}</UButton
-        >
-        <ConfirmDialog
-          v-model:open="asking"
           v-bind="role"
-          :destructive="ending"
-          :running="changing"
-          :problem="refusal ? failureText(refusal) : ''"
-          @confirmed="confirm"
+          class="mt-4"
+          @asked="resetRole"
+        />
+      </div>
+      <div v-if="details" class="mt-6 border-t border-line pt-6">
+        <h3 class="text-16 font-semibold">{{ t("people.access.title") }}</h3>
+        <p class="mt-2 text-muted">
+          {{
+            isMyself
+              ? t("people.access.own")
+              : details.status === "left"
+                ? t("people.access.hasNot")
+                : t("people.access.has")
+          }}
+        </p>
+        <ConfirmedButton
+          v-if="!isMyself"
+          v-bind="access"
+          class="mt-4"
+          @asked="resetAccess"
         />
       </div>
     </template>

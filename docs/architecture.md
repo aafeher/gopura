@@ -71,12 +71,12 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 ## When something fails
 
-| Down        | Effect                                                                                         |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.  |
-| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals are kept and carried out later. |
-| `postgres`  | Everything stops except sessions that applications hold themselves.                            |
-| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                       |
+| Down        | Effect                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                    |
+| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals and deactivations are kept and carried out later. |
+| `postgres`  | Everything stops except sessions that applications hold themselves.                                              |
+| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                                         |
 
 ## Code layout
 

@@ -14,6 +14,9 @@ select exists (
 -- name: EndPortalRole :execrows
 update portal_role set ended_at = @now::timestamptz where person_id = @person_id and role = @role and ended_at is null;
 
+-- name: EndPortalRoles :many
+update portal_role set ended_at = @now::timestamptz where person_id = @person_id and ended_at is null returning role;
+
 -- name: AddPortalRole :exec
 insert into portal_role (person_id, role, created_at) values (@person_id, @role, @now);
 
@@ -54,7 +57,7 @@ select pg_advisory_xact_lock(6);
 
 -- name: LockPerson :one
 -- The log may still refer to the person: otherwise two people who edit each other would wait for each other forever.
-select keycloak_user_id, email, given_name, family_name, manager_id, updated_at from person where id = @id for no key update;
+select keycloak_user_id, email, given_name, family_name, manager_id, status, updated_at from person where id = @id for no key update;
 
 -- name: ReportsTo :one
 -- Whether a person reports to another one, directly or through others. Everybody reports to themselves.
@@ -73,6 +76,19 @@ set given_name = @given_name, family_name = @family_name, display_name = @displa
   invited_at = case when @withdraw::boolean then null else invited_at end
 where id = @id;
 
+-- name: Deactivate :exec
+-- The invitation no longer counts, also if the person returns.
+update person
+set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null,
+  updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id;
+
+-- name: Reactivate :one
+update person
+set status = former_status, former_status = null, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id
+returning status;
+
 -- name: PersonIsKnown :one
 -- The names that nobody has yet can still be taken in the sign-in engine.
 select exists (select from person where username = @username)::boolean;
@@ -87,12 +103,14 @@ returning id;
 update person set invited_at = null, updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id and keycloak_user_id = @keycloak_user_id and updated_at = @version and status = 'invited';
 
--- name: ChangeAccount :execrows
--- Only while nobody has signed in, and only if the address and the account are still the same.
+-- name: ChangeAccount :one
+-- Only while nobody has signed in, and only if the address and the account are still the same. Whoever was deactivated in
+-- the meantime has the new account too, otherwise nobody would disable it.
 update person set keycloak_user_id = @next, updated_at = greatest(@now, updated_at + interval '1 microsecond')
-where id = @id and keycloak_user_id = @previous and lower(email) = lower(@email::text) and status = 'invited';
+where id = @id and keycloak_user_id = @previous and lower(email) = lower(@email::text) and 'invited' in (status, former_status)
+returning status;
 
 -- name: InvitationSent :exec
 -- Not if the address has changed since then: the message is in another mailbox.
 update person set invited_at = @now::timestamptz, updated_at = greatest(@now, updated_at + interval '1 microsecond')
-where id = @id and keycloak_user_id = @keycloak_user_id and lower(email) = lower(@email::text);
+where id = @id and keycloak_user_id = @keycloak_user_id and lower(email) = lower(@email::text) and status = 'invited';

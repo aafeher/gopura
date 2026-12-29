@@ -82,7 +82,14 @@ func savePerson(ctx context.Context, queries *generated.Queries, person Person, 
 		DisplayName: cmp.Or(person.DisplayName, person.Username), GivenName: known(person.GivenName), FamilyName: known(person.FamilyName), Now: now,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrOtherAddress
+		left, err := queries.HasLeft(ctx, person.KeycloakUserID)
+		switch {
+		case err != nil:
+			return "", err
+		case left:
+			return "", ErrLeft
+		}
+		return "", ErrOtherAddress
 	}
 	return id, err
 }

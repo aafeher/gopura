@@ -53,6 +53,10 @@ linters:
               desc: queries are used inside internal/store only
             - pkg: github.com/pressly/goose
               desc: only internal/store changes the schema
+            - pkg: github.com/riverqueue/river/riverdriver
+              desc: only internal/store talks to the database
+            - pkg: github.com/riverqueue/river/rivermigrate
+              desc: only internal/store changes the schema
         test-database-only-in-tests:
           files:
             - $all

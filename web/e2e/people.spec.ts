@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Page } from "@playwright/test";
 
+import { administer } from "./engine";
 import { link, message, received } from "./mail";
 import {
   administratorSession,
@@ -42,6 +43,15 @@ async function invite(page: Page) {
   await expect(page.getByRole("heading", { name: "Éva Szűcs" })).toBeFocused();
   await expect(page.getByText(/^\s*Sent on /)).toBeVisible();
   return { username, address };
+}
+
+/** Whether the engine lets somebody in. */
+async function enabled(username: string) {
+  const [account] = (await administer(
+    "GET",
+    `/users?exact=true&username=${username}`,
+  )) as { enabled: boolean }[];
+  return account?.enabled;
 }
 
 /** A browser of somebody else, who is not signed in. */
@@ -329,12 +339,127 @@ test("somebody becomes an administrator, and stops being one", async ({
   );
 });
 
+test("whoever is deactivated is out at once, and can come back", async ({
+  page,
+  browser,
+  problems,
+}) => {
+  problems.allow(/status of 401/);
+  const bela = await active(browser);
+  await page.goto(`/people/${bela.id}`);
+  const end = page.getByRole("button", { name: "Deactivate" });
+  await end.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Deactivate Béla Kiss?");
+  await page.keyboard.press("Escape");
+  await expect(end).toBeFocused();
+  await expect(page.locator("dl").getByText("Active")).toBeVisible();
+  await end.click();
+  await dialog.getByRole("button", { name: "Deactivate" }).click();
+  await expect(dialog).toHaveCount(0);
+  const back = page.getByRole("button", { name: "Reactivate" });
+  await expect(back).toBeFocused();
+  await expect(page.locator("dl").getByText("Deactivated")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Edit", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Make administrator" }),
+  ).toHaveCount(0);
+
+  expect((await bela.page.request.get("/api/v1/session")).status()).toBe(401);
+  // The engine follows a moment later. Then its own page refuses the password.
+  await expect.poll(async () => enabled(bela.username)).toBe(false);
+  await bela.page.goto("/");
+  await bela.page.locator("#username").fill(bela.username);
+  await bela.page.locator("#password").fill(password);
+  await bela.page.locator("[type=submit]:visible").first().click();
+  await expect(bela.page.locator("#username")).toBeVisible();
+  await expect(bela.page.locator("#otp")).toHaveCount(0);
+
+  await back.click();
+  await expect(dialog).toHaveAccessibleName("Reactivate Béla Kiss?");
+  await dialog.getByRole("button", { name: "Reactivate" }).click();
+  await expect(end).toBeFocused();
+  await expect.poll(async () => enabled(bela.username)).toBe(true);
+  const again = await stranger(browser);
+  await signIn(again, bela.username);
+  await expect(again.getByRole("heading", { name: "Home" })).toBeVisible();
+});
+
+test("a second click after a lost answer does not do the opposite", async ({
+  page,
+  browser,
+  problems,
+}) => {
+  problems.allow(/status of 500/);
+  const bela = await active(browser);
+  await page.goto(`/people/${bela.id}`);
+  const wishes: unknown[] = [];
+  await page.route("**/api/v1/people/*/active", async (route) => {
+    wishes.push(route.request().postDataJSON());
+    if (wishes.length > 1) return route.continue();
+    await route.fetch();
+    return route.fulfill({ status: 500, body: "" });
+  });
+  await page.getByRole("button", { name: "Deactivate" }).click();
+  const confirm = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Deactivate" });
+  await confirm.click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await expect(page.locator("dl").getByText("Deactivated")).toBeVisible();
+  await confirm.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(wishes).toEqual([{ active: false }, { active: false }]);
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeVisible();
+});
+
+test("the invitation of somebody who is deactivated is dead", async ({
+  page,
+  browser,
+}) => {
+  const { username, address } = await invite(page);
+  const earlier = link(await message(address));
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Deactivate" }).click();
+  await dialog.getByRole("button", { name: "Deactivate" }).click();
+  await expect(page.getByText(/^\s*Sent on /)).toHaveCount(0);
+  await expect.poll(async () => enabled(username)).toBe(false);
+  const guest = await stranger(browser);
+  await guest.goto(earlier);
+  await expect(guest.locator("a[href*=action-token]")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Reactivate" }).click();
+  await dialog.getByRole("button", { name: "Reactivate" }).click();
+  await expect(page.locator("dl").getByText("Invited")).toBeVisible();
+  await page.getByRole("button", { name: "Send the invitation again" }).click();
+  await expect(page.getByText(/^\s*Sent on /)).toBeVisible();
+  await guest.goto(earlier);
+  await expect(guest.locator("a[href*=action-token]")).toHaveCount(0);
+  await guest.goto(link(await message(address)));
+  await expect(guest.locator("a[href*=action-token]")).toBeVisible();
+});
+
+test("nobody deactivates themselves", async ({ page }) => {
+  await page.goto("/people");
+  const { personId } = (await (
+    await page.request.get("/api/v1/session")
+  ).json()) as { personId: string };
+  await page.goto(`/people/${personId}`);
+  await expect(
+    page.getByText(/Nobody can deactivate themselves/),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
+});
+
 const people = [
   ["Ágnes Kovács-Szentgyörgyi", "agnes", "active", true],
   ["Bartholomew Montgomery-Featherstonehaugh", "bartholomew", "invited", false],
   ["Cecil Barna", "cecil", "active", false],
   ["Dóra Nagy", "dora", "invited", false],
   ["Emil Varga", "emil", "invited", false],
+  ["Fanni Tóth", "fanni", "left", false],
 ].map(([displayName, username, status, administrator], index) => ({
   id: `0194d3a0-0000-7000-8000-00000000000${String(index)}`,
   displayName,
@@ -398,7 +523,7 @@ test("the list works with the keyboard alone", async ({ page }) => {
   await expect(rows(page)).toHaveCount(3);
   await page.getByRole("button", { name: "Show more" }).focus();
   await page.keyboard.press("Enter");
-  await expect(rows(page)).toHaveCount(5);
+  await expect(rows(page)).toHaveCount(6);
   await expect(rows(page).nth(3)).toBeFocused();
   await page.keyboard.press("k");
   await expect(rows(page).nth(2)).toBeFocused();
@@ -576,6 +701,9 @@ for (const language of ["en", "hu"] as const)
         edit: `/people/${people[2]?.id ?? ""}/edit`,
         manager: `/people/${people[2]?.id ?? ""}/edit`,
         role: `/people/${people[2]?.id ?? ""}`,
+        deactivate: `/people/${people[2]?.id ?? ""}`,
+        left: `/people/${people[5]?.id ?? ""}`,
+        reactivate: `/people/${people[5]?.id ?? ""}`,
       };
       for (const [name, path] of Object.entries(views)) {
         await page.goto(path);
@@ -589,8 +717,9 @@ for (const language of ["en", "hu"] as const)
           await page.locator("main form button[aria-haspopup]").click();
           await expect(page.getByRole("option")).toHaveCount(3);
         }
-        if (name === "role") {
-          await page.locator("main section button").click();
+        if (["role", "deactivate", "reactivate"].includes(name)) {
+          const buttons = page.locator("main section button");
+          await (name === "role" ? buttons.first() : buttons.last()).click();
           await expect(page.getByRole("dialog")).toBeVisible();
         }
         for (const width of [1440, 1024, 390, 320]) {

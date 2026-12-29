@@ -1,0 +1,267 @@
+package jobs
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/aafeher/gopura/internal/keycloak"
+	"github.com/aafeher/gopura/internal/store"
+	"github.com/aafeher/gopura/internal/store/storetest"
+)
+
+// fakeEngine remembers who may sign in, and fails as often as it is told to.
+type fakeEngine struct {
+	mu       sync.Mutex
+	enabled  map[string]bool
+	calls    int
+	failures []error
+	meantime func()
+	found    string
+	lost     error
+}
+
+func (f *fakeEngine) FindAccount(context.Context, string, string) (string, error) {
+	if f.found == "" {
+		return "", cmp.Or(f.lost, keycloak.ErrNoAccount)
+	}
+	return f.found, nil
+}
+
+func (f *fakeEngine) SetEnabled(ctx context.Context, id string, enabled bool) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("it could take forever")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if meantime := f.meantime; meantime != nil {
+		f.meantime = nil
+		meantime()
+	}
+	if len(f.failures) > 0 {
+		err := f.failures[0]
+		f.failures = f.failures[1:]
+		return err
+	}
+	f.enabled[id] = enabled
+	return nil
+}
+
+func (f *fakeEngine) state(id string) (enabled, known bool, calls int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	enabled, known = f.enabled[id]
+	return enabled, known, f.calls
+}
+
+type locked struct {
+	mu sync.Mutex
+	bytes.Buffer
+}
+
+func (l *locked) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.Buffer.Write(p)
+}
+
+func (l *locked) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.Buffer.String()
+}
+
+func eventually(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("not in time: %s", what)
+		}
+	}
+}
+
+func signedIn(t *testing.T, db *store.Store, name string) string {
+	t.Helper()
+	err := db.StartSession(t.Context(), store.Person{KeycloakUserID: "engine-" + name, Username: name, Email: name + "@example.org"}, store.NewSession{
+		Hash: store.TokenHash{name[0], name[1]}, KeycloakSessionID: name, TokensEncrypted: []byte("sealed"),
+		SignedInAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	people, _, err := db.People(t.Context(), name, nil, 2)
+	if err != nil || len(people) != 1 {
+		t.Fatalf("People() = %v, %v", people, err)
+	}
+	return people[0].ID
+}
+
+// The whole queue, with the rights that the portal has.
+func TestAJobWaitsForTheEngine(t *testing.T) {
+	base := storetest.New(t)
+	if err := store.Migrate(t.Context(), base.Owner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(t.Context(), base.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	admin, john := signedIn(t, db, "admin"), signedIn(t, db, "john")
+	owner := storetest.Connect(t, base.Owner)
+	if _, err := owner.Exec(t.Context(), "insert into portal_role (person_id, role) values ($1, 'administrator')", admin); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nobody does the job yet: it must not get lost.
+	if err := db.SetActive(t.Context(), john, false, admin, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var log locked
+	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{errors.New("engine is down")}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "John is disabled, after a failure", func() bool {
+		enabled, known, calls := engine.state("engine-john")
+		return known && !enabled && calls == 2
+	})
+	if err := db.SetActive(t.Context(), john, true, admin, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "John is enabled again", func() bool { enabled, _, _ := engine.state("engine-john"); return enabled })
+	eventually(t, "both jobs are done", func() bool {
+		var open int
+		if err := owner.QueryRow(t.Context(), "select count(*) from river_job where state <> 'completed'").Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		return open == 0
+	})
+	cancel()
+	wait()
+	if strings.Contains(log.String(), "permission denied") || strings.Contains(log.String(), "must be owner") {
+		t.Errorf("the queue needs more rights: %s", &log)
+	}
+	if !strings.Contains(log.String(), "engine is down") {
+		t.Errorf("the log does not say why a job failed: %s", &log)
+	}
+	if strings.Contains(log.String(), "john") {
+		t.Errorf("the log contains personal data: %s", &log)
+	}
+}
+
+// fakePeople holds one person.
+type fakePeople struct {
+	person store.PersonDetail
+	err    error
+}
+
+func (f *fakePeople) Person(ctx context.Context, _ string) (store.PersonDetail, error) {
+	return f.person, cmp.Or(f.err, ctx.Err())
+}
+
+func (f *fakePeople) ChangeAccount(_ context.Context, _, _, next, _ string, _ time.Time) error {
+	if f.person.FamilyName != nil { // Somebody who has signed in.
+		return store.ErrPersonChanged
+	}
+	f.person.KeycloakUserID = next
+	return store.ErrLeft
+}
+
+func work(t *testing.T, people *fakePeople, engine *fakeEngine) error {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	w := &accountWorker{logger: slog.New(slog.DiscardHandler), people: people, engine: engine}
+	return w.Work(ctx, &river.Job[store.AccountJob]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: store.AccountJob{PersonID: "one"}})
+}
+
+func personWith(status, account string) store.PersonDetail {
+	return store.PersonDetail{PersonEntry: store.PersonEntry{ID: "one", Status: status}, KeycloakUserID: account}
+}
+
+func TestOnlyWhoeverHasLeftIsDisabled(t *testing.T) {
+	for status, want := range map[string]bool{"left": false, "active": true, "invited": true, "leaving": true} {
+		engine := &fakeEngine{enabled: map[string]bool{}}
+		if err := work(t, &fakePeople{person: personWith(status, "a")}, engine); err != nil || engine.enabled["a"] != want {
+			t.Errorf("%s: enabled %v, %v, want %v", status, engine.enabled["a"], err, want)
+		}
+	}
+}
+
+// Another job passed on the newer state while this one was about to write the older one.
+func TestTheNewestStateWins(t *testing.T) {
+	people := &fakePeople{person: personWith("left", "a")}
+	engine := &fakeEngine{enabled: map[string]bool{}, meantime: func() { people.person = personWith("active", "a") }}
+	if err := work(t, people, engine); err != nil || !engine.enabled["a"] {
+		t.Errorf("enabled %v, %v, want the newer state", engine.enabled, err)
+	}
+	people.person = personWith("left", "a")
+	engine.meantime = func() { people.person = personWith("left", "b") }
+	engine.enabled["b"] = true
+	if err := work(t, people, engine); err != nil || engine.enabled["b"] {
+		t.Errorf("enabled %v, %v, want the newer account disabled", engine.enabled, err)
+	}
+}
+
+func TestWhichFailuresAreRepeated(t *testing.T) {
+	down := errors.New("down")
+	one := &fakePeople{person: personWith("left", "a")}
+	if err := work(t, one, &fakeEngine{enabled: map[string]bool{}, failures: []error{down}}); !errors.Is(err, down) {
+		t.Errorf("the engine is down: %v", err)
+	}
+	if err := work(t, &fakePeople{err: down}, &fakeEngine{}); !errors.Is(err, down) {
+		t.Errorf("the database is down: %v", err)
+	}
+	// It went down while looking for an account that nobody noted.
+	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{keycloak.ErrNoAccount}, lost: down}
+	if err := work(t, one, engine); !errors.Is(err, down) {
+		t.Errorf("the search failed: %v", err)
+	}
+	// Repeating would not bring it back.
+	if err := work(t, one, &fakeEngine{enabled: map[string]bool{}, failures: []error{keycloak.ErrNoAccount}}); err != nil {
+		t.Errorf("no account: %v", err)
+	}
+}
+
+// Sending an invitation again stopped after the new account was there.
+func TestAnAccountThatNobodyNotedIsDisabledToo(t *testing.T) {
+	people := &fakePeople{person: personWith("left", "gone")}
+	engine := &fakeEngine{enabled: map[string]bool{"new": true}, failures: []error{keycloak.ErrNoAccount}, found: "new"}
+	if err := work(t, people, engine); err != nil || engine.enabled["new"] {
+		t.Errorf("enabled %v, %v, want the new account disabled", engine.enabled, err)
+	}
+	// Another person has the user name by now.
+	name := "Roe"
+	people.person = personWith("left", "gone")
+	people.person.FamilyName = &name
+	engine = &fakeEngine{enabled: map[string]bool{"new": true}, failures: []error{keycloak.ErrNoAccount}, found: "new"}
+	if err := work(t, people, engine); err != nil || !engine.enabled["new"] {
+		t.Errorf("enabled %v, %v, want the account of somebody else untouched", engine.enabled, err)
+	}
+}
+
+func TestThePausesStayShort(t *testing.T) {
+	for attempt, want := range map[int]time.Duration{0: time.Second, 1: time.Second, 4: 8 * time.Second, 10: longestPause, 32767: longestPause} {
+		if got := pauseAfter(attempt); got != want {
+			t.Errorf("pauseAfter(%d) = %s, want %s", attempt, got, want)
+		}
+	}
+	next := (&accountWorker{}).NextRetry(&river.Job[store.AccountJob]{JobRow: &rivertype.JobRow{Attempt: 10}})
+	if pause := time.Until(next); pause < longestPause-time.Minute || pause > longestPause {
+		t.Errorf("the queue waits %s after the tenth attempt, want %s", pause, longestPause)
+	}
+}

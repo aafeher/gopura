@@ -121,6 +121,22 @@ import() {
   [[ "$output" == *"depguard"* ]]
 }
 
+@test "only internal/store may connect the job queue to the database" {
+  mkdir -p internal/jobs vendor/github.com/riverqueue/river/{riverdriver/riverpgxv5,rivermigrate}
+  printf 'package river\n' >vendor/github.com/riverqueue/river/river.go
+  printf 'package riverpgxv5\n' >vendor/github.com/riverqueue/river/riverdriver/riverpgxv5/driver.go
+  printf 'package rivermigrate\n' >vendor/github.com/riverqueue/river/rivermigrate/migrate.go
+  printf 'require github.com/riverqueue/river v0.1.0\n' >>go.mod
+  printf '# github.com/riverqueue/river v0.1.0\n## explicit\ngithub.com/riverqueue/river\ngithub.com/riverqueue/river/riverdriver/riverpgxv5\ngithub.com/riverqueue/river/rivermigrate\n' >vendor/modules.txt
+  import internal/jobs github.com/riverqueue/river
+  [ "$status" -eq 0 ]
+  for package in riverdriver/riverpgxv5 rivermigrate; do
+    import internal/jobs "github.com/riverqueue/river/$package"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"depguard"* ]]
+  done
+}
+
 @test "only tests may use the test database" {
   mkdir -p internal/api internal/store/storetest
   printf 'package storetest\n' >internal/store/storetest/storetest.go

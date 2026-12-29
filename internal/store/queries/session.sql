@@ -2,7 +2,7 @@
 -- Sending an invitation again stopped after the new account was there, and before the portal noted it.
 -- A user name belongs to one account at a time, so the earlier one is gone.
 update person p set keycloak_user_id = @keycloak_user_id, updated_at = @now
-where p.status = 'invited' and p.username = @username and lower(p.email) = lower(sqlc.narg(email)::text)
+where 'invited' in (p.status, p.former_status) and p.username = @username and lower(p.email) = lower(sqlc.narg(email)::text)
   and not exists (select from person where keycloak_user_id = @keycloak_user_id);
 
 -- name: SavePerson :one
@@ -21,8 +21,12 @@ set username = excluded.username,
   updated_at = case when p.status = 'invited' or p.username <> excluded.username or p.given_name is null
     then greatest(excluded.updated_at, p.updated_at + interval '1 microsecond') else p.updated_at end
 -- An account with another address than the invitation is from before a correction, so it may belong to somebody else.
-where p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email)
+-- Whoever has left stays out, also until the account in the engine is disabled.
+where p.status <> 'left' and (p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email))
 returning id;
+
+-- name: HasLeft :one
+select exists (select from person where keycloak_user_id = @keycloak_user_id and status = 'left')::boolean;
 
 -- name: AddSession :exec
 insert into session (token_hash, person_id, keycloak_session_id, tokens_encrypted, signed_in_at, last_seen_at, expires_at)
@@ -49,6 +53,9 @@ update session set tokens_encrypted = @tokens_encrypted::bytea where token_hash 
 
 -- name: EndSession :exec
 update session set ended_at = @now::timestamptz, tokens_encrypted = null where token_hash = @token_hash and ended_at is null;
+
+-- name: EndSessionsOfPerson :exec
+update session set ended_at = @now::timestamptz, tokens_encrypted = null where person_id = @person_id and ended_at is null;
 
 -- name: EndSessionsOfEngine :exec
 update session set ended_at = @now::timestamptz, tokens_encrypted = null

@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/store/generated"
@@ -37,6 +41,8 @@ const (
 type Store struct {
 	pool    *pgxpool.Pool
 	queries *generated.Queries
+	// jobs only adds jobs. Work does them.
+	jobs *river.Client[pgx.Tx]
 }
 
 // Open connects the portal to its database. It refuses a schema of another release and a role with too many rights.
@@ -56,7 +62,12 @@ func open(ctx context.Context, db config.Database, files fs.FS) (*Store, error) 
 	if err != nil {
 		return nil, fmt.Errorf("connect to the database: %w", err)
 	}
-	s := &Store{pool: pool, queries: generated.New(pool)}
+	jobs, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("prepare the job queue: %w", err)
+	}
+	s := &Store{pool: pool, queries: generated.New(pool), jobs: jobs}
 
 	ctx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
