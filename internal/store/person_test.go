@@ -85,7 +85,7 @@ func TestTheSecondOfTwoPortalsWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = other.Rollback(t.Context()) }()
-	if err := generated.New(other).LockFirstAdministrator(t.Context()); err != nil {
+	if err := generated.New(other).LockAdministrators(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := other.Exec(t.Context(), "insert into portal_role (person_id, role) select id, 'administrator' from person"); err != nil {
@@ -163,7 +163,7 @@ func TestTheRunningRoleCannotChangeTheLogOrRoles(t *testing.T) {
 	app := storetest.Connect(t, db.App)
 	for _, statement := range []string{
 		"update audit_event set action = 'x'", "delete from audit_event", "truncate audit_event",
-		"update portal_role set ended_at = null", "delete from portal_role",
+		"update portal_role set role = 'auditor'", "delete from portal_role",
 	} {
 		_, err := app.Exec(t.Context(), statement)
 		if denied, ok := errors.AsType[*pgconn.PgError](err); !ok || denied.Code != "42501" {

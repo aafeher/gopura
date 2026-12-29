@@ -17,6 +17,9 @@
     },
     "title": "Keresés és parancsok"
   },
+  "confirm": {
+    "cancel": "Mégse"
+  },
   "connection": {
     "failed": "A portál nem válaszol. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "lost": "Nincs kapcsolat a portállal. Amit látsz, elavult lehet, és a módosításokat most nem lehet menteni."
@@ -44,6 +47,14 @@
     "again": "Próbáld újra",
     "back": "Vissza a listához",
     "choose": "Válassz valakit a listából, és itt látod az adatait.",
+    "edit": {
+      "action": "Szerkesztés",
+      "emailHelp": "Minden levél ide megy, az elfelejtett jelszóhoz küldött hivatkozás is.",
+      "emailInvited": "Az új címre új meghívó megy, a korábbi hivatkozások pedig nem működnek többé.",
+      "failed": "{name} adatai nem módosultak",
+      "save": "Mentés",
+      "title": "{name} szerkesztése"
+    },
     "email": "E-mail-cím",
     "empty": "Senki nem felel meg a keresésnek. Próbáld a név vagy az e-mail-cím egy részletével.",
     "invitation": {
@@ -72,10 +83,28 @@
     },
     "loading": "A lista betöltése",
     "loadingPerson": "Az adatok betöltése",
+    "manager": {
+      "chosen": "Vezető: {name}",
+      "invalid": "Ez a felhasználó már nem lehet vezető. Válassz mást.",
+      "nobody": "Nincs",
+      "title": "Vezető"
+    },
     "more": "Továbbiak megjelenítése",
     "next": "A lista következő tagja",
     "noMail": "A meghívókat e-mailben küldjük, de ennek a telepítésnek még nincs levelezőkiszolgálója. Előbb állíts be egyet, utána hívhatsz meg másokat.",
     "previous": "A lista előző tagja",
+    "role": {
+      "end": "Adminisztrátori szerep elvétele",
+      "endDescription": "Mostantól nem kezelheti a felhasználókat. A saját hozzáférései megmaradnak.",
+      "endTitle": "Elveszed {name} adminisztrátori szerepét?",
+      "give": "Legyen adminisztrátor",
+      "giveDescription": "Ezentúl meghívhat másokat, módosíthatja az adataikat, és adminisztrátorrá teheti őket. A te szerepedet is elveheti.",
+      "giveTitle": "{name} adminisztrátor legyen?",
+      "has": "Meghívhat másokat, módosíthatja az adataikat, és adminisztrátorrá teheti őket.",
+      "hasNot": "Az adminisztrátorok meghívhatnak másokat, módosíthatják az adataikat, és adminisztrátorrá tehetik őket.",
+      "own": "Adminisztrátor vagy. A szerepedet csak egy másik adminisztrátor veheti el.",
+      "title": "Adminisztrátori szerep"
+    },
     "search": "Keresés név vagy e-mail-cím alapján",
     "status": {
       "active": "Aktív",

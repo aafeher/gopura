@@ -147,7 +147,7 @@ func TestAPersonIsAddedOnceAndFollowsTheEngine(t *testing.T) {
 	}
 
 	married := jane
-	married.Username, married.Email, married.DisplayName = "jane.roe", "", "Jane Roe"
+	married.Username, married.Email, married.DisplayName, married.GivenName, married.FamilyName = "jane.roe", "", "Jane Roe", "Jane", "Roe"
 	start(t, s, "two", "engine-2", married)
 	// Somebody else can get a name that is free again.
 	john := Person{KeycloakUserID: "engine-john", Username: "jane", Email: "jane@example.org", DisplayName: "John Doe"}
@@ -162,6 +162,14 @@ func TestAPersonIsAddedOnceAndFollowsTheEngine(t *testing.T) {
 	}
 	if second.PersonID != first.PersonID || second.DisplayName != "Jane Roe" {
 		t.Errorf("after the change = %+v, want the same person with the new name", second)
+	}
+	// From now on the portal knows her names, and an administrator changes them there.
+	again := married
+	again.Username, again.Email, again.DisplayName, again.GivenName, again.FamilyName = "jane.poe", "poe@example.org", "Janet Poe", "Janet", "Poe"
+	start(t, s, "five", "engine-5", again)
+	if person, err := s.Person(t.Context(), first.PersonID); err != nil || person.Username != "jane.poe" || person.Email != nil ||
+		person.DisplayName != "Jane Roe" || *person.GivenName != "Jane" || *person.FamilyName != "Roe" {
+		t.Errorf("after a change in the engine: %+v, %v, want only the new user name", person, err)
 	}
 	nameless := Person{KeycloakUserID: "engine-x", Username: "nameless"}
 	start(t, s, "four", "engine-4", nameless)

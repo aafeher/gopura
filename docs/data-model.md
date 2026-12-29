@@ -28,12 +28,13 @@ Empty fields have a meaning:
 
 - `keycloak_client_id`, `keycloak_group_id`: the application is `manual`, or it is not set up yet.
 - `max_days`: no limit. `ends_on`: no planned leaving date.
-- `given_name`, `family_name`: the person came with a sign-in and not with an invitation.
+- `given_name`, `family_name`: the sign-in engine did not know them at the last sign-in.
+- `manager_id`: the person has no manager.
 - `invited_at`: no invitation is on its way, because none was needed or sending failed.
 - `approver_id`: filled only if `approver_kind` is `person`.
 - `on_behalf_of_id`: filled only if a deputy decided.
 
-A person is added by an invitation, or at the first sign-in if the account was made in the sign-in engine. Whoever is invited becomes `active` with the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. An [invitation that is sent again](security.md#sign-in-and-sessions) changes it, and the table refuses that as soon as somebody has signed in. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
+A person is added by an invitation, or at the first sign-in if the account was made in the sign-in engine. Whoever is invited becomes `active` with the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The portal is the source of the names and the address. For an account that was made in the sign-in engine the first sign-in fills them in, and as long as the portal knows no given name, every later one does. A change in the portal is passed on to the engine. The `username` never changes in the portal, and a sign-in copies it. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. An [invitation that is sent again](security.md#sign-in-and-sessions) changes it, and the table refuses that as soon as somebody has signed in. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
 
 ### Process
 
@@ -77,8 +78,10 @@ The job queue and the migration tool add their own tables.
 6. **Nothing is deleted.** Things end: they get an end time and a reason.
 7. **The log only grows.** The database role of the running application may read and insert in `audit_event`, nothing else.
 8. **The log holds no secrets and no personal data.** It refers to people by ID. A person who left can be anonymized after the retention period without breaking the chain.
-9. **One active assignment** per person and role, guaranteed by a unique index.
-10. **Every change of access has a log entry**, written in the same transaction.
+9. **Nobody is above themselves.** The manager of a person never reports to that person, directly or through others.
+10. **There always is an administrator** once there has been one, because nobody can end their own role.
+11. **One active assignment** per person and role, guaranteed by a unique index.
+12. **Every change of access has a log entry**, written in the same transaction.
 
 ## Retention
 

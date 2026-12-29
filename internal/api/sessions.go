@@ -120,6 +120,7 @@ func (s *Sessions) start(ctx context.Context, person keycloak.SignedIn) (http.Co
 	hash := hashOf(id)
 	err := s.store.StartSession(ctx, store.Person{
 		KeycloakUserID: person.UserID, Username: person.Username, Email: person.Email, DisplayName: person.DisplayName,
+		GivenName: person.GivenName, FamilyName: person.FamilyName,
 	}, store.NewSession{
 		Hash: hash, KeycloakSessionID: person.SessionID, TokensEncrypted: s.box.Seal([]byte(person.RefreshToken.Reveal()), tokensOf(hash)),
 		SignedInAt: person.At, ExpiresAt: person.At.Add(keycloak.SessionLifetime),

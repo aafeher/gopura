@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { type Page, test as base } from "@playwright/test";
 
 export { expect } from "@playwright/test";
 
@@ -37,3 +37,14 @@ export const test = base.extend<{
     { auto: true },
   ],
 });
+
+/**
+ * Waits for the end of the animations. While they run, the focus can take another way, and colors are
+ * half transparent.
+ */
+export const settled = (page: Page) =>
+  page.evaluate(async () => {
+    await Promise.allSettled(
+      document.getAnimations().map((animation) => animation.finished),
+    );
+  });

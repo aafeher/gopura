@@ -24,7 +24,16 @@ type fakeAccounts struct {
 	add      error
 	replace  error
 	send     error
+	edit     error
+	edited   []keycloak.NewPerson
 	meantime func()
+}
+
+func (f *fakeAccounts) EditPerson(_ context.Context, _ string, person keycloak.NewPerson) error {
+	if f.edit == nil {
+		f.edited = append(f.edited, person)
+	}
+	return f.edit
 }
 
 func (f *fakeAccounts) AddInvited(_ context.Context, person keycloak.NewPerson) (string, error) {
@@ -83,10 +92,15 @@ func (p *portal) execute(statement string) {
 	}
 }
 
-func (p *portal) post(path, body string) (int, Person, Code) {
+func (p *portal) post(path, body string) (int, PersonDetails, Code) {
 	p.Helper()
-	response := p.send(http.MethodPost, path, body, "Content-Type", "application/json")
-	var person Person
+	return p.ask(http.MethodPost, path, body)
+}
+
+func (p *portal) ask(method, path, body string) (int, PersonDetails, Code) {
+	p.Helper()
+	response := p.send(method, path, body, "Content-Type", "application/json")
+	var person PersonDetails
 	var problem Problem
 	into := any(&person)
 	if response.Code >= http.StatusBadRequest {
@@ -98,12 +112,18 @@ func (p *portal) post(path, body string) (int, Person, Code) {
 	return response.Code, person, problem.Code
 }
 
-func (p *portal) invited(body string) Person {
+func (p *portal) invited(body string) PersonDetails {
 	p.Helper()
 	status, person, code := p.post("/people", body)
 	if status != http.StatusCreated {
 		p.Fatalf("invite: %d %s", status, code)
 	}
+	return person
+}
+
+func (p *portal) read(id string) PersonDetails {
+	p.Helper()
+	_, person, _ := p.ask(http.MethodGet, "/people/"+id, "")
 	return person
 }
 
@@ -125,6 +145,8 @@ func TestOnlyAdministratorsSeeAndInvitePeople(t *testing.T) {
 		{http.MethodGet, somebody, ""},
 		{http.MethodPost, "/people", mia},
 		{http.MethodPost, somebody + "/invitation", ""},
+		{http.MethodPut, somebody, `{"givenName":"Mia","familyName":"Doe","email":"mia@example.org","version":"2026-12-29T09:30:00Z"}`},
+		{http.MethodPut, somebody + "/administrator", `{"administrator":true}`},
 	}
 	for _, r := range requests {
 		wantProblem(t, p.send(r[0], r[1], r[2], "Content-Type", "application/json"), 401, codeSessionMissing)
@@ -133,7 +155,7 @@ func TestOnlyAdministratorsSeeAndInvitePeople(t *testing.T) {
 	for _, r := range requests {
 		wantProblem(t, p.send(r[0], r[1], r[2], "Content-Type", "application/json"), 403, codeNotAllowed)
 	}
-	if p.accounts.made != 0 || len(p.accounts.sent) != 0 {
+	if p.accounts.made != 0 || len(p.accounts.sent) != 0 || len(p.accounts.edited) != 0 {
 		t.Error("somebody without the role reached the sign-in engine")
 	}
 }
@@ -318,5 +340,172 @@ func TestAfterAFailureHalfwayNoInvitationCounts(t *testing.T) {
 	}
 	if now := p.list("?search=mia").People[0]; now.Invitation != nil {
 		t.Errorf("invitation = %+v, want none", now.Invitation)
+	}
+}
+
+// change returns a person as the body of a change, with some fields replaced.
+func change(person PersonDetails, fields map[string]any) string {
+	body := map[string]any{"givenName": person.GivenName, "familyName": person.FamilyName, "email": person.Email, "version": person.Version}
+	if person.Manager != nil {
+		body["managerId"] = person.Manager.ID
+	}
+	for name, value := range fields {
+		if value == nil {
+			delete(body, name)
+		} else {
+			body[name] = value
+		}
+	}
+	content, _ := json.Marshal(body)
+	return string(content)
+}
+
+func TestEditAPerson(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	path := "/people/" + person.ID
+	jane := p.list("?search=jane").People[0]
+	for body, location := range map[string]string{
+		change(person, map[string]any{"givenName": ""}):                                                   "body.givenName",
+		change(person, map[string]any{"familyName": "<b>"}):                                               "body.familyName",
+		change(person, map[string]any{"email": "mia"}):                                                    "body.email",
+		change(person, map[string]any{"email": nil}):                                                      "body.email",
+		change(person, map[string]any{"email": strings.Repeat("m", 65) + "@b.org"}):                       "body.email",
+		change(person, map[string]any{"managerId": "jane"}):                                               "body.managerId",
+		change(person, map[string]any{"managerId": strings.Replace(person.ID, person.ID[:4], "ffff", 1)}): "body.managerId",
+	} {
+		problem := wantProblem(t, p.send(http.MethodPut, path, body, "Content-Type", "application/json"), 422, codeInvalid)
+		if len(problem.Errors) == 0 || problem.Errors[0].Location != location {
+			t.Errorf("%s: %+v, want %s", body, problem.Errors, location)
+		}
+	}
+	if status, _, code := p.ask(http.MethodPut, path, change(person, map[string]any{"managerId": person.ID})); status != 409 || code != codeManagerCircle {
+		t.Errorf("their own manager: %d %s", status, code)
+	}
+	if status, _, code := p.ask(http.MethodPut, "/people/0194d3a0-0000-7000-8000-000000000000", change(person, nil)); status != 404 || code != codeNotFound {
+		t.Errorf("nobody: %d %s", status, code)
+	}
+
+	// The manager is not known to the engine, so it is not needed.
+	p.accounts.edit = errors.New("down")
+	status, managed, code := p.ask(http.MethodPut, path, change(person, map[string]any{"managerId": jane.ID}))
+	if status != 200 || managed.Manager == nil || managed.Manager.ID != jane.ID || managed.Invitation == nil {
+		t.Fatalf("a manager: %d %s %+v", status, code, managed)
+	}
+	renamed := map[string]any{"givenName": "Maria"}
+	if status, _, code := p.ask(http.MethodPut, path, change(managed, renamed)); status != 503 || code != codeEngineMissing {
+		t.Errorf("the engine is down: %d %s", status, code)
+	}
+	if status, _, code := p.ask(http.MethodPut, path, change(person, renamed)); status != 409 || code != codePersonChanged {
+		t.Errorf("an earlier state: %d %s", status, code)
+	}
+	p.accounts.edit = nil
+	status, after, code := p.ask(http.MethodPut, path, change(managed, renamed))
+	if status != 200 || after.DisplayName != "Maria Weber" || after.Invitation == nil {
+		t.Fatalf("a name: %d %s %+v", status, code, after)
+	}
+	if want := (keycloak.NewPerson{Username: "mia.weber", Email: "mia@example.org", GivenName: "Maria", FamilyName: "Weber"}); len(p.accounts.edited) != 1 || p.accounts.edited[0] != want {
+		t.Errorf("edited %+v, want %+v", p.accounts.edited, want)
+	}
+	p.accounts.edit = keycloak.ErrNoAccount
+	if status, _, code := p.ask(http.MethodPut, path, change(after, map[string]any{"givenName": "Mia"})); status != 200 {
+		t.Errorf("somebody invited without an account: %d %s", status, code)
+	}
+	named := change(p.read(jane.ID), map[string]any{"givenName": "Jane", "familyName": "Roe", "email": "jane@example.org"})
+	if status, _, code := p.ask(http.MethodPut, "/people/"+jane.ID, named); status != 409 || code != codeAccountMissing {
+		t.Errorf("somebody active without an account: %d %s", status, code)
+	}
+	// No invitation counts, so the next one makes the account from what is here. Until then the engine keeps the earlier one.
+	p.execute("update person set invited_at = null where status = 'invited'")
+	status, after, code = p.ask(http.MethodPut, path, change(p.read(after.ID), map[string]any{"givenName": "Mia"}))
+	if status != 200 || after.GivenName != "Mia" || len(p.accounts.edited) != 1 {
+		t.Errorf("without an invitation: %d %s %+v", status, code, after)
+	}
+}
+
+func TestAnotherAddressBeforeTheFirstSignInGetsAnotherInvitation(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	path := "/people/" + person.ID
+	moved := map[string]any{"email": "right@example.org"}
+
+	p.people.mail = false
+	if status, _, code := p.ask(http.MethodPut, path, change(person, moved)); status != 409 || code != codeMailMissing {
+		t.Errorf("without a mail server: %d %s", status, code)
+	}
+	p.people.mail = true
+	p.accounts.replace = keycloak.ErrEmailTaken
+	if status, _, code := p.ask(http.MethodPut, path, change(person, moved)); status != 409 || code != codeEmailTaken {
+		t.Errorf("a taken address: %d %s", status, code)
+	}
+	p.accounts.replace = nil
+	status, after, code := p.ask(http.MethodPut, path, change(person, moved))
+	if status != 200 || after.Email != "right@example.org" || after.Invitation == nil {
+		t.Fatalf("another address: %d %s %+v", status, code, after)
+	}
+	if got := strings.Join(p.accounts.sent, " "); got != "engine-1 engine-2" || len(p.accounts.edited) != 0 {
+		t.Errorf("sent to %s, edited %v, want a new account", got, p.accounts.edited)
+	}
+	// The same address in other letters goes to the same mailbox.
+	status, after, code = p.ask(http.MethodPut, path, change(after, map[string]any{"email": "Right@example.org"}))
+	if status != 200 || after.Email != "Right@example.org" || len(p.accounts.sent) != 2 {
+		t.Errorf("other letters: %d %s %+v", status, code, after)
+	}
+	// The engine fails after the portal has saved the change: no invitation counts, and it can be sent again.
+	p.accounts.add = errors.New("down")
+	status, after, code = p.ask(http.MethodPut, path, change(after, map[string]any{"email": "new@example.org"}))
+	if status != 200 || after.Email != "new@example.org" || after.Invitation != nil || len(p.accounts.sent) != 2 {
+		t.Errorf("a failure halfway: %d %s %+v", status, code, after)
+	}
+	p.accounts.add = nil
+	p.accounts.accounts["mia.weber"] = "engine-2"
+	if status, after, code = p.post(path+"/invitation", ""); status != 200 || after.Invitation == nil || len(p.accounts.sent) != 3 {
+		t.Errorf("again: %d %s %+v", status, code, after)
+	}
+}
+
+// The account is set up with this address already, although the portal has another one since a correction stopped halfway.
+func TestTheAddressOfTheAccountCanComeBack(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	p.execute("update person set email = 'wrong@example.org', invited_at = null where status = 'invited'")
+	p.accounts.replace = keycloak.ErrSetUp
+	status, after, code := p.ask(http.MethodPut, "/people/"+person.ID, change(person, nil))
+	if status != 200 || after.Email != "mia@example.org" || len(p.accounts.edited) != 1 || p.accounts.made != 1 {
+		t.Errorf("%d %s %+v, edited %v", status, code, after, p.accounts.edited)
+	}
+}
+
+// Whoever read the wrong mailbox may have set up the account before the address was corrected.
+func TestNobodySignsInWithTheAddressBeforeACorrection(t *testing.T) {
+	p := newPortal(t)
+	p.signIn()
+	p.execute("update person set email = 'right@example.org'")
+	p.execute("alter table person disable trigger person_keeps_account; update person set status = 'invited'")
+	p.send(http.MethodGet, "/sign-in", "")
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer, ""), "/sign-in-failed?reason=failed")
+}
+
+func TestSetAdministrator(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	jane := p.list("?search=jane").People[0]
+	set := func(id string, wanted bool) (int, PersonDetails, Code) {
+		return p.ask(http.MethodPut, "/people/"+id+"/administrator", fmt.Sprintf(`{"administrator":%v}`, wanted))
+	}
+	if status, _, code := set(jane.ID, false); status != 409 || code != codeOwnRole {
+		t.Errorf("the own role: %d %s", status, code)
+	}
+	if status, _, code := set(person.ID, true); status != 409 || code != codeNotActive {
+		t.Errorf("somebody invited: %d %s", status, code)
+	}
+	if status, _, code := set("0194d3a0-0000-7000-8000-000000000000", true); status != 404 || code != codeNotFound {
+		t.Errorf("nobody: %d %s", status, code)
+	}
+	p.execute("update person set status = 'active'")
+	for _, wanted := range []bool{true, false} {
+		if status, after, code := set(person.ID, wanted); status != 200 || after.Administrator != wanted {
+			t.Errorf("%v: %d %s %+v", wanted, status, code, after)
+		}
 	}
 }

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./test";
+import { expect, settled, test } from "./test";
 
 const nav = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });
@@ -432,14 +432,6 @@ test("a language that fails in the palette is reported until another choice", as
   await choose("English");
   await expect(notice).toBeHidden();
 });
-
-/** Waits for the end of the animations. The focus can take another way while they run. */
-const settled = (page: Page) =>
-  page.evaluate(async () => {
-    await Promise.allSettled(
-      document.getAnimations().map((animation) => animation.finished),
-    );
-  });
 
 test("the focus returns through the list of shortcuts and the palette", async ({
   page,

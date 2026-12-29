@@ -27,6 +27,8 @@ type Person struct {
 	Email string
 	// DisplayName may be empty. The user name takes its place.
 	DisplayName string
+	// GivenName and FamilyName may be empty too.
+	GivenName, FamilyName string
 }
 
 // NewSession is a session that begins.
@@ -69,19 +71,28 @@ func (s *Store) StartSession(ctx context.Context, person Person, session NewSess
 }
 
 func savePerson(ctx context.Context, queries *generated.Queries, person Person, now time.Time) (string, error) {
-	var email *string
-	if person.Email != "" {
-		email = &person.Email
-	}
+	email := known(person.Email)
 	if err := queries.AdoptAccount(ctx, generated.AdoptAccountParams{
 		KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email, Now: now,
 	}); err != nil {
 		return "", err
 	}
-	return queries.SavePerson(ctx, generated.SavePersonParams{
+	id, err := queries.SavePerson(ctx, generated.SavePersonParams{
 		KeycloakUserID: person.KeycloakUserID, Username: person.Username, Email: email,
-		DisplayName: cmp.Or(person.DisplayName, person.Username), Now: now,
+		DisplayName: cmp.Or(person.DisplayName, person.Username), GivenName: known(person.GivenName), FamilyName: known(person.FamilyName), Now: now,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrOtherAddress
+	}
+	return id, err
+}
+
+// known returns nil for an empty text.
+func known(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
 }
 
 // OpenSession returns a session that is not over and was used within the idle time. Otherwise the error is ErrNoSession.

@@ -5,8 +5,14 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Page } from "@playwright/test";
 
 import { link, message, received } from "./mail";
-import { administratorSession, password, signedIn } from "./people";
-import { expect, test } from "./test";
+import {
+  administratorSession,
+  password,
+  person,
+  signedIn,
+  signIn,
+} from "./people";
+import { expect, settled, test } from "./test";
 import { totp } from "./totp";
 
 test.use({ storageState: administratorSession });
@@ -149,6 +155,180 @@ test("the form says what is wrong, at the field", async ({
   );
 });
 
+/** Somebody who has signed in, in a browser of their own. */
+async function active(browser: Browser) {
+  const { username } = await person();
+  const page = await stranger(browser);
+  await signIn(page, username);
+  const session = (await (
+    await page.request.get("/api/v1/session")
+  ).json()) as { personId: string };
+  return { page, username, id: session.personId };
+}
+
+test("somebody gets another name, address and manager", async ({
+  page,
+  browser,
+  problems,
+}) => {
+  problems.allow(/status of (409|422)/);
+  const bela = await active(browser);
+  const boss = await active(browser);
+  await page.goto(`/people/${bela.id}`);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+    "Edit Béla Kiss",
+  );
+  await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
+  await expect(page).toHaveTitle("Edit – Gopura");
+
+  await field(page, "Given name").fill("");
+  await field(page, "Email address").fill("nothing");
+  await page.keyboard.press("Control+Enter");
+  await expect(field(page, "Given name")).toBeFocused();
+  await expect(page.locator("[aria-invalid=true]")).toHaveCount(2);
+  await field(page, "Given name").fill("Albert");
+  await field(page, "Email address").fill("first@example.org");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(field(page, "Email address")).toBeFocused();
+  await expect(field(page, "Email address")).toHaveAccessibleDescription(
+    /already has this email address/,
+  );
+  await field(page, "Email address").fill(`new-${bela.username}@example.org`);
+
+  // The manager, with the keyboard alone.
+  const manager = page.getByRole("button", { name: "Manager:" });
+  await manager.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(boss.username);
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(manager).toBeFocused();
+  await expect(manager).toContainText("Béla Kiss");
+  // Escape closes the list, and not the form.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(field(page, "Given name")).toHaveValue("Albert");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Albert Kiss" }),
+  ).toBeFocused();
+  await expect(
+    page.getByText(`new-${bela.username}@example.org`),
+  ).toBeVisible();
+  // It shows up for the person too, and survives the next sign-in.
+  await bela.page.reload();
+  await bela.page.request.delete("/api/v1/session");
+  await signIn(bela.page, bela.username);
+  expect(
+    await (await bela.page.request.get("/api/v1/session")).json(),
+  ).toMatchObject({ displayName: "Albert Kiss" });
+
+  // The other way round would be a circle.
+  await page.getByRole("link", { name: "Béla Kiss" }).last().click();
+  await expect(page).toHaveURL(`/people/${boss.id}`);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await manager.click();
+  await page.keyboard.type(bela.username);
+  await page.getByRole("option").click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(manager).toBeFocused();
+  await expect(manager).toHaveAccessibleDescription(/would make a circle/);
+  await manager.click();
+  await page.getByRole("option", { name: "Nobody" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(`/people/${boss.id}`);
+});
+
+test("nobody overwrites what somebody else has just changed", async ({
+  page,
+  browser,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  const { id } = await active(browser);
+  const other = await page.context().newPage();
+  for (const one of [page, other]) {
+    await one.goto(`/people/${id}/edit`);
+    await expect(field(one, "Given name")).toHaveValue("Béla");
+  }
+  await field(other, "Given name").fill("Barna");
+  await other.getByRole("button", { name: "Save" }).click();
+  await expect(
+    other.getByRole("heading", { name: "Barna Kiss" }),
+  ).toBeFocused();
+  await field(page, "Given name").fill("Boldizsár");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Somebody else has just changed this.",
+  );
+  await expect(field(page, "Given name")).toHaveValue("Boldizsár");
+  await page.keyboard.press("Tab");
+  await page.reload();
+  await expect(field(page, "Given name")).toHaveValue("Barna");
+});
+
+test("a corrected address gets a new invitation, and the earlier link is dead", async ({
+  page,
+  browser,
+}) => {
+  const { address } = await invite(page);
+  const earlier = link(await message(address));
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await field(page, "Email address").fill(`right-${address}`);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^\s*Sent on /)).toBeVisible();
+  await expect(page.getByText(`right-${address}`)).toBeVisible();
+  const guest = await stranger(browser);
+  await guest.goto(earlier);
+  await expect(guest.locator("a[href*=action-token]")).toHaveCount(0);
+  await guest.goto(link(await message(`right-${address}`)));
+  await expect(guest.locator("a[href*=action-token]")).toBeVisible();
+});
+
+test("somebody becomes an administrator, and stops being one", async ({
+  page,
+  browser,
+}) => {
+  const bela = await active(browser);
+  await page.goto(`/people/${bela.id}`);
+  const make = page.getByRole("button", { name: "Make administrator" });
+  await make.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Make Béla Kiss an administrator?");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(make).toBeFocused();
+  await expect(page).toHaveURL(`/people/${bela.id}`);
+  await make.click();
+  await dialog.getByRole("button", { name: "Make administrator" }).click();
+  await expect(dialog).toHaveCount(0);
+  const end = page.getByRole("button", { name: "End administrator role" });
+  await expect(end).toBeFocused();
+
+  await bela.page.goto("/people");
+  await expect(rows(bela.page).first()).toBeVisible();
+  // Nobody ends their own role.
+  await bela.page.goto(`/people/${bela.id}`);
+  await expect(
+    bela.page.getByText(/Only another administrator can end your role/),
+  ).toBeVisible();
+  await expect(
+    bela.page.getByRole("button", { name: "End administrator role" }),
+  ).toHaveCount(0);
+
+  await end.click();
+  await dialog.getByRole("button", { name: "End administrator role" }).click();
+  await expect(make).toBeFocused();
+  await bela.page.reload();
+  await expect(bela.page.getByRole("heading", { level: 1 })).toHaveText(
+    "This page is not for you",
+  );
+});
+
 const people = [
   ["Ágnes Kovács-Szentgyörgyi", "agnes", "active", true],
   ["Bartholomew Montgomery-Featherstonehaugh", "bartholomew", "invited", false],
@@ -162,6 +342,16 @@ const people = [
   email: `${String(username)}@example.org`,
   status,
   administrator,
+  givenName: String(displayName).split(" ")[0],
+  familyName: String(displayName).split(" ")[1],
+  version: "2026-12-29T09:30:00Z",
+  ...(index === 2 && {
+    manager: {
+      id: "0194d3a0-0000-7000-8000-000000000001",
+      displayName: "Bartholomew Montgomery-Featherstonehaugh",
+      username: "bartholomew",
+    },
+  }),
   // Bartholomew has a valid one, the one of Dóra has expired, and the one of Emil was not sent.
   ...(index === 1 && {
     invitation: {
@@ -195,7 +385,7 @@ async function pretend(page: Page, canInvite = true) {
   });
   await page.route("**/api/v1/people/*", (route) =>
     route.fulfill({
-      json: people.find(({ id }) => route.request().url().endsWith(id)),
+      json: people.find(({ id }) => route.request().url().includes(id)),
     }),
   );
 }
@@ -382,6 +572,10 @@ for (const language of ["en", "hu"] as const)
         invited: `/people/${people[1]?.id ?? ""}`,
         "not-sent": `/people/${people[4]?.id ?? ""}`,
         form: "/people/invite",
+        active: `/people/${people[2]?.id ?? ""}`,
+        edit: `/people/${people[2]?.id ?? ""}/edit`,
+        manager: `/people/${people[2]?.id ?? ""}/edit`,
+        role: `/people/${people[2]?.id ?? ""}`,
       };
       for (const [name, path] of Object.entries(views)) {
         await page.goto(path);
@@ -391,8 +585,17 @@ for (const language of ["en", "hu"] as const)
           await page.locator("[type=submit]").click();
           await expect(page.locator("[aria-invalid=true]")).toHaveCount(4);
         }
+        if (name === "manager") {
+          await page.locator("main form button[aria-haspopup]").click();
+          await expect(page.getByRole("option")).toHaveCount(3);
+        }
+        if (name === "role") {
+          await page.locator("main section button").click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+        }
         for (const width of [1440, 1024, 390, 320]) {
           await page.setViewportSize({ width, height: 800 });
+          await settled(page);
           expect(
             await page.evaluate(
               () => document.documentElement.scrollWidth - innerWidth,
@@ -404,7 +607,10 @@ for (const language of ["en", "hu"] as const)
             `people-${name}-${language}-${colorScheme}-${String(width)}`,
           );
           if (width === 1024 || width === 320) continue;
-          const { violations } = await new AxeBuilder({ page }).analyze();
+          const axe = new AxeBuilder({ page });
+          // An open list hangs at the end of the document. It belongs to its button and not to a part of the page.
+          if (name === "manager") axe.disableRules("region");
+          const { violations } = await axe.analyze();
           expect(violations).toEqual([]);
         }
       }

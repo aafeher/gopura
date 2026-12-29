@@ -6,12 +6,22 @@ where p.status = 'invited' and p.username = @username and lower(p.email) = lower
   and not exists (select from person where keycloak_user_id = @keycloak_user_id);
 
 -- name: SavePerson :one
--- Adds a person at the first sign-in, and takes over changed names at every later one. Whoever was invited is active now.
-insert into person (keycloak_user_id, username, email, display_name, updated_at)
-values (@keycloak_user_id, @username, sqlc.narg(email), @display_name, @now)
+-- Adds a person at the first sign-in. Whoever was invited is active now. The names and the address come from the sign-in
+-- engine until the portal knows a given name: from then on they are changed in the portal.
+insert into person as p (keycloak_user_id, username, email, display_name, given_name, family_name, updated_at)
+values (@keycloak_user_id, @username, sqlc.narg(email), @display_name, sqlc.narg(given_name), sqlc.narg(family_name), @now)
 on conflict (keycloak_user_id) do update
-set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at,
-  status = case person.status when 'invited' then 'active' else person.status end
+set username = excluded.username,
+  email = case when p.given_name is null then excluded.email else p.email end,
+  display_name = case when p.given_name is null then excluded.display_name else p.display_name end,
+  given_name = coalesce(p.given_name, excluded.given_name),
+  family_name = case when p.given_name is null then excluded.family_name else p.family_name end,
+  status = case p.status when 'invited' then 'active' else p.status end,
+  -- It is the version for changes, so a sign-in that changes nothing leaves it.
+  updated_at = case when p.status = 'invited' or p.username <> excluded.username or p.given_name is null
+    then greatest(excluded.updated_at, p.updated_at + interval '1 microsecond') else p.updated_at end
+-- An account with another address than the invitation is from before a correction, so it may belong to somebody else.
+where p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email)
 returning id;
 
 -- name: AddSession :exec

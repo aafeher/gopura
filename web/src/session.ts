@@ -7,7 +7,12 @@ import { forgetPage, rememberPage, rememberTask } from "./storage";
 
 type Session =
   | { state: "unknown" }
-  | { state: "open"; displayName: string; administrator: boolean }
+  | {
+      state: "open";
+      personId: string;
+      displayName: string;
+      administrator: boolean;
+    }
   | { state: "ended" }
   | { state: "failed"; reason: string };
 
@@ -75,6 +80,7 @@ function open(found: {
   person = found.personId;
   current.value = {
     state: "open",
+    personId: found.personId,
     displayName: found.displayName,
     administrator: found.administrator,
   };

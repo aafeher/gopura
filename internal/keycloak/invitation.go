@@ -22,6 +22,8 @@ var (
 	ErrEmailTaken = errors.New("the e-mail address is taken")
 	// ErrAccountRefused means that the engine does not accept a name or the address.
 	ErrAccountRefused = errors.New("the sign-in engine does not accept these names or this address")
+	// ErrNoAccount means that the engine has no such account.
+	ErrNoAccount = errors.New("the sign-in engine has no such account")
 	// ErrSetUp means that the person can sign in already, so nobody may start again with a link.
 	ErrSetUp = errors.New("the account is set up already")
 )
@@ -39,23 +41,36 @@ func (s *Service) AddInvited(ctx context.Context, person NewPerson) (string, err
 	if err != nil {
 		return "", err
 	}
-	return own.addInvited(ctx, person)
+	return own.addInvited(ctx, person, false)
 }
 
-// ReplaceInvited makes a new account in the place of one that nobody has set up, and returns its ID. The engine cannot
-// take back a link that it has sent, but a link belongs to one account: without it, it opens nothing. Before the earlier
-// account goes, begin notes that. If it fails, everything stays as it is.
+// ReplaceInvited makes a new account in the place of one that nobody has signed in with, and returns its ID. The engine
+// cannot take back a link that it has sent, but a link belongs to one account: without it, it opens nothing. If the
+// account is set up, the error is ErrSetUp, but only as long as the address is the same: whoever set up one with another
+// address may be somebody else. Before the earlier account goes, begin notes that. If it fails, everything stays as it is.
 func (s *Service) ReplaceInvited(ctx context.Context, id string, person NewPerson, begin func() error) (string, error) {
 	own, err := s.signIn(ctx)
 	if err != nil {
 		return "", err
 	}
-	ready, err := own.canSignIn(ctx, id)
-	switch {
-	case err != nil && !isStatus(err, http.StatusNotFound): // Not found: an earlier attempt stopped halfway.
+	var present struct {
+		Email string `json:"email"`
+	}
+	err = own.call(ctx, http.MethodGet, users+"/"+url.PathEscape(id), nil, &present)
+	if err == nil && strings.EqualFold(present.Email, person.Email) {
+		var ready bool
+		if ready, err = own.canSignIn(ctx, id); ready {
+			return "", ErrSetUp
+		}
+	}
+	if err != nil && !isStatus(err, http.StatusNotFound) { // Not found: an earlier attempt stopped halfway.
 		return "", err
-	case ready:
-		return "", ErrSetUp
+	}
+	// Afterwards it would be too late: the earlier account is gone.
+	if taken, err := own.emailTaken(ctx, person, id); err != nil {
+		return "", err
+	} else if taken {
+		return "", ErrEmailTaken
 	}
 	if err := begin(); err != nil {
 		return "", err
@@ -63,7 +78,7 @@ func (s *Service) ReplaceInvited(ctx context.Context, id string, person NewPerso
 	if err := own.call(ctx, http.MethodDelete, users+"/"+url.PathEscape(id), nil, nil); err != nil && !isStatus(err, http.StatusNotFound) {
 		return "", err
 	}
-	return own.addInvited(ctx, person)
+	return own.addInvited(ctx, person, true)
 }
 
 // SendInvitation sends the e-mail with the link.
@@ -76,7 +91,8 @@ func (s *Service) SendInvitation(ctx context.Context, id string) error {
 	return own.call(ctx, http.MethodPut, users+"/"+url.PathEscape(id)+"/execute-actions-email?"+query.Encode(), invitationTasks, nil)
 }
 
-func (s *session) addInvited(ctx context.Context, person NewPerson) (string, error) {
+// addInvited makes the account. Known says that the user name belongs to this person, whatever the address was.
+func (s *session) addInvited(ctx context.Context, person NewPerson, known bool) (string, error) {
 	account := object{
 		"username": person.Username, "email": person.Email, "firstName": person.GivenName, "lastName": person.FamilyName, "enabled": true,
 	}
@@ -85,7 +101,7 @@ func (s *session) addInvited(ctx context.Context, person NewPerson) (string, err
 	case isStatus(err, http.StatusBadRequest):
 		return "", fmt.Errorf("%w: %w", ErrAccountRefused, err)
 	case isStatus(err, http.StatusConflict):
-		return s.takeOver(ctx, person, account)
+		return s.takeOver(ctx, person, account, known)
 	case err != nil:
 		return "", err
 	}
@@ -97,7 +113,7 @@ func (s *session) addInvited(ctx context.Context, person NewPerson) (string, err
 }
 
 // takeOver returns the account that has the names already, if it is one of ours that nobody has set up.
-func (s *session) takeOver(ctx context.Context, person NewPerson, account object) (string, error) {
+func (s *session) takeOver(ctx context.Context, person NewPerson, account object, known bool) (string, error) {
 	id, err := s.userID(ctx, person.Username)
 	if err != nil {
 		return "", err
@@ -117,10 +133,22 @@ func (s *session) takeOver(ctx context.Context, person NewPerson, account object
 	if err != nil {
 		return "", err
 	}
-	if ready || !present.Enabled || !strings.EqualFold(present.Email, person.Email) {
+	if known && ready && present.Enabled {
+		// The portal has never noted this account, but somebody has set it up. The invitation must not lead into it.
+		if err := s.call(ctx, http.MethodDelete, path, nil, nil); err != nil && !isStatus(err, http.StatusNotFound) {
+			return "", err
+		}
+		return s.addInvited(ctx, person, false)
+	}
+	if ready || !present.Enabled || !known && !strings.EqualFold(present.Email, person.Email) {
 		return "", ErrUsernameTaken
 	}
-	return id, s.call(ctx, http.MethodPut, path, account, nil)
+	account["emailVerified"] = false
+	err = s.call(ctx, http.MethodPut, path, account, nil)
+	if isStatus(err, http.StatusConflict) {
+		err = ErrEmailTaken
+	}
+	return id, err
 }
 
 // canSignIn says whether the person has something to sign in with.

@@ -1,5 +1,13 @@
 components:
   schemas:
+    AdministratorChange:
+      additionalProperties: false
+      properties:
+        administrator:
+          type: boolean
+      required:
+        - administrator
+      type: object
     CurrentSession:
       additionalProperties: false
       properties:
@@ -39,6 +47,20 @@ components:
       required:
         - sentAt
         - expiresAt
+      type: object
+    Manager:
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - displayName
+        - username
       type: object
     NewInvitation:
       additionalProperties: false
@@ -120,6 +142,85 @@ components:
         - status
         - administrator
       type: object
+    PersonChange:
+      additionalProperties: false
+      properties:
+        email:
+          description: Only somebody who has none can do without
+          maxLength: 255
+          pattern: ^[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$
+          type: string
+        familyName:
+          maxLength: 255
+          minLength: 1
+          pattern: ^[^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+( [^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+)*$
+          type: string
+        givenName:
+          maxLength: 255
+          minLength: 1
+          pattern: ^[^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+( [^\s\x00-\x1f\x7f<>&"$%!#?§;*~/|^=()\[\]{}\\]+)*$
+          type: string
+        managerId:
+          description: Missing if the person has none
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+        version:
+          description: The one that was shown. If the person has changed since, the change is refused.
+          format: date-time
+          type: string
+      required:
+        - givenName
+        - familyName
+        - version
+      type: object
+    PersonDetails:
+      additionalProperties: false
+      properties:
+        administrator:
+          description: Whether the person may manage the portal
+          type: boolean
+        displayName:
+          type: string
+        email:
+          description: Missing if the person has none
+          type: string
+        familyName:
+          description: Missing if nobody has told the portal
+          type: string
+        givenName:
+          description: Missing if nobody has told the portal
+          type: string
+        id:
+          type: string
+        invitation:
+          $ref: "#/components/schemas/Invitation"
+          description: The last one that was sent, as long as the person is invited. Missing if it could not be sent.
+        manager:
+          $ref: "#/components/schemas/Manager"
+          description: Missing if the person has none
+        status:
+          description: Invited people have not signed in yet
+          enum:
+            - invited
+            - active
+            - leaving
+            - left
+          type: string
+        username:
+          description: The name for the sign-in
+          type: string
+        version:
+          description: Changes with every change of the person. The next change sends it back.
+          format: date-time
+          type: string
+      required:
+        - version
+        - id
+        - displayName
+        - username
+        - status
+        - administrator
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -128,8 +229,12 @@ components:
           enum:
             - mail.missing
             - person.changed
+            - person.account_missing
             - person.email_taken
+            - person.manager_circle
+            - person.not_active
             - person.not_invited
+            - person.own_role
             - person.username_taken
             - request.foreign_origin
             - request.invalid
@@ -253,7 +358,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Person"
+                $ref: "#/components/schemas/PersonDetails"
           description: Created
         "400":
           content:
@@ -331,7 +436,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Person"
+                $ref: "#/components/schemas/PersonDetails"
           description: OK
         "400":
           content:
@@ -370,6 +475,179 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: One person
+    put:
+      operationId: edit-person
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonDetails"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      summary: Change the names, the address and the manager. A new address of somebody who is invited gets a new invitation.
+  /api/v1/people/{id}/administrator:
+    put:
+      operationId: set-administrator
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdministratorChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonDetails"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Make somebody an administrator, or end that. Nobody ends their own role.
   /api/v1/people/{id}/invitation:
     post:
       operationId: renew-invitation
@@ -385,7 +663,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Person"
+                $ref: "#/components/schemas/PersonDetails"
           description: OK
         "400":
           content:

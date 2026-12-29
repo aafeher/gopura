@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,7 +12,21 @@ import (
 	"github.com/aafeher/gopura/internal/store/generated"
 )
 
-const administrator = "administrator"
+const (
+	administrator = "administrator"
+	statusActive  = "active"
+	statusLeaving = "leaving"
+	statusLeft    = "left"
+)
+
+var (
+	// ErrNotAdministrator means that whoever wants to change something is no longer an administrator.
+	ErrNotAdministrator = errors.New("not an administrator")
+	// ErrNotActive means that somebody has not signed in yet, or has left.
+	ErrNotActive = errors.New("the person is not active")
+	// ErrOwnRole means that somebody wanted to end their own role.
+	ErrOwnRole = errors.New("nobody ends their own role")
+)
 
 // HadAdministrator says whether the portal has, or ever had, an administrator.
 func (s *Store) HadAdministrator(ctx context.Context) (bool, error) {
@@ -28,7 +43,7 @@ func (s *Store) AddFirstAdministrator(ctx context.Context, person Person, now ti
 	added := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		if err := queries.LockFirstAdministrator(ctx); err != nil {
+		if err := queries.LockAdministrators(ctx); err != nil {
 			return err
 		}
 		had, err := queries.HadAdministrator(ctx)
@@ -51,6 +66,56 @@ func (s *Store) AddFirstAdministrator(ctx context.Context, person Person, now ti
 		return false, fmt.Errorf("add the first administrator: %w", err)
 	}
 	return added, nil
+}
+
+// SetAdministrator gives somebody who is active the role of an administrator, or ends it. If nothing changes, nothing is
+// logged. Nobody ends their own role, so there always is an administrator. The errors are ErrNoPerson, ErrNotActive,
+// ErrOwnRole and ErrNotAdministrator.
+func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		queries := s.queries.WithTx(tx)
+		if err := queries.LockAdministrators(ctx); err != nil {
+			return err
+		}
+		// Again, now that nobody else changes it: two people could end the roles of each other.
+		if allowed, err := queries.IsAdministrator(ctx, actorID); err != nil {
+			return err
+		} else if !allowed {
+			return ErrNotAdministrator
+		}
+		person, err := queries.PersonByID(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoPerson
+		}
+		if err != nil || person.Administrator == wanted {
+			return err
+		}
+		role := map[string]any{"role": administrator}
+		if wanted {
+			if person.Status != statusActive {
+				return ErrNotActive
+			}
+			if err := queries.AddPortalRole(ctx, generated.AddPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
+				return err
+			}
+			return addEvent(ctx, queries, event{
+				at: now, actorID: &actorID, action: "portal_role.granted", objectType: "person", objectID: id, after: role,
+			})
+		}
+		if id == actorID {
+			return ErrOwnRole
+		}
+		if _, err := queries.EndPortalRole(ctx, generated.EndPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
+			return err
+		}
+		return addEvent(ctx, queries, event{
+			at: now, actorID: &actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: role,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("change who is an administrator: %w", err)
+	}
+	return nil
 }
 
 // event is an entry of the log. It holds no secrets and no personal data: people appear by their ID.

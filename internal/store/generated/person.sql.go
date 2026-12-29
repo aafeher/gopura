@@ -83,8 +83,8 @@ func (q *Queries) AddPortalRole(ctx context.Context, arg AddPortalRoleParams) er
 }
 
 const changeAccount = `-- name: ChangeAccount :execrows
-update person set keycloak_user_id = $1, updated_at = $2
-where id = $3 and keycloak_user_id = $4 and status = 'invited'
+update person set keycloak_user_id = $1, updated_at = greatest($2, updated_at + interval '1 microsecond')
+where id = $3 and keycloak_user_id = $4 and lower(email) = lower($5::text) and status = 'invited'
 `
 
 type ChangeAccountParams struct {
@@ -92,16 +92,70 @@ type ChangeAccountParams struct {
 	Now      time.Time
 	ID       string
 	Previous string
+	Email    string
 }
 
-// On the same conditions.
+// Only while nobody has signed in, and only if the address and the account are still the same.
 func (q *Queries) ChangeAccount(ctx context.Context, arg ChangeAccountParams) (int64, error) {
 	result, err := q.db.Exec(ctx, changeAccount,
 		arg.Next,
 		arg.Now,
 		arg.ID,
 		arg.Previous,
+		arg.Email,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const editPerson = `-- name: EditPerson :exec
+update person
+set given_name = $1, family_name = $2, display_name = $3, email = $4,
+  manager_id = $5, updated_at = greatest($6, updated_at + interval '1 microsecond'),
+  invited_at = case when $7::boolean then null else invited_at end
+where id = $8
+`
+
+type EditPersonParams struct {
+	GivenName   *string
+	FamilyName  *string
+	DisplayName string
+	Email       *string
+	ManagerID   *string
+	Now         time.Time
+	Withdraw    bool
+	ID          string
+}
+
+// The time is the version for the next change, so it moves in any case.
+func (q *Queries) EditPerson(ctx context.Context, arg EditPersonParams) error {
+	_, err := q.db.Exec(ctx, editPerson,
+		arg.GivenName,
+		arg.FamilyName,
+		arg.DisplayName,
+		arg.Email,
+		arg.ManagerID,
+		arg.Now,
+		arg.Withdraw,
+		arg.ID,
+	)
+	return err
+}
+
+const endPortalRole = `-- name: EndPortalRole :execrows
+update portal_role set ended_at = $1::timestamptz where person_id = $2 and role = $3 and ended_at is null
+`
+
+type EndPortalRoleParams struct {
+	Now      time.Time
+	PersonID string
+	Role     string
+}
+
+func (q *Queries) EndPortalRole(ctx context.Context, arg EndPortalRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endPortalRole, arg.Now, arg.PersonID, arg.Role)
 	if err != nil {
 		return 0, err
 	}
@@ -121,28 +175,87 @@ func (q *Queries) HadAdministrator(ctx context.Context) (bool, error) {
 }
 
 const invitationSent = `-- name: InvitationSent :exec
-update person set invited_at = $1::timestamptz, updated_at = $1 where id = $2 and keycloak_user_id = $3
+update person set invited_at = $1::timestamptz, updated_at = greatest($1, updated_at + interval '1 microsecond')
+where id = $2 and keycloak_user_id = $3 and lower(email) = lower($4::text)
 `
 
 type InvitationSentParams struct {
 	Now            time.Time
 	ID             string
 	KeycloakUserID string
+	Email          string
 }
 
+// Not if the address has changed since then: the message is in another mailbox.
 func (q *Queries) InvitationSent(ctx context.Context, arg InvitationSentParams) error {
-	_, err := q.db.Exec(ctx, invitationSent, arg.Now, arg.ID, arg.KeycloakUserID)
+	_, err := q.db.Exec(ctx, invitationSent,
+		arg.Now,
+		arg.ID,
+		arg.KeycloakUserID,
+		arg.Email,
+	)
 	return err
 }
 
-const lockFirstAdministrator = `-- name: LockFirstAdministrator :exec
+const isAdministrator = `-- name: IsAdministrator :one
+select exists (
+  select from portal_role where person_id = $1 and role = 'administrator' and ended_at is null
+)::boolean
+`
+
+func (q *Queries) IsAdministrator(ctx context.Context, personID string) (bool, error) {
+	row := q.db.QueryRow(ctx, isAdministrator, personID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lockAdministrators = `-- name: LockAdministrators :exec
 select pg_advisory_xact_lock(4)
 `
 
-// Until the end of the transaction. The number only has to be the same for everybody who makes a first administrator.
-func (q *Queries) LockFirstAdministrator(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockFirstAdministrator)
+// Until the end of the transaction. The number only has to be the same for everybody who changes who is an administrator.
+func (q *Queries) LockAdministrators(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAdministrators)
 	return err
+}
+
+const lockManagers = `-- name: LockManagers :exec
+select pg_advisory_xact_lock(6)
+`
+
+// Until the end of the transaction. Otherwise two changes at the same moment could make a circle together.
+func (q *Queries) LockManagers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockManagers)
+	return err
+}
+
+const lockPerson = `-- name: LockPerson :one
+select keycloak_user_id, email, given_name, family_name, manager_id, updated_at from person where id = $1 for no key update
+`
+
+type LockPersonRow struct {
+	KeycloakUserID string
+	Email          *string
+	GivenName      *string
+	FamilyName     *string
+	ManagerID      *string
+	UpdatedAt      time.Time
+}
+
+// The log may still refer to the person: otherwise two people who edit each other would wait for each other forever.
+func (q *Queries) LockPerson(ctx context.Context, id string) (LockPersonRow, error) {
+	row := q.db.QueryRow(ctx, lockPerson, id)
+	var i LockPersonRow
+	err := row.Scan(
+		&i.KeycloakUserID,
+		&i.Email,
+		&i.GivenName,
+		&i.FamilyName,
+		&i.ManagerID,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const people = `-- name: People :many
@@ -218,21 +331,27 @@ const personByID = `-- name: PersonByID :one
 select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
-  )::boolean as administrator
-from person p where p.id = $1
+  )::boolean as administrator,
+  p.manager_id, m.display_name as manager_name, m.username as manager_username, p.updated_at
+from person p left join person m on m.id = p.manager_id
+where p.id = $1
 `
 
 type PersonByIDRow struct {
-	ID             string
-	KeycloakUserID string
-	Username       string
-	Email          *string
-	DisplayName    string
-	GivenName      *string
-	FamilyName     *string
-	Status         string
-	InvitedAt      *time.Time
-	Administrator  bool
+	ID              string
+	KeycloakUserID  string
+	Username        string
+	Email           *string
+	DisplayName     string
+	GivenName       *string
+	FamilyName      *string
+	Status          string
+	InvitedAt       *time.Time
+	Administrator   bool
+	ManagerID       *string
+	ManagerName     *string
+	ManagerUsername *string
+	UpdatedAt       time.Time
 }
 
 func (q *Queries) PersonByID(ctx context.Context, id string) (PersonByIDRow, error) {
@@ -249,6 +368,10 @@ func (q *Queries) PersonByID(ctx context.Context, id string) (PersonByIDRow, err
 		&i.Status,
 		&i.InvitedAt,
 		&i.Administrator,
+		&i.ManagerID,
+		&i.ManagerName,
+		&i.ManagerUsername,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -265,20 +388,48 @@ func (q *Queries) PersonIsKnown(ctx context.Context, username string) (bool, err
 	return column_1, err
 }
 
+const reportsTo = `-- name: ReportsTo :one
+with recursive above (person_id, above_id) as (
+  select p.id, p.manager_id from person p where p.id = $1
+  union
+  select m.id, m.manager_id from above join person m on m.id = above_id
+)
+select (count(*) > 0)::boolean from above where person_id = $2::uuid
+`
+
+type ReportsToParams struct {
+	ID    string
+	Other string
+}
+
+// Whether a person reports to another one, directly or through others. Everybody reports to themselves.
+func (q *Queries) ReportsTo(ctx context.Context, arg ReportsToParams) (bool, error) {
+	row := q.db.QueryRow(ctx, reportsTo, arg.ID, arg.Other)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const withdrawInvitation = `-- name: WithdrawInvitation :execrows
-update person set invited_at = null, updated_at = $1
-where id = $2 and keycloak_user_id = $3 and status = 'invited'
+update person set invited_at = null, updated_at = greatest($1, updated_at + interval '1 microsecond')
+where id = $2 and keycloak_user_id = $3 and updated_at = $4 and status = 'invited'
 `
 
 type WithdrawInvitationParams struct {
 	Now            time.Time
 	ID             string
 	KeycloakUserID string
+	Version        time.Time
 }
 
-// Only while nobody has signed in, and only if nobody else changed the account in the meantime.
+// Only while nobody has signed in, and only if nobody else changed the person or the account in the meantime.
 func (q *Queries) WithdrawInvitation(ctx context.Context, arg WithdrawInvitationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, withdrawInvitation, arg.Now, arg.ID, arg.KeycloakUserID)
+	result, err := q.db.Exec(ctx, withdrawInvitation,
+		arg.Now,
+		arg.ID,
+		arg.KeycloakUserID,
+		arg.Version,
+	)
 	if err != nil {
 		return 0, err
 	}

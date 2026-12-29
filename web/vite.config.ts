@@ -106,6 +106,16 @@ export default defineConfig({
           slots: { item: "items-center", label: "py-2.5" },
           compoundVariants: [{ class: { base: focusRing } }],
         },
+        selectMenu: {
+          slots: {
+            base: "bg-field",
+            item: "min-h-10 items-center",
+            itemLabel: "whitespace-normal wrap-anywhere",
+            input: "border-line",
+          },
+          variants: { size: { md: { base: "h-10" } } },
+          compoundVariants: [{ class: { base: focusRing } }],
+        },
         switch: {
           slots: { thumb: "shadow-none" },
           compoundVariants: [{ class: { base: focusRing } }],
