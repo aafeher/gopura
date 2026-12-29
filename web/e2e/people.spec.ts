@@ -12,7 +12,7 @@ import {
   signedIn,
   signIn,
 } from "./people";
-import { expect, test } from "./test";
+import { expect, settled, test } from "./test";
 import { totp } from "./totp";
 
 test.use({ storageState: administratorSession });
@@ -595,6 +595,7 @@ for (const language of ["en", "hu"] as const)
         }
         for (const width of [1440, 1024, 390, 320]) {
           await page.setViewportSize({ width, height: 800 });
+          await settled(page);
           expect(
             await page.evaluate(
               () => document.documentElement.scrollWidth - innerWidth,
