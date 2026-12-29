@@ -137,6 +137,37 @@ func TestAnInvitationWorksOnceAndOnlyTheLastOne(t *testing.T) {
 	if ready, err := a.canSignIn(t.Context(), second); err != nil || !ready {
 		t.Errorf("the account is gone: %v, %v", ready, err)
 	}
+	// But whoever set it up from a wrong mailbox does not keep it when the address is corrected.
+	corrected := anna
+	corrected.Email = "right@example.org"
+	third, err := s.ReplaceInvited(t.Context(), second, corrected, nothing)
+	if err != nil || third == second {
+		t.Fatalf("ReplaceInvited() with another address = %q, %v, want another account than %q", third, err, second)
+	}
+	if ready, err := a.canSignIn(t.Context(), third); err != nil || ready {
+		t.Errorf("the new account is set up: %v, %v", ready, err)
+	}
+	// It stopped before the portal noted the third one, and is sent again, or the address is corrected once more.
+	if again, err := s.ReplaceInvited(t.Context(), second, corrected, nothing); err != nil || again != third {
+		t.Errorf("ReplaceInvited() with the same address after it stopped = %q, %v, want %q", again, err, third)
+	}
+	corrected.Email = "really-right@example.org"
+	if again, err := s.ReplaceInvited(t.Context(), second, corrected, nothing); err != nil || again != third {
+		t.Errorf("ReplaceInvited() after it stopped = %q, %v, want %q", again, err, third)
+	}
+	do(t, a, http.MethodGet, users+"/"+third, nil, &account)
+	if account.EmailVerified {
+		t.Error("the corrected address counts as confirmed")
+	}
+	// Meanwhile somebody has set up the account that the portal does not know, with a forgotten password.
+	do(t, a, http.MethodPut, users+"/"+third+"/reset-password", object{"type": "password", "value": testPassword}, nil)
+	fourth, err := s.ReplaceInvited(t.Context(), second, corrected, nothing)
+	if err != nil || fourth == third {
+		t.Fatalf("ReplaceInvited() after somebody set it up = %q, %v, want another account than %q", fourth, err, third)
+	}
+	if ready, err := a.canSignIn(t.Context(), fourth); err != nil || ready {
+		t.Errorf("the new account is set up: %v, %v", ready, err)
+	}
 }
 
 func TestAnInvitationTakesNoAccountOfSomebodyElse(t *testing.T) {
@@ -246,5 +277,60 @@ func TestAnOpenPageOfAnInvitationDoesNotLast(t *testing.T) {
 	do(t, a, http.MethodGet, users+"/"+id+"/credentials", nil, &credentials)
 	if len(credentials) != 0 {
 		t.Errorf("a page that was open for too long still sets up %v", credentials)
+	}
+}
+
+func TestAChangeOfAnAccountLeavesTheRest(t *testing.T) {
+	s, a, jane := withJane(t)
+	do(t, a, http.MethodPut, users+"/"+jane, object{"emailVerified": true, "attributes": object{"locale": []string{"hu"}}}, nil)
+	other, err := s.AddInvited(t.Context(), anna)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (account struct {
+		Username, FirstName, LastName, Email string
+		EmailVerified, Enabled               bool
+		Attributes                           map[string][]string
+	},
+	) {
+		do(t, a, http.MethodGet, users+"/"+jane, nil, &account)
+		return account
+	}
+	before := read()
+	person := NewPerson{Username: before.Username, Email: strings.ToUpper(before.Email), GivenName: "Janet", FamilyName: "Szűcs-Őri"}
+	if err := s.EditPerson(t.Context(), jane, person); err != nil {
+		t.Fatal(err)
+	}
+	after := read()
+	if after.FirstName != "Janet" || after.LastName != "Szűcs-Őri" || after.Username != before.Username || !after.Enabled ||
+		!after.EmailVerified || len(after.Attributes["locale"]) != 1 {
+		t.Errorf("the account = %+v, before %+v", after, before)
+	}
+	if ready, err := a.canSignIn(t.Context(), jane); err != nil || !ready {
+		t.Errorf("the password is gone: %v, %v", ready, err)
+	}
+	person.Email = "janet@example.org"
+	if err := s.EditPerson(t.Context(), jane, person); err != nil {
+		t.Fatal(err)
+	}
+	if after := read(); after.Email != "janet@example.org" || after.EmailVerified {
+		t.Errorf("the account = %+v, want the new address, not confirmed", after)
+	}
+	person.Email = anna.Email
+	if err := s.EditPerson(t.Context(), jane, person); !errors.Is(err, ErrEmailTaken) {
+		t.Errorf("the address of somebody else: %v, want ErrEmailTaken", err)
+	}
+	person.Email, person.GivenName = "janet@example.org", "<b>"
+	if err := s.EditPerson(t.Context(), jane, person); !errors.Is(err, ErrAccountRefused) {
+		t.Errorf("a name with signs: %v, want ErrAccountRefused", err)
+	}
+	if err := s.EditPerson(t.Context(), "0194d3a0-0000-7000-8000-000000000000", person); !errors.Is(err, ErrNoAccount) {
+		t.Errorf("nobody: %v, want ErrNoAccount", err)
+	}
+	moved := anna
+	moved.Email = "janet@example.org"
+	never := func() error { t.Error("the portal was told that the account goes"); return nil }
+	if _, err := s.ReplaceInvited(t.Context(), other, moved, never); !errors.Is(err, ErrEmailTaken) {
+		t.Errorf("ReplaceInvited() with her address: %v, want ErrEmailTaken", err)
 	}
 }

@@ -88,7 +88,13 @@ useShortcuts([
     keys: ["Escape"],
     description: () => t("people.back"),
     run: () => {
-      if (besideOpen.value)
+      if (route.name === "edit-person")
+        void router.push({
+          name: "person",
+          params: route.params,
+          query: route.query,
+        });
+      else if (besideOpen.value)
         void router.push({ name: "people", query: route.query });
     },
   },

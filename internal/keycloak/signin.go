@@ -90,7 +90,7 @@ type Answer struct {
 
 // SignedIn is a person who has proved who they are.
 type SignedIn struct {
-	UserID, Username, Email, DisplayName string
+	UserID, Username, Email, DisplayName, GivenName, FamilyName string
 	// SessionID is the session in the engine, and RefreshToken the way to ask for it.
 	SessionID    string
 	RefreshToken config.Secret
@@ -183,6 +183,8 @@ func (s *Service) FinishSignIn(ctx context.Context, answer Answer, attempt Attem
 	var claims struct {
 		Username  string `json:"preferred_username"`
 		Name      string `json:"name"`
+		Given     string `json:"given_name"`
+		Family    string `json:"family_name"`
 		Email     string `json:"email"`
 		SessionID string `json:"sid"`
 		At        int64  `json:"auth_time"`
@@ -195,6 +197,7 @@ func (s *Service) FinishSignIn(ctx context.Context, answer Answer, attempt Attem
 	}
 	return SignedIn{
 		UserID: token.Subject, Username: claims.Username, Email: claims.Email, DisplayName: strings.TrimSpace(claims.Name),
+		GivenName: strings.TrimSpace(claims.Given), FamilyName: strings.TrimSpace(claims.Family),
 		SessionID: claims.SessionID, RefreshToken: config.NewSecret(tokens.Refresh), At: time.Unix(claims.At, 0),
 		Outcome: outcomeOf(attempt.Task, answer.TaskStatus),
 	}, nil

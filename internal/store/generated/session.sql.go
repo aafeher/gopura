@@ -179,11 +179,19 @@ func (q *Queries) RenewSession(ctx context.Context, arg RenewSessionParams) erro
 }
 
 const savePerson = `-- name: SavePerson :one
-insert into person (keycloak_user_id, username, email, display_name, updated_at)
-values ($1, $2, $3, $4, $5)
+insert into person as p (keycloak_user_id, username, email, display_name, given_name, family_name, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7)
 on conflict (keycloak_user_id) do update
-set username = excluded.username, email = excluded.email, display_name = excluded.display_name, updated_at = excluded.updated_at,
-  status = case person.status when 'invited' then 'active' else person.status end
+set username = excluded.username,
+  email = case when p.given_name is null then excluded.email else p.email end,
+  display_name = case when p.given_name is null then excluded.display_name else p.display_name end,
+  given_name = coalesce(p.given_name, excluded.given_name),
+  family_name = case when p.given_name is null then excluded.family_name else p.family_name end,
+  status = case p.status when 'invited' then 'active' else p.status end,
+  -- It is the version for changes, so a sign-in that changes nothing leaves it.
+  updated_at = case when p.status = 'invited' or p.username <> excluded.username or p.given_name is null
+    then greatest(excluded.updated_at, p.updated_at + interval '1 microsecond') else p.updated_at end
+where p.status <> 'invited' or lower(p.email) is not distinct from lower(excluded.email)
 returning id
 `
 
@@ -192,16 +200,22 @@ type SavePersonParams struct {
 	Username       string
 	Email          *string
 	DisplayName    string
+	GivenName      *string
+	FamilyName     *string
 	Now            time.Time
 }
 
-// Adds a person at the first sign-in, and takes over changed names at every later one. Whoever was invited is active now.
+// Adds a person at the first sign-in. Whoever was invited is active now. The names and the address come from the sign-in
+// engine until the portal knows a given name: from then on they are changed in the portal.
+// An account with another address than the invitation is from before a correction, so it may belong to somebody else.
 func (q *Queries) SavePerson(ctx context.Context, arg SavePersonParams) (string, error) {
 	row := q.db.QueryRow(ctx, savePerson,
 		arg.KeycloakUserID,
 		arg.Username,
 		arg.Email,
 		arg.DisplayName,
+		arg.GivenName,
+		arg.FamilyName,
 		arg.Now,
 	)
 	var id string

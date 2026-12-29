@@ -2,6 +2,7 @@ import { watchEffect } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 
 import HomePage from "./features/home/HomePage.vue";
+import EditPerson from "./features/people/EditPerson.vue";
 import InvitePerson from "./features/people/InvitePerson.vue";
 import PeoplePage from "./features/people/PeoplePage.vue";
 import PersonDetail from "./features/people/PersonDetail.vue";
@@ -52,6 +53,12 @@ export const router = createRouter({
           meta: { title: () => t("people.invite.title") },
         },
         { path: ":id", name: "person", component: PersonDetail },
+        {
+          path: ":id/edit",
+          name: "edit-person",
+          component: EditPerson,
+          meta: { title: () => t("people.edit.action") },
+        },
       ],
     },
     {

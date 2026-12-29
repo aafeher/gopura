@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/aafeher/gopura/internal/config"
 )
@@ -66,4 +67,54 @@ func (s *session) userID(ctx context.Context, username string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// EditPerson changes the names and the address of an account. Nobody has confirmed a new address yet. If the account does
+// not exist, the error is ErrNoAccount.
+func (s *Service) EditPerson(ctx context.Context, id string, person NewPerson) error {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return err
+	}
+	path := users + "/" + url.PathEscape(id)
+	var present struct {
+		Email string `json:"email"`
+	}
+	if err := own.call(ctx, http.MethodGet, path, nil, &present); isStatus(err, http.StatusNotFound) {
+		return ErrNoAccount
+	} else if err != nil {
+		return err
+	}
+	// What is not named here stays as it is.
+	account := object{"firstName": person.GivenName, "lastName": person.FamilyName, "email": person.Email}
+	if !strings.EqualFold(present.Email, person.Email) {
+		account["emailVerified"] = false
+	}
+	err = own.call(ctx, http.MethodPut, path, account, nil)
+	switch {
+	case isStatus(err, http.StatusBadRequest):
+		return fmt.Errorf("%w: %w", ErrAccountRefused, err)
+	case isStatus(err, http.StatusConflict):
+		return ErrEmailTaken
+	}
+	return err
+}
+
+// emailTaken says whether somebody else has the address. An account with the own user name is not somebody else: it is left
+// from an attempt that stopped halfway.
+func (s *session) emailTaken(ctx context.Context, person NewPerson, id string) (bool, error) {
+	var found []struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+	}
+	query := url.Values{"email": {person.Email}, "exact": {"true"}, "briefRepresentation": {"true"}}
+	if err := s.call(ctx, http.MethodGet, users+"?"+query.Encode(), nil, &found); err != nil {
+		return false, err
+	}
+	for _, user := range found {
+		if user.ID != id && user.Username != person.Username {
+			return true, nil
+		}
+	}
+	return false, nil
 }

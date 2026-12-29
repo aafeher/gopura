@@ -2,13 +2,12 @@
 import UButton from "@nuxt/ui/components/Button.vue";
 import UFormField from "@nuxt/ui/components/FormField.vue";
 import UInput from "@nuxt/ui/components/Input.vue";
-import { useToast } from "@nuxt/ui/composables/useToast";
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
-import { RequestFailed } from "../../api/client";
 import { failureText, t } from "../../i18n";
 import { useShortcuts } from "../../shell/shortcuts";
+import { mistakesOf, useSubmission } from "./form";
 import { type Person, useInvite } from "./queries";
 
 defineProps<{
@@ -20,12 +19,7 @@ const router = useRouter();
 const form = ref<HTMLFormElement>();
 const { mutateAsync: invite, isLoading: sending, error } = useInvite();
 
-// Sending can take a while, and nobody has to wait here.
-let left = false;
-onBeforeUnmount(() => {
-  left = true;
-});
-const toast = useToast();
+const submission = useSubmission(form);
 
 const person = reactive({
   givenName: "",
@@ -50,28 +44,7 @@ const fields = computed<
   },
 ]);
 
-/** The API knows the rules. Here is what to do about each of them. */
-const mistakes = computed<Partial<Record<Field, string>>>(() => {
-  if (!(error.value instanceof RequestFailed)) return {};
-  const { problem } = error.value;
-  if (problem.code === "person.username_taken")
-    return { username: failureText(error.value) };
-  if (problem.code === "person.email_taken")
-    return { email: failureText(error.value) };
-  const texts: Record<Field, string> = {
-    givenName: t("people.invite.nameInvalid"),
-    familyName: t("people.invite.nameInvalid"),
-    username: t("people.invite.usernameInvalid"),
-    email: t("people.invite.emailInvalid"),
-  };
-  return Object.fromEntries(
-    (Object.keys(texts) as Field[])
-      .filter((name) =>
-        problem.errors?.some(({ location }) => location === `body.${name}`),
-      )
-      .map((name) => [name, texts[name]]),
-  );
-});
+const mistakes = computed(() => mistakesOf(error.value));
 const general = computed(() =>
   error.value && Object.keys(mistakes.value).length === 0
     ? failureText(error.value)
@@ -80,31 +53,20 @@ const general = computed(() =>
 
 async function submit(): Promise<void> {
   if (sending.value) return;
-  try {
-    const { id } = await invite({
-      givenName: person.givenName.trim(),
-      familyName: person.familyName.trim(),
-      username: person.username.trim().toLowerCase(),
-      email: person.email.trim(),
-    });
-    if (!left) await router.replace({ name: "person", params: { id } });
-  } catch (failure) {
-    if (left) {
-      toast.add({
-        title: t("people.invite.failed", {
-          name: `${person.givenName} ${person.familyName}`,
-        }),
-        description: failureText(failure),
-        color: "error",
-        duration: 0, // Until it is closed: nothing else says it.
-        icon: "i-lucide-circle-alert",
-      });
-      return;
-    }
-    // The form shows what was wrong. The first field with a mistake gets the focus.
-    await nextTick();
-    form.value?.querySelector<HTMLElement>("input[aria-invalid=true]")?.focus();
-  }
+  await submission(
+    () =>
+      invite({
+        givenName: person.givenName.trim(),
+        familyName: person.familyName.trim(),
+        username: person.username.trim().toLowerCase(),
+        email: person.email.trim(),
+      }),
+    ({ id }) => router.replace({ name: "person", params: { id } }),
+    () =>
+      t("people.invite.failed", {
+        name: `${person.givenName} ${person.familyName}`,
+      }),
+  );
 }
 
 useShortcuts([

@@ -2,9 +2,17 @@
 -- Also one whose role has ended.
 select exists (select from portal_role where role = 'administrator')::boolean;
 
--- name: LockFirstAdministrator :exec
--- Until the end of the transaction. The number only has to be the same for everybody who makes a first administrator.
+-- name: LockAdministrators :exec
+-- Until the end of the transaction. The number only has to be the same for everybody who changes who is an administrator.
 select pg_advisory_xact_lock(4);
+
+-- name: IsAdministrator :one
+select exists (
+  select from portal_role where person_id = @person_id and role = 'administrator' and ended_at is null
+)::boolean;
+
+-- name: EndPortalRole :execrows
+update portal_role set ended_at = @now::timestamptz where person_id = @person_id and role = @role and ended_at is null;
 
 -- name: AddPortalRole :exec
 insert into portal_role (person_id, role, created_at) values (@person_id, @role, @now);
@@ -35,8 +43,35 @@ limit @most;
 select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
-  )::boolean as administrator
-from person p where p.id = @id;
+  )::boolean as administrator,
+  p.manager_id, m.display_name as manager_name, m.username as manager_username, p.updated_at
+from person p left join person m on m.id = p.manager_id
+where p.id = @id;
+
+-- name: LockManagers :exec
+-- Until the end of the transaction. Otherwise two changes at the same moment could make a circle together.
+select pg_advisory_xact_lock(6);
+
+-- name: LockPerson :one
+-- The log may still refer to the person: otherwise two people who edit each other would wait for each other forever.
+select keycloak_user_id, email, given_name, family_name, manager_id, updated_at from person where id = @id for no key update;
+
+-- name: ReportsTo :one
+-- Whether a person reports to another one, directly or through others. Everybody reports to themselves.
+with recursive above (person_id, above_id) as (
+  select p.id, p.manager_id from person p where p.id = @id
+  union
+  select m.id, m.manager_id from above join person m on m.id = above_id
+)
+select (count(*) > 0)::boolean from above where person_id = @other::uuid;
+
+-- name: EditPerson :exec
+-- The time is the version for the next change, so it moves in any case.
+update person
+set given_name = @given_name, family_name = @family_name, display_name = @display_name, email = sqlc.narg(email),
+  manager_id = sqlc.narg(manager_id), updated_at = greatest(@now, updated_at + interval '1 microsecond'),
+  invited_at = case when @withdraw::boolean then null else invited_at end
+where id = @id;
 
 -- name: PersonIsKnown :one
 -- The names that nobody has yet can still be taken in the sign-in engine.
@@ -48,14 +83,16 @@ values (@keycloak_user_id, @username, @email, @display_name, @given_name, @famil
 returning id;
 
 -- name: WithdrawInvitation :execrows
--- Only while nobody has signed in, and only if nobody else changed the account in the meantime.
-update person set invited_at = null, updated_at = @now
-where id = @id and keycloak_user_id = @keycloak_user_id and status = 'invited';
+-- Only while nobody has signed in, and only if nobody else changed the person or the account in the meantime.
+update person set invited_at = null, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id and keycloak_user_id = @keycloak_user_id and updated_at = @version and status = 'invited';
 
 -- name: ChangeAccount :execrows
--- On the same conditions.
-update person set keycloak_user_id = @next, updated_at = @now
-where id = @id and keycloak_user_id = @previous and status = 'invited';
+-- Only while nobody has signed in, and only if the address and the account are still the same.
+update person set keycloak_user_id = @next, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id and keycloak_user_id = @previous and lower(email) = lower(@email::text) and status = 'invited';
 
 -- name: InvitationSent :exec
-update person set invited_at = @now::timestamptz, updated_at = @now where id = @id and keycloak_user_id = @keycloak_user_id;
+-- Not if the address has changed since then: the message is in another mailbox.
+update person set invited_at = @now::timestamptz, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id and keycloak_user_id = @keycloak_user_id and lower(email) = lower(@email::text);

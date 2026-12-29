@@ -17,6 +17,9 @@
     },
     "title": "Search and commands"
   },
+  "confirm": {
+    "cancel": "Cancel"
+  },
   "connection": {
     "failed": "The portal does not answer. Check your connection and try again.",
     "lost": "No connection to the portal. What you see may be out of date, and changes cannot be saved."
@@ -44,6 +47,14 @@
     "again": "Try again",
     "back": "Back to the list",
     "choose": "Choose somebody from the list to see the details.",
+    "edit": {
+      "action": "Edit",
+      "emailHelp": "All messages go there, also the link for a forgotten password.",
+      "emailInvited": "A new address gets a new invitation, and earlier links stop working.",
+      "failed": "{name} was not changed",
+      "save": "Save",
+      "title": "Edit {name}"
+    },
     "email": "Email address",
     "empty": "Nobody matches this search. Try a part of the name or of the email address.",
     "invitation": {
@@ -72,10 +83,28 @@
     },
     "loading": "The list is loading",
     "loadingPerson": "The details are loading",
+    "manager": {
+      "chosen": "Manager: {name}",
+      "invalid": "This person cannot be a manager any more. Choose somebody else.",
+      "nobody": "Nobody",
+      "title": "Manager"
+    },
     "more": "Show more",
     "next": "Next person in the list",
     "noMail": "Invitations go out by email, and this installation has no mail server yet. Set one up first, then you can invite people.",
     "previous": "Previous person in the list",
+    "role": {
+      "end": "End administrator role",
+      "endDescription": "They can no longer manage people, starting now. Their own access stays as it is.",
+      "endTitle": "End the administrator role of {name}?",
+      "give": "Make administrator",
+      "giveDescription": "They can invite and change people from now on, and make others administrators. They can also end your role.",
+      "giveTitle": "Make {name} an administrator?",
+      "has": "This person can invite and change people, and make others administrators.",
+      "hasNot": "Administrators can invite and change people, and make others administrators.",
+      "own": "You are an administrator. Only another administrator can end your role.",
+      "title": "Administrator role"
+    },
     "search": "Search for a name or an email address",
     "status": {
       "active": "Active",
