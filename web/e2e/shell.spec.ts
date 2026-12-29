@@ -187,6 +187,13 @@ test("the language changes at once, in other tabs too, and is remembered", async
   await expect(page).toHaveTitle("Beállítások – Gopura");
   await expect(page.locator("html")).toHaveAttribute("lang", "hu");
   await expect(h1(other)).toHaveText("Kezdőlap");
+  // Also for a screen reader.
+  await expect(page.getByRole("radio", { name: "Magyar" })).toBeFocused();
+  for (const name of ["A böngésző nyelve", "Sötét"])
+    await expect(page.getByRole("radio", { name })).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveAccessibleName(
+    /^Billentyűparancsok/,
+  );
   await page.reload();
   await expect(h1(page)).toHaveText("Beállítások");
   await page.getByRole("radio", { name: "A böngésző nyelve" }).click();

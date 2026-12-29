@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
 import USwitch from "@nuxt/ui/components/Switch.vue";
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import { languageNames, t } from "../../i18n";
+import { language, languageNames, t } from "../../i18n";
 import {
   type LanguageChoice,
   type Theme,
@@ -15,6 +15,20 @@ import SignInSecurity from "./SignInSecurity.vue";
 
 const preferences = usePreferences();
 const route = useRoute();
+
+const content = useTemplateRef<HTMLElement>("content");
+// The library copies each label into an attribute once, and a screen reader would go on in the old language. Without the
+// copy the label itself counts.
+watch(
+  language,
+  () => {
+    for (const control of content.value?.querySelectorAll(
+      "[role=radio][aria-label], [role=switch][aria-label]",
+    ) ?? [])
+      control.removeAttribute("aria-label");
+  },
+  { flush: "post" },
+);
 
 const sections = computed(() => [
   { id: "security", title: t("settings.security.title") },
@@ -59,7 +73,7 @@ const languages = computed(() => [
         </li>
       </ul>
     </nav>
-    <div class="max-w-160 flex-1 space-y-4">
+    <div ref="content" class="max-w-160 flex-1 space-y-4">
       <SignInSecurity />
       <section
         id="theme"

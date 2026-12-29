@@ -42,6 +42,7 @@ type session struct {
 	personID      string
 	displayName   string
 	administrator bool
+	settings      store.Settings
 	hash          store.TokenHash
 	tokens        []byte // Encrypted.
 }

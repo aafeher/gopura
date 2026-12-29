@@ -114,3 +114,7 @@ returning status;
 -- Not if the address has changed since then: the message is in another mailbox.
 update person set invited_at = @now::timestamptz, updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id and keycloak_user_id = @keycloak_user_id and lower(email) = lower(@email::text) and status = 'invited';
+
+-- name: SaveSettings :exec
+-- What is missing stays as it is. It is no new version of the person: an administrator who edits the name goes on.
+update person set locale = coalesce(sqlc.narg(locale), locale), theme = coalesce(sqlc.narg(theme), theme) where id = @id;

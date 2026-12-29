@@ -157,6 +157,13 @@ function toggleTheme(): void {
           <UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
           {{ t("settings.language.failed") }}
         </p>
+        <p
+          v-if="preferences.saveFailed"
+          class="flex items-center gap-2 border-b border-line bg-surface px-4 py-2 text-danger rail:px-8"
+        >
+          <UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
+          {{ t("settings.notSaved") }}
+        </p>
       </div>
       <main
         id="content"

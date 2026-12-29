@@ -54,7 +54,7 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 ## Main flows
 
-**Sign in.** The portal redirects to the sign-in engine (code flow, PKCE), gets the tokens on the server side and sets an opaque session cookie. The browser never holds a token. The language is passed along, and the theme is remembered by the browser for both, so the pages look like one product.
+**Sign in.** The portal redirects to the sign-in engine (code flow, PKCE), gets the tokens on the server side and sets an opaque session cookie. The browser never holds a token. The language is passed along, and the browser remembers the theme for both, so the pages look like one product.
 
 **Change the password or add a second factor.** A button in the settings starts the same redirect with the parameter `kc_action`, which opens exactly that page and returns to the settings afterwards. The portal allows three tasks: password, authenticator app and passkey. They run through a complete sign-in, so the portal gets a new session. The settings say how the task ended, but only in the tab that began it. The account console is not needed.
 

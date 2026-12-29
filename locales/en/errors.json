@@ -29,7 +29,8 @@
     "failed": "Something went wrong on our side. Try again in a few minutes."
   },
   "session": {
-    "missing": "You are not signed in. Sign in to continue."
+    "missing": "You are not signed in. Sign in to continue.",
+    "other_person": "Somebody else has signed in with this browser in the meantime. Reload the page."
   },
   "sign_in": {
     "unavailable": "The service for signing in does not answer. Try again in a few minutes."

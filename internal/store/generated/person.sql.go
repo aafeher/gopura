@@ -479,6 +479,22 @@ func (q *Queries) ReportsTo(ctx context.Context, arg ReportsToParams) (bool, err
 	return column_1, err
 }
 
+const saveSettings = `-- name: SaveSettings :exec
+update person set locale = coalesce($1, locale), theme = coalesce($2, theme) where id = $3
+`
+
+type SaveSettingsParams struct {
+	Locale *string
+	Theme  *string
+	ID     string
+}
+
+// What is missing stays as it is. It is no new version of the person: an administrator who edits the name goes on.
+func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) error {
+	_, err := q.db.Exec(ctx, saveSettings, arg.Locale, arg.Theme, arg.ID)
+	return err
+}
+
 const withdrawInvitation = `-- name: WithdrawInvitation :execrows
 update person set invited_at = null, updated_at = greatest($1, updated_at + interval '1 microsecond')
 where id = $2 and keycloak_user_id = $3 and updated_at = $4 and status = 'invited'

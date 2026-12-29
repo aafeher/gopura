@@ -30,6 +30,7 @@ Empty fields have a meaning:
 - `max_days`: no limit. `ends_on`: no planned leaving date.
 - `given_name`, `family_name`: the sign-in engine did not know them at the last sign-in.
 - `manager_id`: the person has no manager.
+- `locale`, `theme`: the person has not chosen. `browser` and `system` are choices too, so that another device follows them.
 - `invited_at`: no invitation is on its way, because none was needed or sending failed.
 - `approver_id`: filled only if `approver_kind` is `person`.
 - `on_behalf_of_id`: filled only if a deputy decided.
@@ -38,7 +39,7 @@ A person is added by an invitation, or at the first sign-in if the account was m
 
 Whoever is deactivated has the status `left`, and `former_status` keeps what they were. Their sessions, their invitation and their portal roles end in the same transaction. If they come back, they are `active` or `invited` as before. The portal roles stay ended, and an invitation has to be sent again. Nothing else about somebody who has left can be changed.
 
-The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
+A change of `locale` or `theme` is not logged and is no new version of the person. `time_zone` comes with [M1.6](../ROADMAP.md#m1-one-application-end-to-end), `starts_on` and `ends_on` with [M3.3](../ROADMAP.md#m3-governance).
 
 ### Process
 

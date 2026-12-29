@@ -29,7 +29,8 @@
     "failed": "Nálunk történt hiba. Próbáld újra néhány perc múlva."
   },
   "session": {
-    "missing": "Nem vagy bejelentkezve. A folytatáshoz jelentkezz be."
+    "missing": "Nem vagy bejelentkezve. A folytatáshoz jelentkezz be.",
+    "other_person": "Közben valaki más jelentkezett be ebben a böngészőben. Töltsd újra az oldalt."
   },
   "sign_in": {
     "unavailable": "A bejelentkezésért felelős szolgáltatás nem válaszol. Próbáld újra néhány perc múlva."

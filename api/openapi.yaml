@@ -25,8 +25,20 @@ components:
         displayName:
           description: Name of the person who is signed in
           type: string
+        language:
+          description: Language tag, or 'browser' for the one of the browser. Missing if nothing was chosen.
+          maxLength: 35
+          pattern: ^([a-z]{2,3}(-[A-Za-z0-9]{2,8})*|browser)$
+          type: string
         personId:
           description: Stays the same at every sign-in of this person
+          type: string
+        theme:
+          description: Missing if nothing was chosen
+          enum:
+            - system
+            - dark
+            - light
           type: string
       required:
         - personId
@@ -245,6 +257,7 @@ components:
             - person.left
             - person.own_account
             - person.own_role
+            - session.other_person
             - person.username_taken
             - request.foreign_origin
             - request.invalid
@@ -275,6 +288,28 @@ components:
         - status
         - title
         - code
+      type: object
+    SettingsChange:
+      additionalProperties: false
+      properties:
+        language:
+          description: Language tag, or 'browser' for the one of the browser. Missing if nothing was chosen.
+          maxLength: 35
+          pattern: ^([a-z]{2,3}(-[A-Za-z0-9]{2,8})*|browser)$
+          type: string
+        personId:
+          description: Whom the page shows. If somebody else is signed in by now, nothing is stored.
+          maxLength: 36
+          type: string
+        theme:
+          description: Missing if nothing was chosen
+          enum:
+            - system
+            - dark
+            - light
+          type: string
+      required:
+        - personId
       type: object
     SignedOut:
       additionalProperties: false
@@ -887,6 +922,73 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Who is signed in
+  /api/v1/session/settings:
+    patch:
+      operationId: change-settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsChange"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Change the own language and theme, on every device. What is missing stays as it is.
   /api/v1/sign-in:
     get:
       operationId: begin-sign-in
