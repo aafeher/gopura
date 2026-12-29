@@ -63,15 +63,26 @@ async function ask(username: string, ...actions: string[]) {
   );
 }
 
+/**
+ * Opens the sign-in. Afterwards it leads to a page that stays. The home page would lead to the sign-in again, in the middle
+ * of the next step of the test.
+ */
 async function open(page: Page, parameters: Record<string, string> = {}) {
   const query = new URLSearchParams({
     client_id: applications.usual,
-    redirect_uri: `${base}/`,
+    redirect_uri: `${base}/signed-out`,
     response_type: "code",
     scope: "openid",
     ...parameters,
   });
   await page.goto(`/realms/gopura/protocol/openid-connect/auth?${query}`);
+}
+
+/** The passkey buttons work only when the scripts of the page have run. Until then a click is lost. */
+async function press(page: Page, button: string) {
+  await page.locator(button).waitFor();
+  await page.waitForLoadState();
+  await page.locator(button).click();
 }
 
 const mistake = (page: Page) => page.locator("main .kc-feedback-text").first();
@@ -143,8 +154,8 @@ async function securityKey(page: Page) {
   });
   page.once("dialog", (dialog) => void dialog.accept("Laptop"));
   await signIn(page, username, factors);
-  await page.locator("#registerWebAuthn").click();
-  await page.waitForURL("**/?**");
+  await press(page, "#registerWebAuthn");
+  await page.waitForURL("**/signed-out?**code=**");
   await page.context().clearCookies();
   await signIn(page, username, factors);
 }
@@ -235,7 +246,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await signIn(page, username, factors);
     await page.locator("#kcRecoveryCodesConfirmationCheck").check();
     await send(page);
-    await page.waitForURL("**/?**");
+    await page.waitForURL("**/signed-out?**code=**");
     await page.context().clearCookies();
     await signIn(page, username, factors);
   },
@@ -243,12 +254,13 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
   "webauthn-authenticate": securityKey,
   "webauthn-error": async (page) => {
     await securityKey(page);
+    await page.locator("#authenticateWebAuthnButton").waitFor();
     // The device refuses.
     await page.evaluate(() => {
       navigator.credentials.get = () =>
         Promise.reject(new DOMException("", "NotAllowedError"));
     });
-    await page.locator("#authenticateWebAuthnButton").click();
+    await press(page, "#authenticateWebAuthnButton");
   },
   "select-authenticator": async (page) => {
     const username = await person({
@@ -257,7 +269,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await enter(page, username, factors);
     await page.locator("#kcRecoveryCodesConfirmationCheck").check();
     await send(page);
-    await page.waitForURL("**/?**");
+    await page.waitForURL("**/signed-out?**code=**");
     await page.context().clearCookies();
     await signIn(page, username, factors);
     await page.locator("#try-another-way").click();
@@ -279,7 +291,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
   },
   "logout-confirm": async (page) => {
     await enter(page, await person());
-    await page.waitForURL("**/?**");
+    await page.waitForURL("**/signed-out?**code=**");
     await signedOut(page);
   },
   info: async (page) => {
@@ -289,7 +301,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await send(page);
     await page.locator("#password").fill(password);
     await send(page);
-    await page.waitForURL("**/?**");
+    await page.waitForURL("**/signed-out?**code=**");
     await signedOut(page);
     await page.locator("#kc-logout").click();
     await page.locator("#kc-info-message").waitFor();
@@ -299,7 +311,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
       route.fulfill({ contentType: "text/html", body: "" }),
     );
     await enter(page, await person());
-    await page.waitForURL("**/?**");
+    await page.waitForURL("**/signed-out?**code=**");
     await signedOut(page);
     await page.locator("#kc-logout").click();
   },
@@ -384,6 +396,8 @@ for (const language of ["en", "hu"] as const)
           "data-page-id",
           `login-${template(name)}`,
         );
+        // Our scripts complete the page of the engine.
+        await page.waitForLoadState();
         await expect(page.locator("html")).toHaveAttribute("lang", language);
         await page.evaluate(() => document.fonts.ready);
         if (process.env["SHOTS"])
@@ -463,7 +477,10 @@ test("another way to sign in can be chosen with the keyboard", async ({
   page,
 }) => {
   await pages["select-authenticator"]?.(page);
-  await page.getByRole("button", { name: "Recovery code" }).press("Enter");
+  const other = page.getByRole("button", { name: "Recovery code" });
+  await other.waitFor();
+  await page.waitForLoadState();
+  await other.press("Enter");
   await expect(page.locator("body")).toHaveAttribute(
     "data-page-id",
     "login-login-recovery-authn-code-input",
@@ -504,22 +521,19 @@ test("somebody who can only read the mailbox does not get in", async ({
   await expect(page.locator("#otp")).toBeVisible();
 });
 
-// A page that sends nobody on, unless the portal knows the person.
-const elsewhere = { redirect_uri: `${base}/signed-out` };
-
 test("nobody gets in without a second factor", async ({ page, problems }) => {
   problems.allow(/status of 401/);
   await page.context().clearCookies();
   const username = await person(withoutOtp);
   for (const attempt of ["first", "second"]) {
-    await signIn(page, username, elsewhere);
+    await signIn(page, username);
     await expect(page.locator("#totp"), attempt).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     // An application does not find a session either.
-    await open(page, { ...elsewhere, prompt: "none" });
+    await open(page, { prompt: "none" });
     await page.waitForURL("**/signed-out?**error=login_required**");
   }
-  await signIn(page, username, elsewhere);
+  await signIn(page, username);
   await page.locator("#mode-manual").click();
   const shown = await page.locator("#totpSecret").inputValue();
   await page.locator("#totp").fill(totp(shown));
@@ -536,17 +550,16 @@ test("a passkey replaces the password and the code, but not for others", async (
   const agree = await device(page);
   const username = await person();
   await enter(page, username, {
-    ...elsewhere,
     kc_action: "webauthn-register-passwordless",
   });
   page.once("dialog", (dialog) => void dialog.accept("Laptop"));
-  await page.locator("#registerWebAuthn").click();
+  await press(page, "#registerWebAuthn");
   await page.waitForURL("**/signed-out?**code=**");
 
   // The page also offers passkeys in the field for the name, and a device that agrees at once needs no button.
   await agree(false);
   await page.context().clearCookies();
-  await open(page, elsewhere);
+  await open(page);
   const button = page.getByRole("link", { name: "Sign in with a passkey" });
   await expect(button).toBeVisible();
   await agree(true);
@@ -556,7 +569,7 @@ test("a passkey replaces the password and the code, but not for others", async (
   // Whoever knows only the password still needs the code.
   await agree(false);
   await page.context().clearCookies();
-  await signIn(page, username, elsewhere);
+  await signIn(page, username);
   await expect(page.locator("#otp")).toBeVisible();
 });
 
@@ -574,7 +587,6 @@ test("nobody can remove the own second factor", async ({ page, problems }) => {
   }[];
   const id = before.find(({ type }) => type === "otp")?.id ?? "";
   await enter(page, username, {
-    ...elsewhere,
     kc_action: `delete_credential:${id}`,
   });
   await page.waitForURL("**/signed-out?**");

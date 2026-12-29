@@ -156,6 +156,7 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 - `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 38481 to 38485, `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
 - `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.
+- A browser test waits until the page is ready before it presses something. A visible button is not enough: its script can still be on the way, and then the click is lost. On the sign-in pages wait for the load, in the portal for the title inside of `#content`.
 - No sleeping in tests, no dependence on order, no outside network.
 - Coverage is a hint, not a goal. In `internal/access` every branch is covered.
 

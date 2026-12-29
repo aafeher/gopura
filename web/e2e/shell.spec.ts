@@ -5,7 +5,8 @@ import { expect, settled, test } from "./test";
 
 const nav = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });
-const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
+/** The title inside of the navigation. The page that is shown until then has one too, but does not know any keys. */
+const h1 = (page: Page) => page.locator("#content h1");
 const palette = (page: Page) =>
   page.getByRole("dialog", { name: "Search and commands" });
 const list = (page: Page) =>
@@ -257,7 +258,7 @@ for (const [name, show] of Object.entries(open)) {
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 800 });
         await show(page);
-        await expect(page.getByRole("heading").first()).toBeVisible();
+        await expect(h1(page)).toBeVisible();
         const { violations } = await new AxeBuilder({ page }).analyze();
         expect(violations).toEqual([]);
       }
@@ -270,7 +271,7 @@ for (const [name, show] of Object.entries(open)) {
       test(`texts 40% longer fit into 320 px: ${name}`, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 640 });
         await show(page);
-        await expect(page.getByRole("heading").first()).toBeVisible();
+        await expect(h1(page)).toBeVisible();
         const outside = await page.evaluate(() => {
           const walker = document.createTreeWalker(
             document.body,

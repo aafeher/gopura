@@ -567,7 +567,7 @@ test("on a small screen the list and the detail are two steps", async ({
   await pretend(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/people");
-  expect(await nav(page).locator("a:visible, button:visible").count()).toBe(5);
+  await expect(nav(page).locator("a:visible, button:visible")).toHaveCount(5);
   await rows(page).nth(1).click();
   await expect(rows(page).nth(1)).toBeHidden();
   await expect(page.getByRole("heading", { level: 2 })).toBeInViewport();
