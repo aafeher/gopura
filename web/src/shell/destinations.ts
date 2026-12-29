@@ -1,12 +1,20 @@
 import { t } from "../i18n";
+import { isAdministrator } from "../session";
 
 /** The pages that the navigation, the command palette and the shortcuts offer. */
-export const destinations = [
+const all = [
   {
     name: "home",
     title: () => t("home.title"),
     icon: "i-lucide-house",
     keys: ["G", "H"],
+  },
+  {
+    name: "people",
+    title: () => t("people.title"),
+    icon: "i-lucide-users",
+    keys: undefined,
+    administrator: true,
   },
   {
     name: "settings",
@@ -15,3 +23,7 @@ export const destinations = [
     keys: undefined,
   },
 ] as const;
+
+/** Those that this person may open. */
+export const destinations = () =>
+  all.filter((page) => !("administrator" in page) || isAdministrator());

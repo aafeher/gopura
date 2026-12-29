@@ -14,10 +14,10 @@
     "note": "Ha nincs fiókod, hagyd figyelmen kívül ezt a levelet."
   },
   "executeActions": {
-    "subject": "Teendőd van a fiókodban",
-    "text": "A rendszergazda arra kér, hogy végezd el ezeket a Gopura-fiókodban: {actions}.",
-    "button": "Tovább",
+    "subject": "Állítsd be a Gopura-fiókodat",
+    "text": "Egy adminisztrátor meghívott a Gopurába. Ezen a hivatkozáson megerősítheted az e-mail-címed, beállíthatsz egy hitelesítő alkalmazást, és jelszót választhatsz:",
+    "button": "Fiók beállítása",
     "expiry": "Ez a hivatkozás {duration} múlva lejár.",
-    "note": "Ha nem számítottál erre a levélre, kérdezd meg a rendszergazdát, mielőtt megnyitod a hivatkozást."
+    "note": "Ha közben megszakítanak, nyisd meg újra a hivatkozást. Ha nem számítottál erre a levélre, előbb kérdezd meg az adminisztrátort."
   }
 }

@@ -36,6 +36,37 @@ func (q *Queries) AddAuditEvent(ctx context.Context, arg AddAuditEventParams) er
 	return err
 }
 
+const addInvitedPerson = `-- name: AddInvitedPerson :one
+insert into person (keycloak_user_id, username, email, display_name, given_name, family_name, status, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, 'invited', $7, $7)
+returning id
+`
+
+type AddInvitedPersonParams struct {
+	KeycloakUserID string
+	Username       string
+	Email          *string
+	DisplayName    string
+	GivenName      *string
+	FamilyName     *string
+	Now            time.Time
+}
+
+func (q *Queries) AddInvitedPerson(ctx context.Context, arg AddInvitedPersonParams) (string, error) {
+	row := q.db.QueryRow(ctx, addInvitedPerson,
+		arg.KeycloakUserID,
+		arg.Username,
+		arg.Email,
+		arg.DisplayName,
+		arg.GivenName,
+		arg.FamilyName,
+		arg.Now,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const addPortalRole = `-- name: AddPortalRole :exec
 insert into portal_role (person_id, role, created_at) values ($1, $2, $3)
 `
@@ -51,6 +82,32 @@ func (q *Queries) AddPortalRole(ctx context.Context, arg AddPortalRoleParams) er
 	return err
 }
 
+const changeAccount = `-- name: ChangeAccount :execrows
+update person set keycloak_user_id = $1, updated_at = $2
+where id = $3 and keycloak_user_id = $4 and status = 'invited'
+`
+
+type ChangeAccountParams struct {
+	Next     string
+	Now      time.Time
+	ID       string
+	Previous string
+}
+
+// On the same conditions.
+func (q *Queries) ChangeAccount(ctx context.Context, arg ChangeAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeAccount,
+		arg.Next,
+		arg.Now,
+		arg.ID,
+		arg.Previous,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const hadAdministrator = `-- name: HadAdministrator :one
 select exists (select from portal_role where role = 'administrator')::boolean
 `
@@ -63,6 +120,21 @@ func (q *Queries) HadAdministrator(ctx context.Context) (bool, error) {
 	return column_1, err
 }
 
+const invitationSent = `-- name: InvitationSent :exec
+update person set invited_at = $1::timestamptz, updated_at = $1 where id = $2 and keycloak_user_id = $3
+`
+
+type InvitationSentParams struct {
+	Now            time.Time
+	ID             string
+	KeycloakUserID string
+}
+
+func (q *Queries) InvitationSent(ctx context.Context, arg InvitationSentParams) error {
+	_, err := q.db.Exec(ctx, invitationSent, arg.Now, arg.ID, arg.KeycloakUserID)
+	return err
+}
+
 const lockFirstAdministrator = `-- name: LockFirstAdministrator :exec
 select pg_advisory_xact_lock(4)
 `
@@ -71,4 +143,144 @@ select pg_advisory_xact_lock(4)
 func (q *Queries) LockFirstAdministrator(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockFirstAdministrator)
 	return err
+}
+
+const people = `-- name: People :many
+select p.id, p.username, p.email, p.display_name, p.status, p.invited_at,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
+  )::boolean as administrator
+from person p
+where not exists (
+    select from unnest($1::text[]) word
+    where position(search_text(word) in search_text(concat_ws(' ', p.display_name, p.username, p.email))) = 0
+  )
+  and (
+    $2::uuid is null
+    or (p.display_name collate "und-x-icu", p.id) > ($3::text collate "und-x-icu", $2::uuid)
+  )
+order by p.display_name collate "und-x-icu", p.id
+limit $4
+`
+
+type PeopleParams struct {
+	Words     []string
+	AfterID   *string
+	AfterName string
+	Most      int32
+}
+
+type PeopleRow struct {
+	ID            string
+	Username      string
+	Email         *string
+	DisplayName   string
+	Status        string
+	InvitedAt     *time.Time
+	Administrator bool
+}
+
+// One more than a page, to know whether there is a next one. Every word has to be somewhere in the names or the address.
+func (q *Queries) People(ctx context.Context, arg PeopleParams) ([]PeopleRow, error) {
+	rows, err := q.db.Query(ctx, people,
+		arg.Words,
+		arg.AfterID,
+		arg.AfterName,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleRow
+	for rows.Next() {
+		var i PeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.DisplayName,
+			&i.Status,
+			&i.InvitedAt,
+			&i.Administrator,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personByID = `-- name: PersonByID :one
+select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.invited_at,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
+  )::boolean as administrator
+from person p where p.id = $1
+`
+
+type PersonByIDRow struct {
+	ID             string
+	KeycloakUserID string
+	Username       string
+	Email          *string
+	DisplayName    string
+	GivenName      *string
+	FamilyName     *string
+	Status         string
+	InvitedAt      *time.Time
+	Administrator  bool
+}
+
+func (q *Queries) PersonByID(ctx context.Context, id string) (PersonByIDRow, error) {
+	row := q.db.QueryRow(ctx, personByID, id)
+	var i PersonByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.KeycloakUserID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.GivenName,
+		&i.FamilyName,
+		&i.Status,
+		&i.InvitedAt,
+		&i.Administrator,
+	)
+	return i, err
+}
+
+const personIsKnown = `-- name: PersonIsKnown :one
+select exists (select from person where username = $1)::boolean
+`
+
+// The names that nobody has yet can still be taken in the sign-in engine.
+func (q *Queries) PersonIsKnown(ctx context.Context, username string) (bool, error) {
+	row := q.db.QueryRow(ctx, personIsKnown, username)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const withdrawInvitation = `-- name: WithdrawInvitation :execrows
+update person set invited_at = null, updated_at = $1
+where id = $2 and keycloak_user_id = $3 and status = 'invited'
+`
+
+type WithdrawInvitationParams struct {
+	Now            time.Time
+	ID             string
+	KeycloakUserID string
+}
+
+// Only while nobody has signed in, and only if nobody else changed the account in the meantime.
+func (q *Queries) WithdrawInvitation(ctx context.Context, arg WithdrawInvitationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawInvitation, arg.Now, arg.ID, arg.KeycloakUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

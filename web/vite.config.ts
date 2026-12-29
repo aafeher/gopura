@@ -72,6 +72,12 @@ export default defineConfig({
             },
           },
         },
+        input: {
+          slots: { base: "bg-field" },
+          variants: { size: { md: { base: "h-10" } } },
+          // The library shows a thin line instead.
+          compoundVariants: [{ class: { base: focusRing } }],
+        },
         kbd: {
           base: "font-mono normal-case",
           variants: { size: { md: "text-11" } },
@@ -90,6 +96,10 @@ export default defineConfig({
               },
             },
           },
+        },
+        toaster: {
+          // Above the bar of a phone.
+          slots: { viewport: "max-rail:bottom-18" },
         },
         // Rows of 40 px that react to a tap.
         radioGroup: {

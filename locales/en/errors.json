@@ -1,4 +1,13 @@
 {
+  "mail": {
+    "missing": "This installation has no mail server, so nobody can be invited. Set one up first."
+  },
+  "person": {
+    "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
+    "email_taken": "Somebody already has this email address. Enter another one.",
+    "not_invited": "This person has set up the account already and can sign in. No invitation is needed.",
+    "username_taken": "Somebody already has this username. Choose another one."
+  },
   "request": {
     "foreign_origin": "This request came from another website. Open Gopura directly and try again.",
     "invalid": "Something is missing or not valid. Check the fields and try again.",
@@ -15,5 +24,8 @@
   },
   "session": {
     "missing": "You are not signed in. Sign in to continue."
+  },
+  "sign_in": {
+    "unavailable": "The service for signing in does not answer. Try again in a few minutes."
   }
 }

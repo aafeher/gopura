@@ -58,12 +58,13 @@ type server struct {
 	logger   *slog.Logger
 	identify identify
 	sessions *Sessions
+	people   *People
 	mux      *http.ServeMux
 	huma     huma.API
 }
 
 // New returns the API. It answers everything below /api/.
-func New(logger *slog.Logger, sessions *Sessions) http.Handler {
+func New(logger *slog.Logger, sessions *Sessions, people *People) http.Handler {
 	s := newServer(logger, func(r *http.Request) (*session, error) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
@@ -71,7 +72,7 @@ func New(logger *slog.Logger, sessions *Sessions) http.Handler {
 		}
 		return sessions.find(r.Context(), c.Value)
 	})
-	s.sessions = sessions
+	s.sessions, s.people = sessions, people
 	s.registerAll()
 	return s.handler()
 }
@@ -87,6 +88,7 @@ func Description() ([]byte, error) {
 func (s *server) registerAll() {
 	s.registerSession()
 	s.registerSignIn()
+	s.registerPeople()
 }
 
 func newServer(logger *slog.Logger, identify identify) *server {
@@ -113,8 +115,9 @@ type operation struct {
 	path       string // Below basePath.
 	summary    string
 	permission permission
-	status     int  // Of a success, if it is not the usual one.
-	foreign    bool // Somebody else chooses the parameters.
+	status     int   // Of a success, if it is not the usual one.
+	foreign    bool  // Somebody else chooses the parameters.
+	errors     []int // Statuses of its own failures, besides those that every operation can have.
 }
 
 // register adds an operation. It panics without a permission, so that the program does not start.
@@ -137,7 +140,7 @@ func register[I, O any](s *server, op operation, handle func(context.Context, *I
 		if err == nil {
 			return output, nil
 		}
-		if p, ok := errors.AsType[*Problem](err); ok && p.Status < http.StatusInternalServerError {
+		if p, ok := errors.AsType[*Problem](err); ok && (p.Status < http.StatusInternalServerError || p.Status == http.StatusServiceUnavailable) {
 			return nil, p
 		}
 		s.logger.Error("request failed", "operation", op.id, "error", err)
@@ -147,7 +150,7 @@ func register[I, O any](s *server, op operation, handle func(context.Context, *I
 
 // failures lists the statuses that the description of an operation names besides success.
 func failures(op operation, input reflect.Type) []int {
-	statuses := []int{http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusInternalServerError}
+	statuses := append([]int{http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusInternalServerError}, op.errors...)
 	if op.permission != permissionPublic {
 		statuses = append(statuses, http.StatusUnauthorized)
 	}

@@ -8,6 +8,9 @@ import { totp } from "./totp";
 /** The session that the tests share. */
 export const signedIn = "test-results/signed-in.json";
 
+/** The one of the first administrator. */
+export const administratorSession = "test-results/administrator.json";
+
 export const password = "correct horse battery staple";
 
 const secret = "secret-of-e2e-secret";

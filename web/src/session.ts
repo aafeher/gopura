@@ -7,7 +7,7 @@ import { forgetPage, rememberPage, rememberTask } from "./storage";
 
 type Session =
   | { state: "unknown" }
-  | { state: "open"; displayName: string }
+  | { state: "open"; displayName: string; administrator: boolean }
   | { state: "ended" }
   | { state: "failed"; reason: string };
 
@@ -32,6 +32,10 @@ api.use({
       current.value = { state: "ended" };
   },
 });
+
+/** Whether the person may manage the portal. The API decides, this is only for what the interface offers. */
+export const isAdministrator = (): boolean =>
+  current.value.state === "open" && current.value.administrator;
 
 const signInPage = () =>
   `/api/v1/sign-in?${new URLSearchParams({ language: language() })}`;
@@ -58,14 +62,22 @@ export function signInAndReturn(): void {
   signIn();
 }
 
-function open(found: { personId: string; displayName: string }): void {
+function open(found: {
+  personId: string;
+  displayName: string;
+  administrator: boolean;
+}): void {
   if (person !== undefined && person !== found.personId) {
     // Somebody else signed in, in another tab. Nothing of the first person may stay.
     location.reload();
     return;
   }
   person = found.personId;
-  current.value = { state: "open", displayName: found.displayName };
+  current.value = {
+    state: "open",
+    displayName: found.displayName,
+    administrator: found.administrator,
+  };
 }
 
 /** Finds out who is signed in. Somebody who is not goes to the sign-in page. */
@@ -82,7 +94,7 @@ export async function openSession(): Promise<void> {
   } catch {
     current.value = {
       state: "failed",
-      reason: t("start.failed.connection"),
+      reason: t("connection.failed"),
     };
   }
 }

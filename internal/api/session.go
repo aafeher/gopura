@@ -7,8 +7,9 @@ import (
 
 // CurrentSession is exported because its name becomes the name of the type in the client.
 type CurrentSession struct {
-	PersonID    string `json:"personId" doc:"Stays the same at every sign-in of this person"`
-	DisplayName string `json:"displayName" doc:"Name of the person who is signed in"`
+	PersonID      string `json:"personId" doc:"Stays the same at every sign-in of this person"`
+	DisplayName   string `json:"displayName" doc:"Name of the person who is signed in"`
+	Administrator bool   `json:"administrator" doc:"Whether the person may manage the portal"`
 }
 
 type sessionOutput struct {
@@ -34,7 +35,7 @@ func (s *server) registerSession() {
 		permission: permissionSignedIn,
 	}, func(ctx context.Context, _ *struct{}) (*sessionOutput, error) {
 		current := currentSession(ctx)
-		return &sessionOutput{Body: CurrentSession{PersonID: current.personID, DisplayName: current.displayName}}, nil
+		return &sessionOutput{Body: CurrentSession{PersonID: current.personID, DisplayName: current.displayName, Administrator: current.administrator}}, nil
 	})
 	register(s, operation{
 		id:         "end-session",

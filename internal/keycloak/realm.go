@@ -102,6 +102,8 @@ func realmSettings(mail config.Mail, language string) object {
 		// The one that correctReset corrects, not a copy.
 		"resetCredentialsFlow": "reset credentials",
 		// A mail can take longer than the 5 minutes of the engine.
+		// How long a page that sets up an account can stay open without use: see docs/security.md, "An invitation".
+		"accessCodeLifespanUserAction":       int((5 * time.Minute).Seconds()),
 		"actionTokenGeneratedByUserLifespan": int((15 * time.Minute).Seconds()),
 
 		"smtpServer": mailServer(mail),
@@ -435,9 +437,11 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 		"consentRequired":           false,
 		"frontchannelLogout":        false,
 		"fullScopeAllowed":          false,
-		"redirectUris":              []any{s.portal + callbackPath},
-		"webOrigins":                []any{},
-		"clientAuthenticatorType":   "client-jwt",
+		// Where the last page of an invitation leads.
+		"baseUrl":                 s.portal + "/",
+		"redirectUris":            []any{s.portal + callbackPath},
+		"webOrigins":              []any{},
+		"clientAuthenticatorType": "client-jwt",
 	}
 	ended := ""
 	if s.notify != "" {

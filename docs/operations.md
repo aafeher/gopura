@@ -90,7 +90,7 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 | `GOPURA_ADMINISTRATOR_GIVEN_NAME`  | asked              | Their given name                                                                                                                                                       |
 | `GOPURA_ADMINISTRATOR_FAMILY_NAME` | asked              | Their family name                                                                                                                                                      |
 | `GOPURA_ADMINISTRATOR_EMAIL`       | asked              | Their e-mail address                                                                                                                                                   |
-| `GOPURA_MAIL_HOST`                 | asked              | Name of the mail server. Without it no e-mail is sent.                                                                                                                 |
+| `GOPURA_MAIL_HOST`                 | asked              | Name of the mail server. Without it no e-mail is sent, and nobody can be invited.                                                                                      |
 | `GOPURA_MAIL_ENCRYPTION`           | `starttls`         | `starttls`, `tls` or `none`                                                                                                                                            |
 | `GOPURA_MAIL_PORT`                 | by encryption      | 587 with `starttls`, 465 with `tls`, 25 with `none`                                                                                                                    |
 | `GOPURA_MAIL_USER`                 | no user            | User name at the mail server. Not possible with `none`.                                                                                                                |
@@ -179,14 +179,14 @@ Browsers that have visited the installation once use only HTTPS for its host nam
 
 ## E-mail
 
-With a mail server people can replace a forgotten password and confirm their address. An installation works without one, and `setup.sh` then warns. "Forgot your password?" does not appear in that case.
+With a mail server administrators can invite people, and people can replace a forgotten password and confirm their address. An installation works without one, and `setup.sh` then warns. Nobody can be invited in that case, and "Forgot your password?" does not appear.
 
 - **Add it later:** run `./setup.sh` again and answer its questions, then `docker compose up --detach --wait`.
 - **Encryption:** `starttls` and `tls` both demand an encrypted connection and a valid certificate for the name of the server. If the server offers none, no mail is sent. `none` is meant for a server in your own network, and never sends a password.
 - **Change the password:** empty the file with `: >secrets/mail-password`, then run `./setup.sh` again. It asks for the new one, or takes it from `--mail-password-file`. It counts from the next mail on, without a restart.
 - **Go without a user name, or without a mail server:** delete the line `GOPURA_MAIL_USER`, or every line that begins with `GOPURA_MAIL_`, from `.env`. Then run `docker compose up --detach --wait`. A line without a value keeps the portal from starting.
 - **Change another setting:** edit `.env`, then run `docker compose up --detach --wait`.
-- **Limits:** a link for a new password works for 15 minutes, one that an administrator sends for 12 hours. Whoever asks for a message again within half a minute gets none.
+- **Limits:** a link for a new password works for 15 minutes, an [invitation](security.md#sign-in-and-sessions) for 3 days. Whoever asks for a message again within half a minute gets none.
 
 ### An authority of your own
 
@@ -201,7 +201,7 @@ services:
 
 ### No message arrives
 
-The page says the same whether an account exists or not, and also if the sending fails. `docker compose logs keycloak` names the reason after `Failed to send`:
+The page for a forgotten password says the same whether an account exists or not, and also if the sending fails. For an invitation the portal says whether it was sent. `docker compose logs keycloak` names the reason after `Failed to send`:
 
 | Reason                                           | What to do                                                                                                                                               |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,6 +213,10 @@ The page says the same whether an account exists or not, and also if the sending
 | `unable to find valid certification path`        | [An authority of your own](#an-authority-of-your-own)                                                                                                    |
 | `AuthenticationFailedException`                  | Correct `GOPURA_MAIL_USER`, or change the password                                                                                                       |
 | Nothing                                          | There is no account with this name, it has no address, or the last message is less than half a minute old. Otherwise look at the log of the mail server. |
+
+### An invitation says that the user name is taken
+
+If nobody in the list has this name, an earlier attempt was interrupted and left an account in the sign-in engine. Send the invitation once more with the same e-mail address as then. If that one was wrong, delete the account with [emergency access](#no-administrator-can-sign-in): choose the realm `gopura`, then "Users".
 
 ## Update
 

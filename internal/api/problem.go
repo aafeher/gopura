@@ -14,6 +14,12 @@ type Code string
 
 // codeRefused stands for every status without a code of its own.
 const (
+	codeEmailTaken      Code = "person.email_taken"
+	codeNotInvited      Code = "person.not_invited"
+	codePersonChanged   Code = "person.changed"
+	codeUsernameTaken   Code = "person.username_taken"
+	codeMailMissing     Code = "mail.missing"
+	codeEngineMissing   Code = "sign_in.unavailable"
 	codeForeignOrigin   Code = "request.foreign_origin"
 	codeNotAllowed      Code = "request.not_allowed"
 	codeInvalid         Code = "request.invalid"
@@ -32,6 +38,11 @@ var codes = []struct {
 	code   Code
 	status int
 }{
+	{codeMailMissing, http.StatusConflict},
+	{codePersonChanged, http.StatusConflict},
+	{codeEmailTaken, http.StatusConflict},
+	{codeNotInvited, http.StatusConflict},
+	{codeUsernameTaken, http.StatusConflict},
 	{codeForeignOrigin, http.StatusForbidden},
 	{codeInvalid, http.StatusUnprocessableEntity},
 	{codeMalformed, http.StatusBadRequest},
@@ -43,6 +54,7 @@ var codes = []struct {
 	{codeUnsupportedType, http.StatusUnsupportedMediaType},
 	{codeServerFailed, http.StatusInternalServerError},
 	{codeSessionMissing, http.StatusUnauthorized},
+	{codeEngineMissing, http.StatusServiceUnavailable},
 }
 
 // Schema lists the codes in the description of the API, so that the client knows them all.

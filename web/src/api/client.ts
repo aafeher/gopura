@@ -38,3 +38,20 @@ const foreignFailures: Middleware = {
  */
 export const api = createClient<paths>();
 api.use(foreignFailures);
+
+/** The answer to a call was a problem. */
+export class RequestFailed extends Error {
+  constructor(readonly problem: Problem) {
+    super(problem.code);
+  }
+}
+
+/** Returns the content of an answer, for the queries. They expect that a failure is thrown. */
+export async function contentOf<T>(
+  call: Promise<{ data?: T; error?: Problem }>,
+): Promise<T> {
+  const { data, error } = await call;
+  if (data === undefined)
+    throw error ? new RequestFailed(error) : new Error("no content");
+  return data;
+}

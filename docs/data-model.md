@@ -14,24 +14,26 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ### Directory
 
-| Table            | Main columns                                                                                                                                                                     |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
-| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`)                                   |
-| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                       |
-| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                 |
-| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                            |
-| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                               |
-| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                     |
+| Table            | Main columns                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `invited_at`, `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
+| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `keycloak_client_id`, `status` (`active`, `retired`)                                                                              |
+| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                  |
+| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                            |
+| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                                                                       |
+| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                                                                          |
+| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                                                                |
 
 Empty fields have a meaning:
 
 - `keycloak_client_id`, `keycloak_group_id`: the application is `manual`, or it is not set up yet.
 - `max_days`: no limit. `ends_on`: no planned leaving date.
+- `given_name`, `family_name`: the person came with a sign-in and not with an invitation.
+- `invited_at`: no invitation is on its way, because none was needed or sending failed.
 - `approver_id`: filled only if `approver_kind` is `person`.
 - `on_behalf_of_id`: filled only if a deputy decided.
 
-A person is added at the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
+A person is added by an invitation, or at the first sign-in if the account was made in the sign-in engine. Whoever is invited becomes `active` with the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The sign-in engine is the source of `username`, `email` and `display_name`, and every sign-in copies them. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. An [invitation that is sent again](security.md#sign-in-and-sessions) changes it, and the table refuses that as soon as somebody has signed in. The other columns of `person` come with [M1.4](../ROADMAP.md#m1-one-application-end-to-end).
 
 ### Process
 

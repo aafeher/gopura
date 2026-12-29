@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import { createI18n, type I18nOptions } from "vue-i18n";
 
-import type { Problem } from "../api/client";
+import { type Problem, RequestFailed } from "../api/client";
 import { remembered } from "../storage";
 import { chooseLanguage } from "./choose";
 import en from "./languages/en";
@@ -107,6 +107,13 @@ export function errorText({ code }: Pick<Problem, "code">): string {
   const key = `errors.${code}` as const;
   // A page that is older than the portal does not know its newest codes.
   return t(i18n.global.te(key, "en") ? key : "errors.server.failed");
+}
+
+/** What to tell a person about something that a call has thrown. */
+export function failureText(failure: unknown): string {
+  return failure instanceof RequestFailed
+    ? errorText(failure.problem)
+    : t("connection.failed");
 }
 
 let choices = 0;

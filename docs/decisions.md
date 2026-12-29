@@ -129,3 +129,8 @@ As delivered, the engine asks only those for a second factor who already have on
 
 Somebody must be able to invite the others, also in an installation without a mail server. A link by e-mail would not work there, and a page that makes the first visitor an administrator would be open to everybody.
 **Consequence:** `setup.sh` makes a random start password. The portal passes it once to the sign-in engine, which accepts it only to choose another one. This is the only password that the portal ever holds. The settings count only as long as there has never been an administrator, so a restart brings back nobody.
+
+### D-27 An invitation that is sent again gets a new account
+
+The sign-in engine cannot take back a link that it has sent by e-mail. An earlier one would still open the account after somebody has set it up with a later one, and a stolen old message would be enough to take the account over.
+**Consequence:** as long as nobody has set up the account, sending again deletes it in the engine and makes a new one. The person in the portal stays the same and points to the new account. The mail goes out while the administrator waits, and not in a job, so they see at once whether it was sent.

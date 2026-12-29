@@ -53,7 +53,7 @@ const groups = computed(() => [
   {
     id: "pages",
     label: t("commands.pages"),
-    items: destinations.map(({ name, title, icon, keys }) =>
+    items: destinations().map(({ name, title, icon, keys }) =>
       command(title(), icon, () => void router.push({ name }), keys),
     ),
   },
