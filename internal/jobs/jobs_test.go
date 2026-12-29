@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,28 @@ type fakeEngine struct {
 	meantime func()
 	found    string
 	lost     error
+	// Set up so far.
+	applications []keycloak.Application
+}
+
+func (f *fakeEngine) SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return "", nil, errors.New("it could take forever")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if len(f.failures) > 0 {
+		err := f.failures[0]
+		f.failures = f.failures[1:]
+		return "", nil, err
+	}
+	f.applications = append(f.applications, application)
+	groups = map[string]string{}
+	for _, role := range application.Roles {
+		groups[role.ID] = "group-" + role.Key
+	}
+	return "client-" + application.Key, groups, nil
 }
 
 func (f *fakeEngine) FindAccount(context.Context, string, string) (string, error) {
@@ -106,8 +129,8 @@ func signedIn(t *testing.T, db *store.Store, name string) string {
 	return people[0].ID
 }
 
-// The whole queue, with the rights that the portal has.
-func TestAJobWaitsForTheEngine(t *testing.T) {
+func opened(t *testing.T) (storetest.Database, *store.Store) {
+	t.Helper()
 	base := storetest.New(t)
 	if err := store.Migrate(t.Context(), base.Owner, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
@@ -117,6 +140,61 @@ func TestAJobWaitsForTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
+	return base, db
+}
+
+// Nothing is lost if the engine is down while somebody adds an application.
+func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
+	_, db := opened(t)
+	admin := signedIn(t, db, "admin")
+	texts := store.Texts{"en": "Wiki"}
+	id, err := db.AddApplication(t.Context(), store.NewApplication{
+		Key: "wiki", Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true,
+		SignatureAlgorithm: "ES256", Roles: []store.NewRole{{Key: "viewer", Name: texts}, {Key: "editor", Name: texts}},
+	}, admin, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := func() store.ApplicationDetail {
+		found, err := db.Application(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	before := application()
+	if before.Ready {
+		t.Error("the application is ready before anybody has set it up")
+	}
+	var log locked
+	engine := &fakeEngine{failures: []error{errors.New("engine is down"), errors.New("engine is down")}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the application is ready", func() bool { return application().Ready })
+	cancel()
+	wait()
+	want := []keycloak.Application{{
+		ID: id, Key: "wiki", URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
+		Roles: []keycloak.Role{{ID: before.Roles[0].ID, Key: "viewer"}, {ID: before.Roles[1].ID, Key: "editor"}},
+	}}
+	if !reflect.DeepEqual(engine.applications, want) {
+		t.Errorf("the engine got %+v, want %+v", engine.applications, want)
+	}
+	if after := application(); !after.Version.Equal(before.Version) {
+		t.Error("setting it up made a new version, so whoever is editing it would be refused")
+	}
+	if !strings.Contains(log.String(), "engine is down") {
+		t.Errorf("the log does not say why a job failed: %s", &log)
+	}
+}
+
+// The whole queue, with the rights that the portal has.
+func TestAJobWaitsForTheEngine(t *testing.T) {
+	base, db := opened(t)
 	admin, john := signedIn(t, db, "admin"), signedIn(t, db, "john")
 	owner := storetest.Connect(t, base.Owner)
 	if _, err := owner.Exec(t.Context(), "insert into portal_role (person_id, role) values ($1, 'administrator')", admin); err != nil {

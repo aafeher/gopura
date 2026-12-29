@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All applications, by key */
+        get: operations["list-applications"];
+        put?: never;
+        /** Add an application with its roles */
+        post: operations["add-application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One application with its roles */
+        get: operations["get-application"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people": {
         parameters: {
             query?: never;
@@ -187,6 +222,56 @@ export interface components {
         AdministratorChange: {
             administrator: boolean;
         };
+        Application: {
+            id: string;
+            /** @description The name with which the application introduces itself, its client ID */
+            key: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+            /** @description False until everything is set up in the background, usually for a second */
+            ready: boolean;
+            /** @enum {string} */
+            status: "active" | "retired";
+            /** @description Where people open it */
+            url: string;
+        };
+        ApplicationDetails: {
+            /** @description Empty if there is none */
+            description: {
+                [key: string]: string;
+            };
+            id: string;
+            /** @description The name with which the application introduces itself, its client ID */
+            key: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+            /** @description Missing if the application has none */
+            owner?: components["schemas"]["Owner"];
+            pkce: boolean;
+            /** @description False until everything is set up in the background, usually for a second */
+            ready: boolean;
+            redirectUris: string[];
+            /** @description In the order in which they were added */
+            roles: components["schemas"]["Role"][];
+            /** @enum {string} */
+            signatureAlgorithm: "ES256" | "RS256";
+            /** @enum {string} */
+            status: "active" | "retired";
+            /** @description Where people open it */
+            url: string;
+            /**
+             * Format: date-time
+             * @description Changes with every change of the application. The next change sends it back.
+             */
+            version: string;
+        };
+        ApplicationList: {
+            applications: components["schemas"]["Application"][];
+        };
         CurrentSession: {
             /** @description Whether the person may manage the portal */
             administrator: boolean;
@@ -220,11 +305,58 @@ export interface components {
             id: string;
             username: string;
         };
+        NewApplication: {
+            /** @description If there is one, the default language is required */
+            description?: {
+                [key: string]: string;
+            };
+            /** @description It cannot be changed later */
+            key: string;
+            /** @description The default language is required */
+            name: {
+                [key: string]: string;
+            };
+            /** @description Missing if the application has none */
+            ownerId?: string;
+            /**
+             * @description Whether a sign-in without PKCE is refused. Only for old applications it is not.
+             * @default true
+             */
+            pkce: boolean;
+            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. */
+            redirectUris: string[];
+            roles: components["schemas"]["NewRole"][];
+            /**
+             * @description Only old applications need RS256
+             * @default ES256
+             * @enum {string}
+             */
+            signatureAlgorithm: "ES256" | "RS256";
+            /** @description Where people open it. HTTPS, except on the own computer. */
+            url: string;
+        };
         NewInvitation: {
             email: string;
             familyName: string;
             givenName: string;
             /** @description It cannot be changed later */
+            username: string;
+        };
+        NewRole: {
+            /** @description If there is one, the default language is required */
+            description?: {
+                [key: string]: string;
+            };
+            /** @description What the application finds in the claim roles. It cannot be changed later. */
+            key: string;
+            /** @description The default language is required */
+            name: {
+                [key: string]: string;
+            };
+        };
+        Owner: {
+            displayName: string;
+            id: string;
             username: string;
         };
         PeoplePage: {
@@ -297,7 +429,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "application.key_taken" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -307,6 +439,19 @@ export interface components {
             status: number;
             /** @description Name of the HTTP status */
             title: string;
+        };
+        Role: {
+            /** @description Empty if there is none */
+            description: {
+                [key: string]: string;
+            };
+            id: string;
+            /** @description What the application finds in the claim roles */
+            key: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
         };
         SettingsChange: {
             /** @description Language tag, or 'browser' for the one of the browser. Missing if nothing was chosen. */
@@ -332,6 +477,252 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "add-application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApplication"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "list-people": {
         parameters: {
             query?: {

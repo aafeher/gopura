@@ -14,6 +14,7 @@ type Code string
 
 // codeRefused stands for every status without a code of its own.
 const (
+	codeKeyTaken        Code = "application.key_taken"
 	codeAccountMissing  Code = "person.account_missing"
 	codeEmailTaken      Code = "person.email_taken"
 	codeManagerCircle   Code = "person.manager_circle"
@@ -45,6 +46,7 @@ var codes = []struct {
 	code   Code
 	status int
 }{
+	{codeKeyTaken, http.StatusConflict},
 	{codeMailMissing, http.StatusConflict},
 	{codePersonChanged, http.StatusConflict},
 	{codeAccountMissing, http.StatusConflict},

@@ -32,3 +32,12 @@ sql:
               import: time
               type: Time
               pointer: true
+          # The only jsonb outside of the log: texts by language.
+          - column: application.name
+            go_type: { type: "map[string]string" }
+          - column: application.description
+            go_type: { type: "map[string]string" }
+          - column: role.name
+            go_type: { type: "map[string]string" }
+          - column: role.description
+            go_type: { type: "map[string]string" }

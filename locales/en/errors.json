@@ -1,4 +1,7 @@
 {
+  "application": {
+    "key_taken": "This key is already in use. Choose another one."
+  },
   "mail": {
     "missing": "This installation has no mail server, so nobody can be invited. Set one up first."
   },

@@ -1,0 +1,363 @@
+package keycloak
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	wikiID  = "0194d3a0-0000-7000-8000-000000000001"
+	shopID  = "0194d3a0-0000-7000-8000-000000000002"
+	wikiURL = "https://wiki.test/"
+)
+
+func wiki() Application {
+	return Application{
+		ID: wikiID, Key: "wiki", URL: wikiURL, RedirectURIs: []string{wikiURL + "b", wikiURL + "a"}, PKCE: true, SignatureAlgorithm: "ES256",
+		Roles: []Role{{ID: "wiki-viewer", Key: "viewer"}, {ID: "wiki-editor", Key: "Editor.2"}},
+	}
+}
+
+func setUp(t *testing.T, s *Service, application Application) map[string]string {
+	t.Helper()
+	client, groups, err := s.SetUpApplication(t.Context(), application)
+	if err != nil || client != application.ID || len(groups) != len(application.Roles) {
+		t.Fatalf("SetUpApplication() = %q, %v, %v", client, groups, err)
+	}
+	return groups
+}
+
+func join(t *testing.T, a *session, person, group string) {
+	t.Helper()
+	do(t, a, http.MethodPut, users+"/"+person+"/groups/"+group, nil, nil)
+}
+
+const testVerifier = "a-verifier-of-the-tests-that-is-long-enough-for-pkce"
+
+// signInAt returns the address where an application begins a sign-in, with these changes.
+func signInAt(application Application, change url.Values) string {
+	challenge := sha256.Sum256([]byte(testVerifier))
+	form := url.Values{
+		"client_id": {application.Key}, "response_type": {"code"}, "scope": {"openid"}, "state": {"state"}, "nonce": {"nonce"},
+		"redirect_uri": {application.RedirectURIs[0]}, "code_challenge": {encode(challenge[:])}, "code_challenge_method": {"S256"},
+	}
+	maps.Copy(form, change)
+	return testPortal + "/realms/gopura/protocol/openid-connect/auth?" + form.Encode()
+}
+
+// openAt asks for a sign-in at an application, and returns the answer to the browser.
+func openAt(t *testing.T, s *Service, application Application, change url.Values) *http.Response {
+	t.Helper()
+	response := browse(t, s)(http.MethodGet, signInAt(application, change), nil)
+	_ = response.Body.Close()
+	return response
+}
+
+// tokensAt signs Jane in at an application, and returns what the application learns: from the ID token, the access token and
+// the address for questions about her, and the ID token itself.
+func tokensAt(t *testing.T, s *Service, a *session, application Application) (idToken string, claims []object) {
+	t.Helper()
+	request := browse(t, s)
+	page := request(http.MethodGet, signInAt(application, nil), nil)
+	page = request(http.MethodPost, form(t, page), url.Values{"username": {"jane"}, "password": {testPassword}})
+	back := request(http.MethodPost, form(t, page), url.Values{"otp": {code()}})
+	_ = back.Body.Close()
+	location, err := back.Location()
+	if err != nil || !strings.HasPrefix(location.String(), application.RedirectURIs[0]+"?") {
+		t.Fatalf("after the code: %d to %v, %v", back.StatusCode, location, err)
+	}
+	var secret struct {
+		Value string `json:"value"`
+	}
+	do(t, a, http.MethodGet, clients+"/"+application.ID+"/client-secret", nil, &secret)
+	if len(secret.Value) < 32 {
+		t.Fatalf("the secret has %d characters", len(secret.Value))
+	}
+	var tokens struct {
+		ID     string `json:"id_token"`
+		Access string `json:"access_token"`
+	}
+	exchange := func(secret string) error {
+		return s.client.send(t.Context(), http.MethodPost, "/realms/gopura/protocol/openid-connect/token", "application/x-www-form-urlencoded", "",
+			strings.NewReader(url.Values{
+				"grant_type": {"authorization_code"}, "code": {location.Query().Get("code")}, "redirect_uri": {application.RedirectURIs[0]},
+				"client_id": {application.Key}, "client_secret": {secret}, "code_verifier": {testVerifier},
+			}.Encode()), &tokens)
+	}
+	if err := exchange("wrong"); err == nil {
+		t.Fatal("the engine gives tokens to an application with a wrong secret")
+	}
+	if err := exchange(secret.Value); err != nil {
+		t.Fatal(err)
+	}
+	var info object
+	if err := s.client.send(t.Context(), http.MethodGet, "/realms/gopura/protocol/openid-connect/userinfo", "", tokens.Access, nil, &info); err != nil {
+		t.Fatal(err)
+	}
+	return tokens.ID, []object{part(t, tokens.ID, 1), part(t, tokens.Access, 1), info}
+}
+
+func part(t *testing.T, token string, i int) object {
+	t.Helper()
+	content, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[i])
+	var claims object
+	if err == nil {
+		err = json.Unmarshal(content, &claims)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claims
+}
+
+func rolesIn(claims object) []string {
+	var roles []string
+	values, _ := claims["roles"].([]any)
+	for _, value := range values {
+		roles = append(roles, fmt.Sprint(value))
+	}
+	slices.Sort(roles)
+	return roles
+}
+
+func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
+	s, a, jane := withJane(t)
+	w := wiki()
+	shop := Application{
+		ID: shopID, Key: "shop", URL: "https://shop.test/", RedirectURIs: []string{"https://shop.test/in"}, SignatureAlgorithm: "RS256",
+		Roles: []Role{{ID: "shop-boss", Key: "boss"}},
+	}
+	wikiGroups, shopGroups := setUp(t, s, w), setUp(t, s, shop)
+
+	// Only the role of another application: here she is nobody.
+	join(t, a, jane, shopGroups["shop-boss"])
+	_, claims := tokensAt(t, s, a, w)
+	for i, c := range claims {
+		content, _ := json.Marshal(c)
+		if roles := rolesIn(c); len(roles) != 0 || strings.Contains(string(content), "boss") || strings.Contains(string(content), "shop") {
+			t.Errorf("answer %d without a role: %s", i, content)
+		}
+	}
+
+	join(t, a, jane, wikiGroups["wiki-viewer"])
+	join(t, a, jane, wikiGroups["wiki-editor"])
+	token, claims := tokensAt(t, s, a, w)
+	for i, c := range claims {
+		content, _ := json.Marshal(c)
+		if roles := rolesIn(c); !slices.Equal(roles, []string{"Editor.2", "viewer"}) || strings.Contains(string(content), "boss") {
+			t.Errorf("answer %d: %s, want the two roles of the wiki", i, content)
+		}
+		for _, name := range []string{"resource_access", "realm_access", "groups"} {
+			if c[name] != nil {
+				t.Errorf("answer %d has %s: %s", i, name, content)
+			}
+		}
+	}
+	if claims[0]["preferred_username"] != "jane" || claims[0]["email"] != "jane@example.org" || claims[0]["name"] != "Jane Doe" {
+		t.Errorf("the application does not learn who it is: %v", claims[0])
+	}
+	if header := part(t, token, 0); header["alg"] != "ES256" {
+		t.Errorf("signed with %v, want ES256", header["alg"])
+	}
+
+	token, claims = tokensAt(t, s, a, shop)
+	if roles := rolesIn(claims[0]); !slices.Equal(roles, []string{"boss"}) {
+		t.Errorf("roles in the shop = %v", roles)
+	}
+	if header := part(t, token, 0); header["alg"] != "RS256" {
+		t.Errorf("signed with %v, want RS256", header["alg"])
+	}
+
+	// After signing out people come back to the application, and nowhere else.
+	for address, want := range map[string]int{shop.URL: http.StatusFound, shop.RedirectURIs[0]: http.StatusFound, "https://other.test/": http.StatusBadRequest} {
+		response := browse(t, s)(http.MethodGet, testPortal+"/realms/gopura/protocol/openid-connect/logout?"+
+			url.Values{"id_token_hint": {token}, "post_logout_redirect_uri": {address}}.Encode(), nil)
+		_ = response.Body.Close()
+		if response.StatusCode != want {
+			t.Errorf("signing out to %s answers %d, want %d", address, response.StatusCode, want)
+		}
+	}
+}
+
+func TestAnApplicationSignsInOnlyTheSafeWay(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s := service(t, cfg)
+	setUp(t, s, wiki())
+	old := Application{
+		ID: shopID, Key: "old", URL: "https://old.test/", RedirectURIs: []string{"https://old.test/in"}, SignatureAlgorithm: "RS256",
+		Roles: []Role{{ID: "old-user", Key: "user"}},
+	}
+	setUp(t, s, old)
+	for name, change := range map[string]url.Values{
+		"another host":     {"redirect_uri": {"https://other.test/a"}},
+		"a longer address": {"redirect_uri": {wikiURL + "a/more"}},
+		"the start page":   {"redirect_uri": {wikiURL}},
+	} {
+		if response := openAt(t, s, wiki(), change); response.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", name, response.StatusCode)
+		}
+	}
+	noPKCE := url.Values{"code_challenge": nil, "code_challenge_method": nil}
+	for name, change := range map[string]url.Values{
+		"no PKCE":          noPKCE,
+		"PKCE in clear":    {"code_challenge_method": {"plain"}},
+		"a token directly": {"response_type": {"token"}},
+		"a lasting token":  {"scope": {"openid offline_access"}},
+		"more rights":      {"scope": {"openid roles"}},
+	} {
+		if response := openAt(t, s, wiki(), change); response.StatusCode != http.StatusFound || !strings.Contains(response.Header.Get("Location"), "error=") {
+			t.Errorf("%s: %d to %q, want an error for the application", name, response.StatusCode, response.Header.Get("Location"))
+		}
+	}
+	for name, response := range map[string]*http.Response{
+		"with PKCE": openAt(t, s, wiki(), nil), "the second address": openAt(t, s, wiki(), url.Values{"redirect_uri": {wikiURL + "a"}}),
+		"an old one": openAt(t, s, old, noPKCE), "an old one with PKCE": openAt(t, s, old, nil),
+	} {
+		if response.StatusCode != http.StatusOK {
+			t.Errorf("%s: %d, want 200", name, response.StatusCode)
+		}
+	}
+}
+
+func TestSettingUpAnApplicationAgainCorrectsIt(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s, a := service(t, cfg), administrator(t)
+	first := setUp(t, s, wiki())
+	var log bytes.Buffer
+	s.logger = slog.New(slog.NewTextHandler(&log, nil))
+	if setUp(t, s, wiki()); log.Len() != 0 {
+		t.Errorf("without a difference it logged %s", &log)
+	}
+	path := clients + "/" + wikiID
+	secret := func() string {
+		var secret object
+		do(t, a, http.MethodGet, path+"/client-secret", nil, &secret)
+		return fmt.Sprint(secret["value"])
+	}
+	before := secret()
+	var present object
+	do(t, a, http.MethodGet, path, nil, &present)
+	present["fullScopeAllowed"] = true
+	present["directAccessGrantsEnabled"] = true
+	present["redirectUris"] = []string{"*"}
+	present["attributes"].(object)["pkce.code.challenge.method"] = ""
+	do(t, a, http.MethodPut, path, present, nil)
+	mapper := present["protocolMappers"].([]any)[0].(object)
+	mapper["config"].(object)["usermodel.clientRoleMapping.clientId"] = ""
+	do(t, a, http.MethodPut, fmt.Sprintf("%s/protocol-mappers/models/%s", path, mapper["id"]), mapper, nil)
+	do(t, a, http.MethodPost, path+"/protocol-mappers/models", object{
+		"name": "more", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper", "config": object{"claim.name": "groups"},
+	}, nil)
+	// A role is gone, and its group lost the other one.
+	do(t, a, http.MethodDelete, path+"/roles/viewer", nil, nil)
+
+	if again := setUp(t, s, wiki()); again["wiki-viewer"] != first["wiki-viewer"] || again["wiki-editor"] != first["wiki-editor"] {
+		t.Errorf("groups = %v, want the same as before, %v", again, first)
+	}
+	var corrected object
+	do(t, a, http.MethodGet, path, nil, &corrected)
+	mappers := corrected["protocolMappers"].([]any)
+	if len(mappers) != 1 || mappers[0].(object)["config"].(object)["usermodel.clientRoleMapping.clientId"] != "wiki" {
+		t.Errorf("mappers = %v", mappers)
+	}
+	if corrected["fullScopeAllowed"] != false || corrected["directAccessGrantsEnabled"] != false || len(corrected["redirectUris"].([]any)) != 2 ||
+		corrected["attributes"].(object)["pkce.code.challenge.method"] != "S256" {
+		t.Errorf("client = %v", corrected)
+	}
+	if after := secret(); after != before {
+		t.Error("the application has another secret, so nobody can sign in there any more")
+	}
+	for role, group := range first {
+		var mapped []object
+		do(t, a, http.MethodGet, groups+"/"+group+"/role-mappings/clients/"+wikiID, nil, &mapped)
+		if len(mapped) != 1 {
+			t.Errorf("the group of %s gives %v", role, mapped)
+		}
+	}
+}
+
+func TestNothingOfSomebodyElseBecomesAnApplication(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s, a := service(t, cfg), administrator(t)
+	refusedAs := func(name string, application Application) {
+		t.Helper()
+		if _, _, err := s.SetUpApplication(t.Context(), application); !errors.Is(err, ErrForeign) {
+			t.Errorf("%s: %v, want ErrForeign", name, err)
+		}
+	}
+	// Every client that is there without an application.
+	var present []struct {
+		ClientID string `json:"clientId"`
+	}
+	do(t, a, http.MethodGet, clients, nil, &present)
+	if len(present) < 7 {
+		t.Fatalf("clients = %v", present)
+	}
+	for _, client := range present {
+		if !IsReserved(client.ClientID) {
+			t.Errorf("an application could have the key %s", client.ClientID)
+		}
+		application := wiki()
+		application.Key = client.ClientID
+		refusedAs(client.ClientID, application)
+	}
+	// Somebody made one by hand.
+	do(t, a, http.MethodPost, clients, object{"clientId": "wiki", "id": shopID}, nil)
+	refusedAs("a client by hand", wiki())
+	do(t, a, http.MethodDelete, clients+"/"+shopID, nil, nil)
+
+	// Whoever is in this group would have the role without a decision.
+	do(t, a, http.MethodPost, groups, object{"name": "wiki:viewer"}, nil)
+	refusedAs("a group by hand", wiki())
+	var found []object
+	do(t, a, http.MethodGet, groups+"?search=wiki", nil, &found)
+	do(t, a, http.MethodPut, groups+"/"+found[0]["id"].(string), object{"name": "wiki:viewer", "attributes": object{roleAttribute: []string{"another"}}}, nil)
+	refusedAs("the group of another role", wiki())
+}
+
+// The portal can be stopped after every step.
+func TestSettingUpAnApplicationGoesOnWhereItStopped(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s, a := service(t, cfg), administrator(t)
+	own, err := s.signIn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.setUpClient(t.Context(), own, wiki()); err != nil {
+		t.Fatal(err)
+	}
+	do(t, a, http.MethodPost, clients+"/"+wikiID+"/roles", object{"name": "viewer"}, nil)
+	do(t, a, http.MethodPost, groups, object{"name": "wiki:Editor.2", "attributes": object{roleAttribute: []string{"wiki-editor"}}}, nil)
+	for role, group := range setUp(t, s, wiki()) {
+		var mapped []object
+		do(t, a, http.MethodGet, groups+"/"+group+"/role-mappings/clients/"+wikiID, nil, &mapped)
+		if len(mapped) != 1 {
+			t.Errorf("the group of %s gives %v", role, mapped)
+		}
+	}
+}
+
+// The API refuses longer ones for this reason.
+func TestTheLongestAddressFitsIntoTheEngine(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	application := wiki()
+	application.URL += strings.Repeat("a", 255-len(application.URL))
+	application.RedirectURIs = []string{application.URL}
+	setUp(t, service(t, cfg), application)
+}

@@ -16,6 +16,114 @@ components:
       required:
         - administrator
       type: object
+    Application:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        key:
+          description: The name with which the application introduces itself, its client ID
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+        ready:
+          description: False until everything is set up in the background, usually for a second
+          type: boolean
+        status:
+          enum:
+            - active
+            - retired
+          type: string
+        url:
+          description: Where people open it
+          type: string
+      required:
+        - id
+        - key
+        - name
+        - url
+        - status
+        - ready
+      type: object
+    ApplicationDetails:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: Empty if there is none
+          type: object
+        id:
+          type: string
+        key:
+          description: The name with which the application introduces itself, its client ID
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+        owner:
+          $ref: "#/components/schemas/Owner"
+          description: Missing if the application has none
+        pkce:
+          type: boolean
+        ready:
+          description: False until everything is set up in the background, usually for a second
+          type: boolean
+        redirectUris:
+          items:
+            type: string
+          type: array
+        roles:
+          description: In the order in which they were added
+          items:
+            $ref: "#/components/schemas/Role"
+          type: array
+        signatureAlgorithm:
+          enum:
+            - ES256
+            - RS256
+          type: string
+        status:
+          enum:
+            - active
+            - retired
+          type: string
+        url:
+          description: Where people open it
+          type: string
+        version:
+          description: Changes with every change of the application. The next change sends it back.
+          format: date-time
+          type: string
+      required:
+        - description
+        - redirectUris
+        - pkce
+        - signatureAlgorithm
+        - roles
+        - version
+        - id
+        - key
+        - name
+        - url
+        - status
+        - ready
+      type: object
+    ApplicationList:
+      additionalProperties: false
+      properties:
+        applications:
+          items:
+            $ref: "#/components/schemas/Application"
+          type: array
+      required:
+        - applications
+      type: object
     CurrentSession:
       additionalProperties: false
       properties:
@@ -82,6 +190,65 @@ components:
         - displayName
         - username
       type: object
+    NewApplication:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: If there is one, the default language is required
+          type: object
+        key:
+          description: It cannot be changed later
+          maxLength: 50
+          minLength: 2
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: The default language is required
+          type: object
+        ownerId:
+          description: Missing if the application has none
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+        pkce:
+          default: true
+          description: Whether a sign-in without PKCE is refused. Only for old applications it is not.
+          type: boolean
+        redirectUris:
+          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer.
+          items:
+            type: string
+          maxItems: 20
+          minItems: 1
+          type: array
+          uniqueItems: true
+        roles:
+          items:
+            $ref: "#/components/schemas/NewRole"
+          maxItems: 50
+          minItems: 1
+          type: array
+        signatureAlgorithm:
+          default: ES256
+          description: Only old applications need RS256
+          enum:
+            - ES256
+            - RS256
+          type: string
+        url:
+          description: Where people open it. HTTPS, except on the own computer.
+          maxLength: 255
+          type: string
+      required:
+        - key
+        - name
+        - url
+        - redirectUris
+        - roles
+      type: object
     NewInvitation:
       additionalProperties: false
       properties:
@@ -110,6 +277,43 @@ components:
         - familyName
         - username
         - email
+      type: object
+    NewRole:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: If there is one, the default language is required
+          type: object
+        key:
+          description: What the application finds in the claim roles. It cannot be changed later.
+          maxLength: 50
+          minLength: 1
+          pattern: ^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: The default language is required
+          type: object
+      required:
+        - key
+        - name
+      type: object
+    Owner:
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - displayName
+        - username
       type: object
     PeoplePage:
       additionalProperties: false
@@ -247,6 +451,7 @@ components:
         code:
           description: What went wrong. Stable, for programs.
           enum:
+            - application.key_taken
             - mail.missing
             - person.changed
             - person.account_missing
@@ -289,6 +494,30 @@ components:
         - title
         - code
       type: object
+    Role:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: Empty if there is none
+          type: object
+        id:
+          type: string
+        key:
+          description: What the application finds in the claim roles
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+      required:
+        - id
+        - key
+        - name
+        - description
+      type: object
     SettingsChange:
       additionalProperties: false
       properties:
@@ -325,6 +554,171 @@ info:
   version: "1"
 openapi: 3.1.0
 paths:
+  /api/v1/applications:
+    get:
+      operationId: list-applications
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: All applications, by key
+    post:
+      operationId: add-application
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewApplication"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationDetails"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Add an application with its roles
+  /api/v1/applications/{id}:
+    get:
+      operationId: get-application
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationDetails"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: One application with its roles
   /api/v1/people:
     get:
       operationId: list-people

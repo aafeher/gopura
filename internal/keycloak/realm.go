@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -287,7 +288,6 @@ func (s *Service) tryAccount(ctx context.Context) error {
 
 // setUpAccount makes the account of the portal anew, so that nothing is left of an earlier one.
 func (s *Service) setUpAccount(ctx context.Context, setup *session) error {
-	clients := "/admin/realms/" + realm + "/clients"
 	id, err := setup.clientID(ctx, realm, serviceClient)
 	if err != nil {
 		return err
@@ -398,7 +398,7 @@ func (s *Service) disable(ctx context.Context, own *session, name string) error 
 	if err != nil || id == "" {
 		return err
 	}
-	path := "/admin/realms/" + realm + "/clients/" + id
+	path := clients + "/" + id
 	var present object
 	if err := own.call(ctx, http.MethodGet, path, nil, &present); err != nil {
 		return err
@@ -413,9 +413,9 @@ func (s *Service) disable(ctx context.Context, own *session, name string) error 
 	return nil
 }
 
-// portalScopes is what the portal learns about a person: the ID and the time of the sign-in, the names, the address. No
-// other scope may be asked for: "offline_access" would give a token that outlives every session.
-var portalScopes = []string{"basic", "profile", "email"}
+// signInScopes is what the portal and every application learn about a person: the ID and the time of the sign-in, the
+// names, the address. No other scope may be asked for: "offline_access" would give a token that outlives every session.
+var signInScopes = []string{"basic", "profile", "email"}
 
 // correctPortal makes the application where people sign in to the portal.
 func (s *Service) correctPortal(ctx context.Context, own *session) error {
@@ -461,7 +461,6 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 		"oidc.ciba.grant.enabled":                   "false",
 		"standard.token.exchange.enabled":           "false",
 	}
-	const clients = "/admin/realms/" + realm + "/clients"
 	id, err := own.clientID(ctx, realm, portalClient)
 	if err != nil {
 		return err
@@ -469,7 +468,7 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 	if id == "" {
 		wanted["attributes"] = attributes
 		// Only a new application takes them from here.
-		wanted["defaultClientScopes"] = portalScopes
+		wanted["defaultClientScopes"] = signInScopes
 		wanted["optionalClientScopes"] = []string{}
 		if err := own.call(ctx, http.MethodPost, clients, wanted, nil); err != nil {
 			return err
@@ -481,6 +480,16 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 	if err := own.call(ctx, http.MethodGet, clients+"/"+id, nil, &present); err != nil {
 		return err
 	}
+	return s.correctClient(ctx, own, present, wanted, attributes)
+}
+
+// correctClient compares an application with what it must be, and changes what is different.
+func (s *Service) correctClient(ctx context.Context, own *session, present, wanted, attributes object) error {
+	name, path := wanted["clientId"], fmt.Sprintf("%s/%s", clients, present["id"])
+	if redirects, ok := present["redirectUris"].([]any); ok {
+		// The engine keeps no order.
+		slices.SortFunc(redirects, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	}
 	have, _ := present["attributes"].(object)
 	wrong := append(different(present, wanted), different(have, attributes)...)
 	// Another sequence of steps for this application would go around the one of the realm. An empty text removes it.
@@ -491,38 +500,38 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 		wanted["authenticationFlowBindingOverrides"] = flows
 		wrong = append(wrong, "authenticationFlowBindingOverrides")
 	}
-	if err := s.correctScopes(ctx, own, clients+"/"+id); err != nil {
+	if err := s.correctScopes(ctx, own, path, name); err != nil {
 		return err
 	}
 	if len(wrong) == 0 {
 		return nil
 	}
 	wanted["attributes"] = attributes
-	if err := own.call(ctx, http.MethodPut, clients+"/"+id, wanted, nil); err != nil {
+	if err := own.call(ctx, http.MethodPut, path, wanted, nil); err != nil {
 		return err
 	}
-	s.logger.Info("corrected the portal in the sign-in engine", "settings", wrong)
+	s.logger.Info("corrected an application in the sign-in engine", "client", name, "settings", wrong)
 	return nil
 }
 
-// correctScopes leaves the portal exactly its scopes.
-func (s *Service) correctScopes(ctx context.Context, own *session, client string) error {
-	missing := slices.Clone(portalScopes)
+// correctScopes leaves an application exactly its scopes.
+func (s *Service) correctScopes(ctx context.Context, own *session, client string, name any) error {
+	missing := slices.Clone(signInScopes)
 	for _, kind := range []string{"default-client-scopes", "optional-client-scopes"} {
 		var present []object
 		if err := own.call(ctx, http.MethodGet, client+"/"+kind, nil, &present); err != nil {
 			return err
 		}
 		for _, scope := range present {
-			name, _ := scope["name"].(string)
-			if kind == "default-client-scopes" && slices.Contains(missing, name) {
-				missing = slices.DeleteFunc(missing, func(other string) bool { return other == name })
+			scopeName, _ := scope["name"].(string)
+			if kind == "default-client-scopes" && slices.Contains(missing, scopeName) {
+				missing = slices.DeleteFunc(missing, func(other string) bool { return other == scopeName })
 				continue
 			}
 			if err := own.call(ctx, http.MethodDelete, fmt.Sprintf("%s/%s/%s", client, kind, scope["id"]), nil, nil); err != nil {
 				return err
 			}
-			s.logger.Info("removed a scope of the portal in the sign-in engine", "scope", name)
+			s.logger.Info("removed a scope of an application in the sign-in engine", "client", name, "scope", scopeName)
 		}
 	}
 	if len(missing) == 0 {
@@ -532,15 +541,15 @@ func (s *Service) correctScopes(ctx context.Context, own *session, client string
 	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm+"/client-scopes", nil, &all); err != nil {
 		return err
 	}
-	for _, name := range missing {
-		i := slices.IndexFunc(all, func(scope object) bool { return scope["name"] == name })
+	for _, scopeName := range missing {
+		i := slices.IndexFunc(all, func(scope object) bool { return scope["name"] == scopeName })
 		if i < 0 {
-			return fmt.Errorf("the sign-in engine has no scope %q", name)
+			return fmt.Errorf("the sign-in engine has no scope %q", scopeName)
 		}
 		if err := own.call(ctx, http.MethodPut, fmt.Sprintf("%s/default-client-scopes/%s", client, all[i]["id"]), nil, nil); err != nil {
 			return err
 		}
-		s.logger.Info("added a scope of the portal in the sign-in engine", "scope", name)
+		s.logger.Info("added a scope of an application in the sign-in engine", "client", name, "scope", scopeName)
 	}
 	return nil
 }

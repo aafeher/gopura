@@ -283,6 +283,7 @@ Worth an alert: a service is unhealthy, the last backup is older than two days, 
 | No administrator can sign in             | [No administrator can sign in](#no-administrator-can-sign-in) |
 | An application cannot use single sign-on | Its guide lists a local way in                                |
 | The portal cannot use the sign-in engine | [The portal is refused](#the-portal-is-refused)               |
+| An application does not become ready     | [An application is not ready](#an-application-is-not-ready)   |
 | Server lost                              | New server, same release, restore                             |
 
 ### No administrator can sign in
@@ -301,6 +302,13 @@ If the command was killed, the account and the engine stay, and `docker compose 
 Additions to `keycloak` in `compose.override.yaml` do not apply to the service `emergency`. Repeat them there if you need them, for example the [authority of the mail server](#e-mail) or another database.
 
 `docker compose logs emergency` shows who signed in and when, until an update or another port replaces the container.
+
+### An application is not ready
+
+The portal sets up a new application in the sign-in engine in the background, and repeats that until it succeeds. The log of the portal says `an application could not be set up in the sign-in engine`, with the reason:
+
+- **The engine does not answer:** wait. The portal continues by itself within 5 minutes after the engine is back.
+- **`the sign-in engine has something else with this name`:** somebody has made a client with the key of the application, or a group named after it and one of its roles, such as `wiki:editor`. Open the engine with `./emergency.sh`, look at what it is for, then rename or remove it. The portal continues by itself.
 
 ### The portal is refused
 

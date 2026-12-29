@@ -134,8 +134,10 @@ func startEngine() (string, error) {
 		testcontainers.WithCmd("start-dev"),
 		testcontainers.WithHostPortAccess(port, mailPort),
 		testcontainers.WithExposedPorts("8080/tcp", "9000/tcp"),
+		// Each of them would give up after a minute, too early for a busy computer.
 		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
-			wait.ForHTTP("/health/ready").WithPort("9000/tcp"), wait.ForListeningPort("8080/tcp")),
+			wait.ForHTTP("/health/ready").WithPort("9000/tcp").WithStartupTimeout(3*time.Minute),
+			wait.ForListeningPort("8080/tcp").WithStartupTimeout(3*time.Minute)),
 	)
 	if err != nil {
 		return "", fmt.Errorf("run the container: %w", err)

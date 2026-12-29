@@ -58,6 +58,8 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 **Change the password or add a second factor.** A button in the settings starts the same redirect with the parameter `kc_action`, which opens exactly that page and returns to the settings afterwards. The portal allows three tasks: password, authenticator app and passkey. They run through a complete sign-in, so the portal gets a new session. The settings say how the task ended, but only in the tab that began it. The account console is not needed.
 
+**Add an application.** The portal saves the application with its roles, the log entries and the job in one transaction. The job makes the client in the engine, with a role and a group for each role of the application. If it stops halfway, it continues where it was. Until it has succeeded, the application is not ready.
+
 **Request to access**
 
 1. The person picks a role, a reason and an end date.
@@ -71,12 +73,12 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 ## When something fails
 
-| Down        | Effect                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------- |
-| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                    |
-| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals and deactivations are kept and carried out later. |
-| `postgres`  | Everything stops except sessions that applications hold themselves.                                              |
-| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                                         |
+| Down        | Effect                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                                      |
+| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals, deactivations and new applications are kept and carried out later. |
+| `postgres`  | Everything stops except sessions that applications hold themselves.                                                                |
+| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                                                           |
 
 ## Code layout
 
@@ -108,7 +110,7 @@ Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `acc
 ## The Keycloak boundary
 
 - `internal/keycloak` offers a small interface in our own terms: ensure realm, manage people, groups, membership and clients, end sessions, read events. About ten operations.
-- Realm settings are applied by code at every start. They are compared and corrected, never imported from an export file. `realmSettings` in `internal/keycloak/realm.go` lists them, and `correctPortal` those of the portal as an application.
+- Realm settings are applied by code at every start. They are compared and corrected, never imported from an export file. `realmSettings` in `internal/keycloak/realm.go` lists them, `correctPortal` those of the portal as an application, and `setUpClient` in `applications.go` those of the other applications.
 - The portal starts without Keycloak and repeats the setup until it succeeds.
 - The display name of the realm is "Gopura". It appears in page titles and e-mails.
 - The theme extends the bundled one with styles, images and texts. **Page templates are not copied or edited**, because they change between releases.
