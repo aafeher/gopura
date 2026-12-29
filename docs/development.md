@@ -43,7 +43,7 @@ Check both holds with every dependency update. The holds are also set in [`.gith
 4. Run `mise run check` and `mise run test`. The Go tests need a C compiler, because the race detector does. They also need a running Docker, because they start a real PostgreSQL and the real sign-in engine.
 5. Run `mise run dev` and open `http://localhost:8000`.
 
-`mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64). Only govulncheck has none there: Go builds it from source and compares that with its public checksum database. `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
+`mise.toml` pins every tool by version, `mise.lock` by checksum for Linux (x64, arm64) and macOS (arm64, x64). Only govulncheck has none there: Go builds it from source and compares that with its public checksum database. `mise install` refuses a tool that is missing from the lockfile, and `mise run check` reports it. After changing a version run `mise lock` and commit both files. Packages of the interface, Prettier among them, are pinned in `web/pnpm-lock.yaml`.
 
 The image of the portal is built with the same tools and the same task: `deploy/portal/Dockerfile` installs them from `mise.lock`. Every entry of `.gitignore` must also be in `deploy/portal/Dockerfile.dockerignore`, so that these files do not get into the build. A tracked file must not be listed there. `mise run test:image` needs OpenSSL 3.5. It checks that, and tries one example of every entry: add one for a new entry. The build does see `.git` with its configuration, because Go reads the version there. Only the program gets into the image, but a password in the address of the remote repository would stay in the build cache of your computer. In a linked Git worktree the program does not find its version, and the test fails.
 
@@ -182,7 +182,7 @@ One does not run yet: 5 with M2.6, because it needs a release.
 - A package whose content ends up in the built interface belongs to `dependencies`, not `devDependencies`: the license check skips the latter.
 - Known vulnerabilities are looked up every night too, on `main`. GitHub stops such runs after 60 days without a commit.
 - Workflows get no secret and may only read. `mise run check` checks them with actionlint and zizmor.
-- After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships, because these machines are scarce. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
+- After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships and on Intel, because these machines are scarce and those with ARM even more so. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
 
 ## Dependencies
 

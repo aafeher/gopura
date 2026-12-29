@@ -55,10 +55,11 @@ jobs:
           TASK: ${{ matrix.task }}
 
   # Only after a merge: GitHub has few of these machines, and a pull request must not wait for one.
+  # The Intel ones, because those with ARM were too often not available.
   macos:
     name: Script tests on macOS
     if: github.event_name == 'push'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
     permissions:
       contents: read
