@@ -51,11 +51,17 @@ useShortcuts([
       shortcutsOpen.value = true;
     },
   },
-  {
-    keys: ["G", "H"],
-    description: () => t("shortcuts.goHome"),
-    run: () => void router.push({ name: "home" }),
-  },
+  ...destinations().flatMap((page) =>
+    page.keys
+      ? [
+          {
+            keys: page.keys,
+            description: page.go,
+            run: () => void router.push({ name: page.name }),
+          },
+        ]
+      : [],
+  ),
 ]);
 onScopeDispose(handleShortcuts(() => preferences.singleKeys));
 
@@ -100,8 +106,9 @@ function toggleTheme(): void {
         class="mb-4 hidden size-5 text-accent rail:block"
       />
       <NavigationEntry
-        v-for="{ name, title, icon, keys } in mainPages"
+        v-for="{ name, title, icon, keys, ...page } in mainPages"
         :key="name"
+        :class="{ 'max-rail:hidden': 'administrator' in page }"
         :to="{ name }"
         :label="title()"
         :icon="icon"
@@ -114,7 +121,7 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. There the account has the settings, and the settings have the theme. -->
+      <!-- A phone has room for five entries. There the account has the settings and the pages for administrators, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="

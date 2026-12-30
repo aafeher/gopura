@@ -1,4 +1,37 @@
 {
+  "access": {
+    "daysLeft": {
+      "one": "még {count} nap",
+      "other": "még {count} nap"
+    },
+    "empty": "Még nincs hozzáférésed. Igényeld, amire a munkádhoz szükséged van.",
+    "open": "Megnyitás",
+    "openLabel": "Megnyitás: {name} (új lapon nyílik meg)",
+    "over": "Lejárt",
+    "request": {
+      "approved": "Jóváhagyta: {name}, {time}",
+      "cancelled": "Döntés nélkül lezárva: {time}",
+      "rejected": "Elutasította: {name}, {time}",
+      "title": "Igényléseim",
+      "waitsFor": "{name} dönt róla.",
+      "waitsForAdministrator": "Egy adminisztrátor dönt róla."
+    },
+    "status": {
+      "approved": "Jóváhagyva",
+      "cancelled": "Visszavonva",
+      "held": "Megvan",
+      "pending": "Döntésre vár",
+      "rejected": "Elutasítva"
+    },
+    "takeBack": {
+      "action": "Visszavonás",
+      "description": "Ezután senki nem dönt róla. A szerepkört újra igényelheted.",
+      "title": "Visszavonod az igénylést? {application}: {role}"
+    },
+    "title": "Hozzáféréseim",
+    "today": "Ma jár le",
+    "until": "Eddig: {day}"
+  },
   "account": {
     "signOut": "Kijelentkezés",
     "signingOut": "Kijelentkezés folyamatban…",
@@ -268,6 +301,27 @@
     "title": "Felhasználók",
     "username": "Felhasználónév"
   },
+  "request": {
+    "choose": "Válassz egy szerepkört a listából, és itt igényelheted.",
+    "empty": "Még nincs mit igényelni. Ehhez előbb egy adminisztrátornak kell felvennie egy alkalmazást a szerepköreivel.",
+    "failed": "Az igénylést nem sikerült elküldeni: {name}",
+    "gone": "Ez a szerepkör most nem igényelhető. Válassz másikat a listából.",
+    "held": "Ez a szerepkör megvan, a hozzáférésed eddig tart: {day}",
+    "lastDay": "Utolsó nap",
+    "lastDayHelp": "A hozzáférés e nap végén magától megszűnik. A lehető legkésőbbi nap: {day}",
+    "lastDayInvalid": "Ebből az időszakból válassz napot: {first} – {last}",
+    "next": "A lista következő szerepköre",
+    "notFound": "Egy alkalmazás vagy szerepkör sem felel meg a keresésnek. Próbáld a név egy részletével.",
+    "pending": "Ezt a szerepkört már igényelted. A hozzáféréseidnél látod, ki dönt róla.",
+    "previous": "A lista előző szerepköre",
+    "reason": "Indoklás",
+    "reasonHelp": "Mire van szükséged rá? Ezt az olvassa, aki dönt róla.",
+    "reasonMissing": "Írd le néhány szóban, mire van szükséged rá.",
+    "roleTitle": "{application}: {role}",
+    "search": "Keresés alkalmazás vagy szerepkör alapján",
+    "send": "Igénylés elküldése",
+    "title": "Hozzáférés igénylése"
+  },
   "sessionEnded": {
     "description": "A munkameneted véget ért, például azért, mert egy ideje nem használtad a portált, vagy máshol kijelentkeztél. Jelentkezz be, és visszakerülsz erre az oldalra.",
     "title": "Már nem vagy bejelentkezve"
@@ -320,7 +374,9 @@
   },
   "shortcuts": {
     "description": "A Ctrl és ⌘ nélküliek akkor működnek, amikor éppen nem gépelsz.",
+    "goAccess": "Ugrás a hozzáféréseidhez",
     "goHome": "Ugrás a kezdőlapra",
+    "goRequest": "Ugrás az igényléshez",
     "show": "Billentyűparancsok megjelenítése",
     "singleKeysOff": "A Ctrl és ⌘ nélküli billentyűparancsok ki vannak kapcsolva a beállításokban.",
     "then": "majd",

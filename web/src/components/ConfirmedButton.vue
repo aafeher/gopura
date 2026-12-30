@@ -16,7 +16,11 @@ const props = defineProps<{
   running: boolean;
   problem: string;
 }>();
-const emit = defineEmits<{ asked: [] }>();
+const emit = defineEmits<{
+  asked: [];
+  /** The dialog has given the focus back. */
+  closed: [];
+}>();
 
 const open = ref(false);
 /** What the dialog is about. It stays while the dialog closes, although everything has changed by then. */
@@ -54,5 +58,6 @@ async function confirm(): Promise<void> {
     :running="running"
     :problem="problem"
     @confirmed="confirm"
+    @closed="emit('closed')"
   />
 </template>

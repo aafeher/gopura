@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { t } from "../i18n";
+import { destinations } from "./destinations";
 import { focusTitle } from "./focus";
 import NavigationEntry from "./NavigationEntry.vue";
 
@@ -37,21 +38,21 @@ function closed(event: Event): void {
 const items = computed(() => [
   [{ type: "label" as const, label: displayName }],
   [
-    // The rail has an entry for them.
+    // The rail has entries for them.
     ...(side.value === "top"
-      ? [
-          {
-            label: t("settings.title"),
-            icon: "i-lucide-settings",
+      ? destinations()
+          .filter((page) => page.name === "settings" || "administrator" in page)
+          .map(({ name, title, icon }) => ({
+            label: title(),
+            icon,
             onSelect: () => {
               chosen = () => {
                 // The page is open already.
-                if (route.name === "settings") focusTitle();
-                else void router.push({ name: "settings" });
+                if (route.name === name) focusTitle();
+                else void router.push({ name });
               };
             },
-          },
-        ]
+          }))
       : []),
     {
       label: t("account.signOut"),
