@@ -43,12 +43,13 @@ EOF
   # Both ways to the portal answer as soon as the three programs run and both containers are watched.
   cat >curl <<'EOF'
 #!/bin/sh
-[ $(($(grep -c '^running: ' "$CALLS") - $(grep -c '^asked to end: ' "$CALLS"))) -ge 5 ] && echo 401
+[ $(($(grep -c '^running: ' "$CALLS") - $(grep -c '^asked to end: ' "$CALLS"))) -ge 6 ] && echo 401
 EOF
   # The limits count steps, so they pass faster here.
   printf '#!/bin/sh\nexec %s 0.02\n' "$(command -v sleep)" >"./sleep"
   chmod +x ./*
   mv vite "$repository/web/node_modules/.bin/"
+  cp caddy "$repository/scripts/dev/example.sh"
   # Runs the script in a session of its own, sends signals and prints how it ended.
   # Arguments: text to wait for, then signals. "close" closes the output, like a terminal that disappears.
   cat >"$BATS_TEST_TMPDIR/person.js" <<'EOF'
@@ -84,7 +85,7 @@ EOF
 free_ports() {
   local port
   export GOPURA_DEV_PORT=$((20000 + RANDOM % 10000))
-  for port in $(seq "$GOPURA_DEV_PORT" $((GOPURA_DEV_PORT + 5))); do
+  for port in $(seq "$GOPURA_DEV_PORT" $((GOPURA_DEV_PORT + 7))); do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$port") 2>/dev/null; then
       free_ports
       return
@@ -93,6 +94,12 @@ free_ports() {
 }
 
 person() { run node "$BATS_TEST_TMPDIR/person.js" "$repository/scripts/dev.sh" "$@"; }
+
+# Sends the signals once the last program runs. What an earlier start has left would count too.
+person_when_running() {
+  : >"$CALLS"
+  person "running: example.sh" "$@"
+}
 
 nothing_is_left() {
   if pgrep -fl "$PROGRAM"; then return 1; fi
@@ -113,7 +120,7 @@ listen() {
 }
 
 @test "nothing is started or deleted if a port is in use" {
-  for place in 0/127.0.0.1 1/127.0.0.1 2/127.0.0.1 3/127.0.0.1 0/::1; do
+  for place in 0/127.0.0.1 1/127.0.0.1 2/127.0.0.1 3/127.0.0.1 7/127.0.0.1 0/::1; do
     offset=${place%/*}
     listen $((GOPURA_DEV_PORT + offset)) "${place#*/}"
     for command in "" reset; do
@@ -130,7 +137,7 @@ listen() {
 }
 
 @test "a wrong port is refused" {
-  for wrong in 80 x 65531 080000 "8000;" -1; do
+  for wrong in 80 x 65529 080000 "8000;" -1; do
     GOPURA_DEV_PORT=$wrong run "$repository/scripts/dev.sh"
     [ "$status" -eq 1 ]
     [[ $output == *GOPURA_DEV_PORT* ]]
@@ -152,11 +159,11 @@ listen() {
 }
 
 @test "only the owner may enter the folder with the passwords, and they are kept" {
-  person "Ready: " SIGINT
+  person_when_running SIGINT
   [[ $(ls -ld "$repository/.dev") == drwx------* ]]
   first=$(cat "$repository"/.dev/passwords/*)
-  [ "${#first}" -eq $((8 * 64)) ]
-  VOLUME_MISSING=0 person "Ready: " SIGINT
+  [ "${#first}" -eq $((9 * 64)) ]
+  VOLUME_MISSING=0 person_when_running SIGINT
   [[ $output == *"ended with 130" ]]
   [ "$(cat "$repository"/.dev/passwords/*)" = "$first" ]
   for name in postgres owner app keycloak administrator; do
@@ -173,7 +180,7 @@ listen() {
 }
 
 @test "all programs listen on this computer only" {
-  person "Ready: " SIGINT
+  person_when_running SIGINT
   [[ $output == *"Ready: http://localhost:$GOPURA_DEV_PORT"* ]]
   grep "^caddy .*BIND=127.0.0.1$" "$CALLS"
   grep "^vite .*--host 127.0.0.1 --port $((GOPURA_DEV_PORT + 3)) --strictPort" "$CALLS"
@@ -184,24 +191,24 @@ listen() {
 }
 
 @test "the roles of the database are repaired after an interrupted first start" {
-  person "Ready: " SIGINT
+  person_when_running SIGINT
   grep "exec .*postgres /docker-entrypoint-initdb.d/init.sh" "$CALLS"
 }
 
 @test "nothing is left after Ctrl C, a request to end, or a closed terminal" {
-  person "Ready: " SIGINT
+  person_when_running SIGINT
   [[ $output == *"ended with 130" ]]
   nothing_is_left
-  for name in caddy vite watchexec "docker wait container-of-postgres" "docker wait container-of-keycloak" "docker wait container-of-mail"; do
+  for name in caddy vite watchexec example.sh "docker wait container-of-postgres" "docker wait container-of-keycloak" "docker wait container-of-mail"; do
     grep -x "asked to end: $name" "$CALLS"
   done
-  person "Ready: " SIGINT SIGINT SIGINT
+  person_when_running SIGINT SIGINT SIGINT
   [[ $output == *"ended with 130" ]]
   nothing_is_left
-  person "Ready: " SIGTERM
+  person_when_running SIGTERM
   [[ $output == *"ended with 143" ]]
   nothing_is_left
-  person "Ready: " close SIGHUP
+  person_when_running close SIGHUP
   [[ $output == *"ended with 143" ]]
   nothing_is_left
 }
@@ -217,7 +224,7 @@ listen() {
 }
 
 @test "it ends even if Docker does not stop the containers" {
-  DOCKER_HANGS=" down " person "Ready: " SIGINT
+  DOCKER_HANGS=" down " person_when_running SIGINT
   [[ $output == *"could not be stopped"*"ended with 130" ]]
   if pgrep -fl "$PROGRAM"; then return 1; fi
 }
@@ -228,6 +235,14 @@ listen() {
     [[ $output == *"ended. Its messages are above."*"ended with 1" ]]
     nothing_is_left
   done
+}
+
+@test "the rest goes on without the example application" {
+  PROGRAM_FAILS=example.sh person "Everything else goes on." SIGINT
+  [[ $output == *"Everything else goes on."*"ended with 130" ]]
+  [ "$(grep -c "^example.sh " "$CALLS")" -eq 1 ]
+  grep -x "asked to end: caddy" "$CALLS"
+  nothing_is_left
 }
 
 @test "everything stops if a container ends or does not start" {
@@ -261,19 +276,21 @@ listen() {
   wait $!
   for owner in $! $$; do
     ln -s "$owner" "$repository/.dev/lock"
-    person "Ready: " SIGINT
+    person_when_running SIGINT
     [[ $output == *"ended with 130" ]]
     nothing_is_left
   done
 }
 
 @test "only reset deletes the data, and only the data of this checkout" {
-  person "Ready: " SIGINT
+  person_when_running SIGINT
   run grep -e --volumes "$CALLS"
   [ "$status" -eq 1 ]
   : >"$CALLS"
+  touch "$repository/.dev/demo-data"
   run "$repository/scripts/dev.sh" reset
   [ "$status" -eq 0 ]
+  [ ! -e "$repository/.dev/demo-data" ]
   grep -e " down --volumes " "$CALLS"
   project=$(grep -o -e "--project-name [^ ]*" "$CALLS" | sort -u)
   mv "$repository" "$BATS_TEST_TMPDIR/other"

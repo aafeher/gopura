@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Runs all services for development until Ctrl C. "dev.sh reset" deletes the development data instead.
 #
-#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The six ports after it are used too.
+#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The seven ports after it are used too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 port=${GOPURA_DEV_PORT:-8000}
-if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65529)); then
-  echo "GOPURA_DEV_PORT must be a number from 1024 to 65529." >&2
+if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65528)); then
+  echo "GOPURA_DEV_PORT must be a number from 1024 to 65528." >&2
   exit 1
 fi
 address=http://localhost:$port
 export PORTAL_PORT=$((port + 1)) HEALTH_PORT=$((port + 2)) VITE_PORT=$((port + 3))
-export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5)) MAIL_PORT=$((port + 6))
+export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5)) MAIL_PORT=$((port + 6)) EXAMPLE_PORT=$((port + 7))
 export STATE=$PWD/.dev ADDRESS=$address
 
 # The data belongs to this checkout, like the passwords in .dev.
@@ -48,7 +48,7 @@ fi
 trap 'rm -f "$STATE/lock"' EXIT
 
 # Two programs can share a port without an error, and each would get a part of the requests.
-for taken in "$port" "$PORTAL_PORT" "$HEALTH_PORT" "$VITE_PORT"; do
+for taken in "$port" "$PORTAL_PORT" "$HEALTH_PORT" "$VITE_PORT" "$EXAMPLE_PORT"; do
   # A browser can read "localhost" as either of the two.
   for host in 127.0.0.1 ::1; do
     if (exec 3<>"/dev/tcp/$host/$taken") 2>/dev/null; then
@@ -60,6 +60,7 @@ done
 
 if [[ ${1:-} == reset ]]; then
   "${docker[@]}" down --volumes --remove-orphans
+  rm -f "$STATE/demo-data"
   echo "The development data is deleted."
   exit 0
 fi
@@ -71,7 +72,7 @@ if [[ ! -s $STATE/passwords/administrator ]] && docker volume inspect "${project
 fi
 mkdir -p "$STATE/passwords"
 chmod 755 "$STATE/passwords"
-for name in postgres owner app keycloak administrator keycloak-setup portal-key jane; do
+for name in postgres owner app keycloak administrator keycloak-setup portal-key jane demo; do
   if [[ ! -s $STATE/passwords/$name ]]; then
     od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$STATE/passwords/$name"
     chmod 644 "$STATE/passwords/$name"
@@ -234,6 +235,11 @@ announced=
 while true; do
   for i in "${!pids[@]}"; do
     if ! kill -0 "${pids[i]}" 2>/dev/null; then
+      if [[ ${names[i]} == example ]]; then
+        echo "The example application or its demo data does not work. The reason is above. Everything else goes on." >&2
+        unset "pids[i]" "names[i]"
+        continue
+      fi
       case ${names[i]} in
       postgres | keycloak | mail) "${docker[@]}" logs --tail 20 "${names[i]}" >&2 || true ;;
       esac
@@ -253,11 +259,14 @@ while true; do
     echo
     echo "Ready: $address"
     echo "  user jane, an administrator, start password in .dev/passwords/jane"
+    echo "Example application, ready in a moment: http://localhost:$EXAMPLE_PORT"
+    echo "  user anna or ben, start password in .dev/passwords/demo"
     echo "Administration of the sign-in engine: http://localhost:$KEYCLOAK_PORT/admin/"
     echo "  user administrator, password in .dev/passwords/administrator"
     echo "E-mails: http://localhost:$MAIL_PORT"
     echo "Ctrl C stops everything. The data stays until \"mise run dev:reset\"."
     echo
+    start example scripts/dev/example.sh
   fi
   # In small steps, so that a signal is handled at once.
   sleep 0.5 &

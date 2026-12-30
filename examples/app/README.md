@@ -4,6 +4,8 @@ A small web application that signs people in through Gopura, shows the roles tha
 
 ## Try it
 
+`mise run dev` runs it with demo data, see [development environment](../../docs/development.md#development-environment). To connect it to another installation:
+
 1. In the portal add an application with the address `http://localhost:9000/`, the redirect address `http://localhost:9000/callback` and at least one role.
 2. Save the client secret, which the page of the application shows, in a file that only you can read.
 3. Start the example with the other values from that page:
@@ -18,7 +20,7 @@ A small web application that signs people in through Gopura, shows the roles tha
 
 4. Open `http://localhost:9000`. You are refused, because you have no role yet.
 
-The portal cannot give roles yet, that arrives with [M1.6](../../ROADMAP.md#m1-one-application-end-to-end). Until then, in the development environment only, put a person into the group `<application>:<role>` in the administration of the sign-in engine.
+The portal cannot give roles yet, that arrives with [M1.6](../../ROADMAP.md#m1-one-application-end-to-end). Until then only the demo data has people with roles.
 
 ## Settings
 
