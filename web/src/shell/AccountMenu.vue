@@ -19,8 +19,8 @@ function place(): void {
   side.value = beside.matches ? "right" : "top";
 }
 
-// Runs when the menu has closed. The new page gets the focus, and not the button of the menu. If that
-// asks something first, the focus can return to the button afterwards.
+// Runs when the menu has closed. The new page gets the focus, and not the button of the menu. If something is
+// asked first, the focus can return to the button afterwards.
 let chosen: (() => void) | undefined;
 function changed(open: boolean): void {
   if (open) chosen = undefined;
@@ -57,7 +57,9 @@ const items = computed(() => [
       label: t("account.signOut"),
       icon: "i-lucide-log-out",
       onSelect: () => {
-        emit("signOut");
+        chosen = () => {
+          emit("signOut");
+        };
       },
     },
   ],

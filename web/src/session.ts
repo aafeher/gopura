@@ -172,12 +172,12 @@ export function watchSession(): void {
 
 /**
  * Signs out. Returns whether the session of the sign-in engine has ended too, or undefined if there is nothing to say:
- * no connection, or a sign-out is already running.
+ * no connection, or a sign-out is already running or done.
  */
 export async function signOut(): Promise<
   { everywhere: boolean } | { problem: string } | undefined
 > {
-  if (leaving.value) return undefined;
+  if (leaving.value || current.value.state !== "open") return undefined;
   leaving.value = true;
   try {
     const { data, error } = await api.DELETE("/api/v1/session");
