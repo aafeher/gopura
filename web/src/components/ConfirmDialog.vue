@@ -12,18 +12,26 @@ defineProps<{
   title: string;
   description: string;
   action: string;
+  /** What the other button does, if "Cancel" does not say it. */
+  cancel?: string;
   destructive?: boolean;
   running: boolean;
   /** Why it did not work. */
   problem: string;
 }>();
 const open = defineModel<boolean>("open", { required: true });
-const emit = defineEmits<{ confirmed: [] }>();
+const emit = defineEmits<{ confirmed: []; closed: [] }>();
+const content = {
+  onCloseAutoFocus: () => {
+    emit("closed");
+  },
+};
 </script>
 
 <template>
   <UModal
     v-model:open="open"
+    :content="content"
     :title="title"
     :description="description"
     :ui="{ footer: 'justify-end gap-2 flex-wrap' }"
@@ -33,7 +41,7 @@ const emit = defineEmits<{ confirmed: [] }>();
     </template>
     <template #footer>
       <UButton color="neutral" variant="outline" @click="open = false">{{
-        t("confirm.cancel")
+        cancel ?? t("confirm.cancel")
       }}</UButton>
       <UButton
         :color="destructive ? 'error' : 'primary'"

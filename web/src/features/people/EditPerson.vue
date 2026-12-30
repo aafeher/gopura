@@ -10,6 +10,7 @@ import { failureText, t } from "../../i18n";
 import { lookAgain, session } from "../../session";
 import { useShortcuts } from "../../shell/shortcuts";
 import { useSubmission } from "../../shell/submission";
+import { useChanges } from "../../shell/unsaved";
 import { mistakesOf } from "./form";
 import PersonField from "./PersonField.vue";
 import { type Manager, type Person, useEdit, usePerson } from "./queries";
@@ -26,7 +27,6 @@ const id = String(route.params["id"]);
 const { data: person, error: missing, refetch } = usePerson(id);
 const { mutateAsync: edit, isLoading: saving, error } = useEdit(id);
 const form = ref<HTMLFormElement>();
-const submission = useSubmission(form);
 
 const wanted = reactive<{
   givenName: string;
@@ -34,6 +34,17 @@ const wanted = reactive<{
   email: string;
   manager: Manager | undefined;
 }>({ givenName: "", familyName: "", email: "", manager: undefined });
+function body() {
+  const email = wanted.email.trim();
+  return {
+    givenName: wanted.givenName.trim(),
+    familyName: wanted.familyName.trim(),
+    ...(email && { email }),
+    ...(wanted.manager && { managerId: wanted.manager.id }),
+  };
+}
+const { changed, begin: beginChanges } = useChanges(body);
+const submission = useSubmission(form, changed);
 /** What the form began with. If somebody else changes the person now, the portal refuses to overwrite that. */
 let version = "";
 let begin = "";
@@ -48,6 +59,7 @@ watch(
     wanted.email = now.email ?? "";
     wanted.manager = now.manager;
     begin = JSON.stringify(wanted);
+    beginChanges();
   },
   { immediate: true },
 );
@@ -68,16 +80,8 @@ const detail = computed(() => ({
 
 async function submit(): Promise<void> {
   if (saving.value || !version) return;
-  const email = wanted.email.trim();
   await submission(
-    () =>
-      edit({
-        givenName: wanted.givenName.trim(),
-        familyName: wanted.familyName.trim(),
-        ...(email && { email }),
-        ...(wanted.manager && { managerId: wanted.manager.id }),
-        version,
-      }),
+    () => edit({ ...body(), version }),
     () => router.replace(detail.value),
     () =>
       t("people.edit.failed", {

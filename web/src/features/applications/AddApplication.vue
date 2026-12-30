@@ -8,6 +8,7 @@ import { useRoute, useRouter } from "vue-router";
 import { t } from "../../i18n";
 import { formatNumber } from "../../i18n/format";
 import { useShortcuts } from "../../shell/shortcuts";
+import { useChanges } from "../../shell/unsaved";
 import AddLanguage from "./AddLanguage.vue";
 import {
   emptySettings,
@@ -30,6 +31,17 @@ defineProps<{ known: Application | undefined }>();
 const route = useRoute();
 const router = useRouter();
 const { mutateAsync: add, isLoading: sending, error, reset } = useAdd();
+
+const key = ref("");
+const settings = ref(newSettings());
+let count = 0;
+const another = () => ({ ...newRole(), id: ++count });
+const roles = reactive([another()]);
+const content = () => ({
+  key: key.value.trim().toLowerCase(),
+  ...settingsBody(settings.value),
+  roles: roles.map(roleBody),
+});
 const {
   form,
   element,
@@ -38,13 +50,7 @@ const {
   taken,
   forget,
   submit: send,
-} = useForm(error, reset);
-
-const key = ref("");
-const settings = ref(newSettings());
-let count = 0;
-const another = () => ({ ...newRole(), id: ++count });
-const roles = reactive([another()]);
+} = useForm(error, reset, useChanges(content).changed);
 const { added, languages } = useLanguages(() =>
   [settings.value, ...roles].flatMap((one) => [one.name, one.description]),
 );
@@ -69,11 +75,7 @@ async function lessRoles(at: number): Promise<void> {
 
 async function submit(): Promise<void> {
   if (sending.value) return;
-  const body = {
-    key: key.value.trim().toLowerCase(),
-    ...settingsBody(settings.value),
-    roles: roles.map(roleBody),
-  };
+  const body = content();
   await send(
     [
       ...(body.key ? [] : ["key"]),

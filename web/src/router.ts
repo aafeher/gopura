@@ -18,6 +18,7 @@ import { t } from "./i18n";
 import { isAdministrator, session } from "./session";
 import { focusTitle } from "./shell/focus";
 import NotFoundPage from "./shell/NotFoundPage.vue";
+import { mayLeave } from "./shell/unsaved";
 import { returnToPage } from "./storage";
 
 declare module "vue-router" {
@@ -145,6 +146,9 @@ watchEffect(() => {
     "Gopura",
   ].join(" – ");
 });
+
+// The search beside a form changes the address too, but leaves the form as it is.
+router.beforeEach((to, from) => to.path === from.path || mayLeave());
 
 router.afterEach((to, from, failure) => {
   // Not after loading, and not for a jump within the page.

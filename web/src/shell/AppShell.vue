@@ -14,6 +14,8 @@ import NavigationEntry from "./NavigationEntry.vue";
 import NotAllowedPage from "./NotAllowedPage.vue";
 import { handleShortcuts, useShortcuts } from "./shortcuts";
 import ShortcutsDialog from "./ShortcutsDialog.vue";
+import { asking, mayLeave } from "./unsaved";
+import UnsavedDialog from "./UnsavedDialog.vue";
 
 defineProps<{ displayName: string }>();
 
@@ -34,6 +36,7 @@ useShortcuts([
     keys: commandKeys,
     description: () => t("commands.title"),
     run: () => {
+      if (asking.value) return;
       if (shortcutsOpen.value) {
         // The list gives the focus back first. Otherwise the palette could not return it later.
         commandsNext = true;
@@ -62,6 +65,7 @@ function shortcutsClosed(): void {
 }
 
 async function leave(): Promise<void> {
+  if (!(await mayLeave())) return;
   signOutProblem.value = "";
   const result = await signOut();
   if (!result) return;
@@ -181,5 +185,6 @@ function toggleTheme(): void {
       @sign-out="leave"
     />
     <ShortcutsDialog v-model:open="shortcutsOpen" @closed="shortcutsClosed" />
+    <UnsavedDialog />
   </div>
 </template>

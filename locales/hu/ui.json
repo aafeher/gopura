@@ -323,5 +323,11 @@
       "title": "Nem sikerült megnyitni a portált"
     },
     "loading": "A portál betöltése"
+  },
+  "unsaved": {
+    "description": "Még nincs elmentve, és ha továbblépsz, elvész.",
+    "discard": "Elvetés",
+    "stay": "Vissza az űrlaphoz",
+    "title": "Elveted, amit beírtál?"
   }
 }

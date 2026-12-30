@@ -61,6 +61,8 @@ export function handleShortcuts(enabled: () => boolean): () => void {
       found = activeShortcuts.find(
         ({ keys }) => keys[0] === "mod" && keys[1] === key,
       );
+      // It would send the form behind the dialog.
+      if (key === "Enter" && isInDialog(event.target)) return;
     } else if (!mod && !other && !menu && enabled() && !isText(event.target)) {
       const single = activeShortcuts.filter(isSingleKey);
       if (previous && event.timeStamp - previous.at < sequenceTimeout)
@@ -80,6 +82,10 @@ export function handleShortcuts(enabled: () => boolean): () => void {
   return () => {
     removeEventListener("keydown", listener);
   };
+}
+
+function isInDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[role=dialog]") !== null;
 }
 
 function isText(target: EventTarget | null): boolean {

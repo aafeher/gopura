@@ -19,7 +19,8 @@ function place(): void {
   side.value = beside.matches ? "right" : "top";
 }
 
-// Runs when the menu has closed. The new page gets the focus, and not the button of the menu.
+// Runs when the menu has closed. The new page gets the focus, and not the button of the menu. If that
+// asks something first, the focus can return to the button afterwards.
 let chosen: (() => void) | undefined;
 function changed(open: boolean): void {
   if (open) chosen = undefined;
@@ -28,6 +29,7 @@ function changed(open: boolean): void {
 function closed(event: Event): void {
   if (!chosen) return;
   event.preventDefault();
+  document.querySelector<HTMLElement>("nav [aria-haspopup=menu]")?.focus();
   chosen();
   chosen = undefined;
 }

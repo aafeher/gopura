@@ -869,6 +869,11 @@ test("a form takes over what is newer until somebody types", async ({
   const second = "2026-12-30T11:00:00Z";
   state = { ...state, url: "https://second.test/", version: second };
   await expect(field(page, "Address")).toHaveValue("https://second.test/");
+  // What is newer was not typed by anybody.
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page.locator("form")).toHaveCount(0);
+  await page.goBack();
+  await expect(field(page, "Address")).toHaveValue("https://second.test/");
   await field(page, "Address").fill("https://typed.test/");
   state = {
     ...state,
@@ -880,6 +885,9 @@ test("a form takes over what is newer until somebody types", async ({
     page.getByRole("heading", { level: 2, name: "Edit Third" }),
   ).toBeVisible();
   await expect(field(page, "Address")).toHaveValue("https://typed.test/");
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await button(page, "Back to the form").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const sent = page.waitForRequest((request) => request.method() === "PUT");
   await button(page, "Save").click();
   expect((await sent).postDataJSON()).toMatchObject({ version: second });

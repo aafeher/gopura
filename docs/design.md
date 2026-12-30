@@ -90,6 +90,7 @@ Every view has all of these: loading (skeleton in the final layout), empty (what
 
 - **Actions** confirm in place. A message appears only if the result is not visible.
 - **Destructive or far-reaching actions** ask with a dialog that names the object and the consequence. The button says what it does: "End access", never "OK".
+- **Forms** ask before something that was entered is lost: when the page is left, at sign-out, and when the browser closes it.
 - **First start** shows a checklist inside the page, not a wizard.
 - **Settings** of a person apply right away. Settings of the installation need "Save".
 

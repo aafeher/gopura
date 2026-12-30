@@ -9,6 +9,7 @@ import { failureText, t } from "../i18n";
 import PageTitle from "./PageTitle.vue";
 import { useSearch } from "./search";
 import { useShortcuts } from "./shortcuts";
+import { pendingQuestion } from "./unsaved";
 
 /**
  * A list, and beside it the page of the chosen entry, which is the default slot. Below 1024 px it is either the one or the
@@ -49,17 +50,24 @@ const router = useRouter();
 const search = useSearch();
 const typed = ref(search.value);
 let waiting: ReturnType<typeof setTimeout> | undefined;
-watch(typed, (value) => {
+function searchSoon(): void {
   clearTimeout(waiting);
-  const wanted = value.trim();
+  const wanted = typed.value.trim();
   if (wanted === search.value) return;
   waiting = setTimeout(() => {
+    // A new address now would replace the one that the person is asked about.
+    const question = pendingQuestion();
+    if (question) {
+      void question.then(searchSoon);
+      return;
+    }
     void router.replace({
       ...(route.name && { name: route.name, params: route.params }),
       query: wanted ? { search: wanted } : {},
     });
   }, 250);
-});
+}
+watch(typed, searchSoon);
 onScopeDispose(() => {
   clearTimeout(waiting);
 });
