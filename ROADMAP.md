@@ -34,7 +34,7 @@ A colleague asks for a role in an application, their manager approves, they sign
 - [x] **M1.3 Portal sign-in.** Code flow with PKCE, server-side session, sign-out, password change and second factor started from the portal.
 - [x] **M1.4 People.** Invite, edit and deactivate people, set their manager. Setup asks for the default language and creates the first administrator.
 - [x] **M1.5 Connect an application.** A form creates the client, roles and groups of an OIDC application, and shows exactly what to configure on its side. A small example application in this repository shows the roles it receives. The development environment gets demo data.
-- [ ] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry. Setup asks for the time zone.
+- [x] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry. Setup asks for the time zone.
 - [ ] **M1.7 Expiry.** Hourly job removes expired access and closes the person's sessions.
 - [ ] **M1.8 Audit log.** Append-only, hash-chained, searchable.
 - [ ] **M1.9 Backup and restore.** One encrypted archive, one command each way. Setup shows the private key once.

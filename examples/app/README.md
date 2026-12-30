@@ -20,7 +20,7 @@ A small web application that signs people in through Gopura, shows the roles tha
 
 4. Open `http://localhost:9000`. You are refused, because you have no role yet.
 
-The portal cannot give roles yet, that arrives with [M1.6](../../ROADMAP.md#m1-one-application-end-to-end). Until then only the demo data has people with roles.
+5. Request the role in the portal. Once somebody else has approved it, open the page again.
 
 ## Settings
 

@@ -19,10 +19,9 @@ import (
 
 // fakeEngine remembers what it was asked. It fails at the call with this number.
 type fakeEngine struct {
-	calls   int
-	failAt  int
-	members []string
-	mails   []string
+	calls  int
+	failAt int
+	mails  []string
 }
 
 var errStopped = errors.New("stopped")
@@ -49,13 +48,6 @@ func (e *fakeEngine) SendInvitation(_ context.Context, id string) error {
 		e.mails = append(e.mails, id)
 	}
 	return err
-}
-
-func (e *fakeEngine) JoinRole(_ context.Context, userID, application string, role keycloak.Role) error {
-	if member := userID + " " + application + ":" + role.Key; !slices.Contains(e.members, member) {
-		e.members = append(e.members, member)
-	}
-	return e.call()
 }
 
 func (e *fakeEngine) ClientSecret(context.Context, string, bool) (config.Secret, error) {
@@ -100,7 +92,7 @@ func installed(t *testing.T) *store.Store {
 	return db
 }
 
-func check(t *testing.T, d demo, e *fakeEngine) {
+func check(t *testing.T, d demo) {
 	t.Helper()
 	for _, p := range people {
 		found, err := d.find(t.Context(), p.username)
@@ -119,21 +111,61 @@ func check(t *testing.T, d demo, e *fakeEngine) {
 	if err != nil || len(entries) != len(d.applications()) {
 		t.Fatalf("%d applications, %v", len(entries), err)
 	}
-	var members []string
+	var wanted []string
 	for _, a := range d.applications() {
 		i := slices.IndexFunc(entries, func(entry store.ApplicationEntry) bool { return entry.Key == a.key })
 		if i < 0 || (entries[i].Status == store.ApplicationRetired) != a.retired {
 			t.Errorf("%s is missing, or has the wrong status", a.key)
 		}
 		for _, r := range a.roles {
-			for _, member := range r.members {
-				members = append(members, "account-of-"+member+" "+a.key+":"+r.key)
+			for _, one := range r.requests {
+				wanted = append(wanted, one.by+" "+a.key+" "+r.en+" "+one.status)
 			}
 		}
 	}
-	if !slices.Equal(e.members, members) {
-		t.Errorf("members = %v, want %v", e.members, members)
+	slices.Sort(wanted)
+	if got := requests(t, d); !slices.Equal(got, wanted) {
+		t.Errorf("requests = %q, want %q", got, wanted)
 	}
+}
+
+// requests returns who has asked for what, and what became of it.
+func requests(t *testing.T, d demo) (all []string) {
+	t.Helper()
+	names := map[string]string{}
+	entries, err := d.db.Applications(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		names[entry.ID] = entry.Key
+	}
+	for _, p := range people {
+		person, err := d.find(t.Context(), p.username)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, requestsOf(t, d, person, names)...)
+	}
+	jane, err := d.find(t.Context(), administrator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all = append(all, requestsOf(t, d, jane, names)...)
+	slices.Sort(all)
+	return all
+}
+
+func requestsOf(t *testing.T, d demo, person *store.PersonDetail, names map[string]string) (all []string) {
+	t.Helper()
+	found, _, err := d.db.AccessRequestsOf(t.Context(), person.ID, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range found {
+		all = append(all, person.Username+" "+names[one.ApplicationID]+" "+one.RoleName["en"]+" "+one.Status)
+	}
+	return all
 }
 
 func begin(t *testing.T) (demo, *fakeEngine, string) {
@@ -170,7 +202,7 @@ func TestTheDemoDataGoesOnWhereItStopped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(t, d, e)
+	check(t, d)
 	david, err := d.find(t.Context(), "david")
 	if err != nil || david.InvitedAt == nil || !slices.Equal(e.mails, []string{"account-of-david"}) {
 		t.Errorf("david was invited at %v, with the e-mails %v: %v", david.InvitedAt, e.mails, err)
@@ -180,7 +212,7 @@ func TestTheDemoDataGoesOnWhereItStopped(t *testing.T) {
 func TestWhatADeveloperChangesStays(t *testing.T) {
 	d, e, jane := begin(t)
 	fill(t, d)
-	check(t, d, e)
+	check(t, d)
 	for username, active := range map[string]bool{"martin": false, "eva": true} {
 		found, err := d.find(t.Context(), username)
 		if err != nil {
@@ -212,7 +244,7 @@ func TestWhatADeveloperChangesStays(t *testing.T) {
 }
 
 func TestWhatWasThereBeforeStays(t *testing.T) {
-	d, e, jane := begin(t)
+	d, _, jane := begin(t)
 	for _, username := range []string{"anna", "eva"} {
 		if _, err := d.db.AddInvited(t.Context(), store.Invited{
 			KeycloakUserID: "own-" + username, Username: username, Email: username + "@own.test", GivenName: "Own", FamilyName: "Person",
@@ -240,9 +272,9 @@ func TestWhatWasThereBeforeStays(t *testing.T) {
 	if err != nil || wiki.URL != "https://own.test/" || len(wiki.Roles) != 1 || wiki.Status != store.ApplicationActive {
 		t.Errorf("the wiki was changed: %+v, %v", wiki, err)
 	}
-	for _, member := range e.members {
-		if strings.Contains(member, " wiki:") {
-			t.Errorf("somebody got a role in an application of the developer: %s", member)
+	for _, request := range requests(t, d) {
+		if strings.Contains(request, " wiki ") {
+			t.Errorf("somebody has asked for a role in an application of the developer: %s", request)
 		}
 	}
 }

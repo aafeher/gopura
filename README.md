@@ -5,7 +5,7 @@
 People ask for access in one portal, the right person approves it, it ends on time, and every step can be proven later.
 
 > [!NOTE]
-> **Status: under construction.** There is no release yet. People can be invited and sign in, and applications can be connected, but nobody can request access yet. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
+> **Status: under construction.** There is no release yet. People can be invited, applications can be connected, and access can be requested and approved, but it does not end by itself yet. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
 
 ## What it does
 
