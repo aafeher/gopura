@@ -342,7 +342,7 @@ EOF
 @test "a person is asked for the mail server and its password" {
   [[ $(uname) == Linux ]] || skip "only on Linux"
   # Slowly, because the password is read after the terminal has forgotten what was typed before.
-  { printf 'gopura.test\n\nhu\njane\nJane\nDoe\njane@gopura.test\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
+  { printf 'gopura.test\n\nhu\nEurope/Vienna\njane\nJane\nDoe\njane@gopura.test\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
     script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen"
   [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
   [ "$(setting GOPURA_MAIL_USER)" = me ]
@@ -360,10 +360,11 @@ EOF
 @test "a person is asked again after a wrong answer" {
   # "script" makes a terminal. The one of macOS works differently.
   [[ $(uname) == Linux ]] || skip "only on Linux"
-  printf 'https://x\ngopura.test\n\n\nJane\njane\nJane\nDoe\njane\njane@gopura.test\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
+  printf 'https://x\ngopura.test\n\n\nNowhere/Else\nEurope/Vienna\nJane\njane\nJane\nDoe\njane\njane@gopura.test\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
   [ "$(setting GOPURA_HOST)" = gopura.test ]
   [ "$(setting GOPURA_CERTIFICATE)" = automatic ]
   [ "$(setting GOPURA_LANGUAGE)" = en ]
+  [ "$(setting GOPURA_TIME_ZONE)" = Europe/Vienna ]
   [ "$(setting GOPURA_ADMINISTRATOR_USERNAME)" = jane ]
   [ "$(setting GOPURA_ADMINISTRATOR_EMAIL)" = jane@gopura.test ]
 }
@@ -543,13 +544,28 @@ with_administrator() {
   [ "$(state)" = "$before" ]
 }
 
+@test "the time zone comes from the answer, otherwise from the server" {
+  run prepare --host gopura.test --certificate automatic --time-zone Europe/Budapest
+  [ "$status" -eq 0 ]
+  [ "$(setting GOPURA_TIME_ZONE)" = Europe/Budapest ]
+  rm "$top/.env"
+  printf '#!/bin/sh\necho /usr/share/zoneinfo/America/New_York\n' >"$BATS_TEST_TMPDIR/bin/readlink"
+  chmod +x "$BATS_TEST_TMPDIR/bin/readlink"
+  run prepare --host gopura.test --certificate automatic
+  [ "$(setting GOPURA_TIME_ZONE)" = America/New_York ]
+  rm "$top/.env"
+  printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/bin/readlink"
+  run prepare --host gopura.test --certificate automatic
+  [ "$(setting GOPURA_TIME_ZONE)" = UTC ]
+}
+
 @test "the start password is shown to a person, not to a log" {
   [[ $(uname) == Linux ]] || skip "only on Linux"
   run with_administrator
   [ "$status" -eq 0 ]
   [[ $output == *"in secrets/administrator-password"* && $output != *"$(<"$top/secrets/administrator-password")"* ]]
   rm -rf "$top/.env" "$top/secrets" "$top/data"
-  printf 'gopura.test\n\n\njane\nJane\nDoe\njane@gopura.test\n\n' |
+  printf 'gopura.test\n\n\n\njane\nJane\nDoe\njane@gopura.test\n\n' |
     script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen" >/dev/null
   grep -qF "$(<"$top/secrets/administrator-password")" "$BATS_TEST_TMPDIR/screen"
 }
@@ -567,6 +583,12 @@ with_administrator() {
 --language|de
 --language|en, hu
 --language|../en
+--time-zone|Europe/Nowhere
+--time-zone|Local
+--time-zone|Europe
+--time-zone|leapseconds
+--time-zone|/etc/passwd
+--time-zone|../zoneinfo/UTC
 --administrator-username|Jane
 --administrator-username|ja
 --administrator-username|jane@gopura.test

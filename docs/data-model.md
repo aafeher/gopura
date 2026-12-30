@@ -4,7 +4,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ## Conventions
 
-- Primary keys are UUIDv7, except for `session`, whose key is the hash of the ID in the cookie. Times are `timestamptz` in UTC. Dates chosen by people are stored with the meaning "until the end of this day" in the organization's time zone.
+- Primary keys are UUIDv7, except for `session`, whose key is the hash of the ID in the cookie. Times are `timestamptz` in UTC. Dates chosen by people are stored with the meaning "until the end of this day" in the time zone of the organization, which is a [setting](operations.md#settings-of-the-installation).
 - Fixed values are `text` with a `check` constraint, not database enums.
 - Every table has `created_at`. Tables that can be edited have `updated_at` and `version` for optimistic locking.
 - Texts entered by administrators in several languages are `jsonb`, keyed by language tag. The default language is required.
@@ -14,15 +14,15 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ### Directory
 
-| Table            | Main columns                                                                                                                                                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `former_status`, `invited_at`, `starts_on`, `ends_on`, `locale`, `time_zone`, `theme` |
-| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `keycloak_client_id`, `keycloak_version`, `status` (`active`, `retired`)        |
-| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                                   |
-| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                             |
-| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                                                                                        |
-| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                                                                                           |
-| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                                                                                 |
+| Table            | Main columns                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `former_status`, `invited_at`, `starts_on`, `ends_on`, `locale`, `theme`       |
+| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `keycloak_client_id`, `keycloak_version`, `status` (`active`, `retired`) |
+| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                            |
+| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                      |
+| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`                                                                                                                                                                                 |
+| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`                                                                                                                                                                                                    |
+| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                                                                          |
 
 Empty fields have a meaning:
 
@@ -41,7 +41,7 @@ A person is added by an invitation, or at the first sign-in if the account was m
 
 Whoever is deactivated has the status `left`, and `former_status` keeps what they were. Their sessions, their invitation and their portal roles end in the same transaction. If they come back, they are `active` or `invited` as before. The portal roles stay ended, and an invitation has to be sent again. Nothing else about somebody who has left can be changed.
 
-A change of `locale` or `theme` is not logged and is no new version of the person. `time_zone` comes with [M1.6](../ROADMAP.md#m1-one-application-end-to-end), `starts_on` and `ends_on` with [M3.3](../ROADMAP.md#m3-governance).
+A change of `locale` or `theme` is not logged and is no new version of the person. `starts_on` and `ends_on` come with [M3.3](../ROADMAP.md#m3-governance).
 
 The `key` of an application is its client ID, and the `key` of a role is what the application finds in the token. Both never change, and the portal has no right to change them. Two keys of roles in one application differ by more than upper and lower case. The names that the sign-in engine and the portal need for themselves are refused. `redirect_uris`, `pkce` and `signature_algorithm` count for OIDC only. Everything else can change, and a change of a role is a new version of its application. Applications and roles are never deleted. A `retired` application keeps its roles and the groups with their members, and can come back.
 

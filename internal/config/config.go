@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata" // Not every server has a list of time zones.
 )
 
 const (
@@ -43,6 +45,7 @@ var settings = []string{
 	"GOPURA_MAIL_HOST",
 	"GOPURA_MAIL_PORT",
 	"GOPURA_MAIL_USER",
+	"GOPURA_TIME_ZONE",
 	"GOPURA_URL",
 }
 
@@ -146,7 +149,9 @@ type Config struct {
 	Keycloak       Keycloak
 	Mail           Mail
 	// Language is for everybody who has not chosen one and whose browser asks for none that exists.
-	Language      string
+	Language string
+	// TimeZone is the one of the organization. A day ends when it ends there.
+	TimeZone      *time.Location
 	Administrator Administrator
 	LogLevel      slog.Level
 }
@@ -163,6 +168,7 @@ func Load(environ []string) (Config, error) {
 		Keycloak:       r.keycloak(),
 		Mail:           r.mail(),
 		Language:       r.language(),
+		TimeZone:       r.timeZone(),
 		Administrator:  r.administrator(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
@@ -456,6 +462,20 @@ func (r *reader) language() string {
 		r.fail("%s: %q is none of %s", name, value, strings.Join(Languages, ", "))
 	}
 	return value
+}
+
+func (r *reader) timeZone() *time.Location {
+	const name = "GOPURA_TIME_ZONE"
+	value, ok := r.text(name)
+	if !ok {
+		return time.UTC
+	}
+	zone, err := time.LoadLocation(value)
+	if err != nil || value == time.Local.String() { // The one of the server would change with the server.
+		r.fail("%s: %q is not a time zone such as Europe/Budapest", name, value)
+		return time.UTC
+	}
+	return zone
 }
 
 // The rules of the sign-in engine for user names, without the characters that need care elsewhere.
