@@ -106,6 +106,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## The audit log
 
+- **Only administrators read it in the portal** so far. It holds IDs, and the portal adds the names when it shows an entry.
 - **Every entry is part of a [chain](data-model.md#control).** If somebody changes, removes or adds one in the database, the later links are wrong.
 - **The portal signs the chain** with a key that is not in the database. Once an hour it checks the whole log, and signs its end if something is new. If something is wrong, it signs nothing more, and its own log says so once an hour.
 - **Who owns the database can still make a new chain,** remove the signatures, and wait until the portal signs the new one. Nothing inside of the database can prevent that. The lines about the signatures in the log of the portal can prove it, if they are [kept on another server](operations.md#check-the-log).

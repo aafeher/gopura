@@ -46,6 +46,13 @@ const all = [
     administrator: true,
   },
   {
+    name: "log",
+    title: () => t("log.title"),
+    icon: "i-lucide-scroll-text",
+    keys: undefined,
+    administrator: true,
+  },
+  {
     name: "settings",
     title: () => t("settings.title"),
     icon: "i-lucide-settings",

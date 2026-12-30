@@ -211,6 +211,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/log-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What has happened, newest first */
+        get: operations["list-log-entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/log-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One entry with everything that was noted */
+        get: operations["get-log-entry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people": {
         parameters: {
             query?: never;
@@ -648,6 +682,57 @@ export interface components {
             expiresAt: string;
             /** Format: date-time */
             sentAt: string;
+        };
+        LogChange: {
+            /** @description The same for afterwards */
+            after?: string[];
+            /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name. */
+            before?: string[];
+            /** @enum {string} */
+            field: "approver" | "approverKind" | "fields" | "key" | "lastDay" | "manager" | "maxDays" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "url";
+        };
+        LogEntry: {
+            /** @enum {string} */
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "role.added" | "role.changed";
+            /** @description Who did it. Missing if it was the portal itself. */
+            actor?: components["schemas"]["PersonName"];
+            application?: components["schemas"]["Named"];
+            /** Format: date-time */
+            at: string;
+            /** @description Its number. A later entry has a higher one. */
+            id: string;
+            /** @description Whom it is about */
+            person?: components["schemas"]["PersonName"];
+            role?: components["schemas"]["Named"];
+        };
+        LogEntryDetails: {
+            /** @enum {string} */
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "role.added" | "role.changed";
+            /** @description Who did it. Missing if it was the portal itself. */
+            actor?: components["schemas"]["PersonName"];
+            application?: components["schemas"]["Named"];
+            /** Format: date-time */
+            at: string;
+            changes: components["schemas"]["LogChange"][];
+            hash?: string;
+            /** @description Its number. A later entry has a higher one. */
+            id: string;
+            /** @description Who should have decided, if somebody else did */
+            inPlaceOf?: components["schemas"]["PersonName"];
+            /** @description Whom it is about */
+            person?: components["schemas"]["PersonName"];
+            /**
+             * Format: int64
+             * @description The place in the chain. Missing if somebody has added the entry in the database.
+             */
+            position?: number;
+            role?: components["schemas"]["Named"];
+        };
+        LogPage: {
+            /** @description Newest first */
+            entries: components["schemas"]["LogEntry"][];
+            /** @description The cursor of the next page. Missing on the last one. */
+            next?: string;
         };
         Manager: {
             displayName: string;
@@ -2271,6 +2356,158 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-log-entries": {
+        parameters: {
+            query?: {
+                /** @description Words that all have to be in the names of the people, the application or the role */
+                search?: string;
+                /** @description The first part of the action */
+                kind?: "access" | "application" | "person" | "portal_role" | "request" | "role";
+                /** @description The first day, as the organization counts it */
+                since?: string;
+                /** @description The last day */
+                until?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-log-entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntryDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
