@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 import { signedIn } from "./e2e/people";
 
-const port = process.env["E2E_PORT"] ?? "38481";
+const port = process.env["E2E_PORT"] ?? "28481";
 
 export default defineConfig({
   testDir: "e2e",

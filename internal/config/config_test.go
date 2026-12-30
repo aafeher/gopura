@@ -393,14 +393,16 @@ func TestLoadReadsTheMailServer(t *testing.T) {
 		environ []string
 		want    Mail
 	}{
-		"none":     {nil, Mail{}},
-		"smallest": {[]string{"GOPURA_MAIL_HOST=mail.example.org", from}, Mail{"mail.example.org", 587, "starttls", "", "gopura@example.org"}},
+		"none": {nil, Mail{}},
+		// Every installation has the file.
+		"only the password": {[]string{"GOPURA_MAIL_PASSWORD_FILE=/run/mail"}, Mail{}},
+		"smallest":          {[]string{"GOPURA_MAIL_HOST=mail.example.org", from}, Mail{"mail.example.org", 587, "starttls", "", "", "gopura@example.org"}},
 		"tls": {
-			[]string{"GOPURA_MAIL_HOST=192.0.2.1", "GOPURA_MAIL_ENCRYPTION=tls", "GOPURA_MAIL_USER=me@example.org", from},
-			Mail{"192.0.2.1", 465, "tls", "me@example.org", "gopura@example.org"},
+			[]string{"GOPURA_MAIL_HOST=192.0.2.1", "GOPURA_MAIL_ENCRYPTION=tls", "GOPURA_MAIL_USER=me@example.org", "GOPURA_MAIL_PASSWORD_FILE=/run/mail", from},
+			Mail{"192.0.2.1", 465, "tls", "me@example.org", "/run/mail", "gopura@example.org"},
 		},
-		"no encryption": {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_ENCRYPTION=none", from}, Mail{"mail", 25, "none", "", "gopura@example.org"}},
-		"own port":      {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_PORT=2525", from}, Mail{"mail", 2525, "starttls", "", "gopura@example.org"}},
+		"no encryption": {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_ENCRYPTION=none", from}, Mail{"mail", 25, "none", "", "", "gopura@example.org"}},
+		"own port":      {[]string{"GOPURA_MAIL_HOST=mail", "GOPURA_MAIL_PORT=2525", from}, Mail{"mail", 2525, "starttls", "", "", "gopura@example.org"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, err := Load(withEverything(t, test.environ...))
@@ -430,7 +432,8 @@ func TestLoadRefusesAWrongMailServer(t *testing.T) {
 		"port too high":         {[]string{host, from, "GOPURA_MAIL_PORT=65536"}, "GOPURA_MAIL_PORT"},
 		"unknown encryption":    {[]string{host, from, "GOPURA_MAIL_ENCRYPTION=ssl"}, "GOPURA_MAIL_ENCRYPTION"},
 		"forgotten host":        {[]string{from}, "GOPURA_MAIL_FROM: useless without GOPURA_MAIL_HOST"},
-		"password":              {[]string{host, from, "GOPURA_MAIL_PASSWORD=x"}, "GOPURA_MAIL_PASSWORD: unknown setting"},
+		"password":              {[]string{host, from, "GOPURA_MAIL_PASSWORD=x"}, "GOPURA_MAIL_PASSWORD: secrets are read from files only"},
+		"user, no password":     {[]string{host, from, "GOPURA_MAIL_USER=me"}, "GOPURA_MAIL_PASSWORD_FILE: not set"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Load(withEverything(t, test.environ...))

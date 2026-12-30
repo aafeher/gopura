@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Runs all services for development until Ctrl C. "dev.sh reset" deletes the development data instead.
 #
-#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The seven ports after it are used too.
+#   GOPURA_DEV_PORT   port of the installation, 8000 by default. The eight ports after it are used too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 port=${GOPURA_DEV_PORT:-8000}
-if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65528)); then
-  echo "GOPURA_DEV_PORT must be a number from 1024 to 65528." >&2
+if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || ((port < 1024 || port > 65527)); then
+  echo "GOPURA_DEV_PORT must be a number from 1024 to 65527." >&2
   exit 1
 fi
 address=http://localhost:$port
 export PORTAL_PORT=$((port + 1)) HEALTH_PORT=$((port + 2)) VITE_PORT=$((port + 3))
 export KEYCLOAK_PORT=$((port + 4)) POSTGRES_PORT=$((port + 5)) MAIL_PORT=$((port + 6)) EXAMPLE_PORT=$((port + 7))
+export SMTP_PORT=$((port + 8))
 export STATE=$PWD/.dev ADDRESS=$address
 
 # The data belongs to this checkout, like the passwords in .dev.

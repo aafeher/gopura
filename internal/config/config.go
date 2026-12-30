@@ -43,6 +43,7 @@ var settings = []string{
 	"GOPURA_MAIL_ENCRYPTION",
 	"GOPURA_MAIL_FROM",
 	"GOPURA_MAIL_HOST",
+	"GOPURA_MAIL_PASSWORD",
 	"GOPURA_MAIL_PORT",
 	"GOPURA_MAIL_USER",
 	"GOPURA_TIME_ZONE",
@@ -50,7 +51,7 @@ var settings = []string{
 }
 
 // These are accepted from files only.
-var secrets = []string{"GOPURA_ADMINISTRATOR_PASSWORD", "GOPURA_DATABASE_PASSWORD", "GOPURA_KEY", "GOPURA_KEYCLOAK_SETUP_SECRET"}
+var secrets = []string{"GOPURA_ADMINISTRATOR_PASSWORD", "GOPURA_DATABASE_PASSWORD", "GOPURA_KEY", "GOPURA_KEYCLOAK_SETUP_SECRET", "GOPURA_MAIL_PASSWORD"}
 
 // Database says how to reach PostgreSQL.
 type Database struct {
@@ -83,8 +84,10 @@ type Mail struct {
 	Host       string
 	Port       int
 	Encryption string
-	// User is empty if the server asks for no password. The password itself stays with the service that sends.
+	// User is empty if the server asks for no password.
 	User string
+	// PasswordFile contains the password. It is read for every message, so that a new one counts without a restart.
+	PasswordFile string
 	// From is the address of the sender.
 	From string
 }
@@ -403,6 +406,8 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.
 
 func (r *reader) mail() Mail {
 	const host, port, encryption, user, from = "GOPURA_MAIL_HOST", "GOPURA_MAIL_PORT", "GOPURA_MAIL_ENCRYPTION", "GOPURA_MAIL_USER", "GOPURA_MAIL_FROM"
+	// Every installation has the file, also one without a mail server or a user.
+	const password = "GOPURA_MAIL_PASSWORD" + fileSuffix
 	m := Mail{Encryption: MailStartTLS}
 	var ok bool
 	if m.Host, ok = r.text(host); !ok {
@@ -441,6 +446,11 @@ func (r *reader) mail() Mail {
 	m.User, _ = r.text(user)
 	if m.User != "" && m.Encryption == MailNone {
 		r.fail("%s: the password would be sent without encryption, see %s", user, encryption)
+	}
+	if m.User != "" {
+		if m.PasswordFile = r.values[password]; m.PasswordFile == "" {
+			r.fail("%s: not set, but %s is", password, user)
+		}
 	}
 	if m.From, ok = r.text(from); !ok {
 		if _, given := r.values[from]; !given && r.values[from+fileSuffix] == "" {

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Serves a whole installation on the given port until it is asked to stop: bin/gopura, the image of the sign-in engine and
-# an empty database, behind the proxy, and a mail server that keeps every message. The four ports after it are used too. For
-# the browser tests.
+# an empty database, behind the proxy, and a mail server that keeps every message. The four ports after it and the
+# sixth are used too. For the browser tests.
 set -euo pipefail
-port=$1
+port=$1 smtp=$(($1 + 6))
 cd "$(dirname "$0")/.."
 
 work=$(mktemp -d)
@@ -86,10 +86,13 @@ database="$address/gopura?sslmode=disable"
 # A clean environment: the program refuses unknown settings, and the ones of the developer must not count.
 env -i GOPURA_DATABASE_URL="postgres://gopura@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/owner" \
   bin/gopura migrate >&2
-docker_step run --detach --name "$name-mail" --network "$name" --network-alias mail --env MP_DISABLE_VERSION_CHECK=true \
-  --publish "127.0.0.1:$((port + 4)):8025" "$(sed -n 's/^ *image: \(axllent\/mailpit:\)/\1/p' scripts/dev/compose.yaml)"
 docker_step run --detach --name "$name-engine" --network "$name" --publish "127.0.0.1:$((port + 1)):8080" \
+  --publish "127.0.0.1:$((port + 4)):8025" --publish "127.0.0.1:$smtp:$smtp" \
   --volume "$work/keycloak.conf:/opt/keycloak/conf/keycloak.conf:ro" gopura-keycloak:local
+# In the network of the engine, so that the engine and the portal reach it at the same address: 127.0.0.1.
+docker_step run --detach --name "$name-mail" --network "container:$name-engine" --env MP_DISABLE_VERSION_CHECK=true \
+  --env "MP_SMTP_BIND_ADDR=0.0.0.0:$smtp" \
+  "$(sed -n 's/^ *image: \(axllent\/mailpit:\)/\1/p' scripts/dev/compose.yaml)"
 until_works "$name-engine" curl --disable --noproxy '*' --fail --silent "http://127.0.0.1:$((port + 1))/realms/master"
 
 env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PASSWORD_FILE="$work/app" \
@@ -97,7 +100,7 @@ env -i GOPURA_DATABASE_URL="postgres://gopura_app@$database" GOPURA_DATABASE_PAS
   GOPURA_KEYCLOAK_SETUP_SECRET_FILE="$work/setup" \
   GOPURA_ADMINISTRATOR_USERNAME=first GOPURA_ADMINISTRATOR_GIVEN_NAME=Dóra GOPURA_ADMINISTRATOR_FAMILY_NAME=Nagy \
   GOPURA_ADMINISTRATOR_EMAIL=first@example.org GOPURA_ADMINISTRATOR_PASSWORD_FILE="$work/administrator" \
-  GOPURA_MAIL_HOST=mail GOPURA_MAIL_PORT=1025 GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
+  GOPURA_MAIL_HOST=127.0.0.1 GOPURA_MAIL_PORT=$smtp GOPURA_MAIL_ENCRYPTION=none GOPURA_MAIL_FROM=gopura@example.org \
   GOPURA_LISTEN="127.0.0.1:$((port + 2))" GOPURA_INTERNAL_LISTEN="127.0.0.1:$((port + 3))" bin/gopura serve \
   > >(tee "$work/portal" >&2) 2>&1 &
 programs+=($!)

@@ -12,7 +12,7 @@ import { administratorSession, fillIn, person } from "./people";
 import { expect, test } from "./test";
 
 // The five ports before it belong to scripts/serve-for-e2e.sh.
-const address = `http://localhost:${String(Number(process.env["E2E_PORT"] ?? "38481") + 5)}`;
+const address = `http://localhost:${String(Number(process.env["E2E_PORT"] ?? "28481") + 5)}`;
 
 /** How long the application believes the roles that it has seen. */
 const session = 8_000;

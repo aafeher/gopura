@@ -11,6 +11,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/aafeher/gopura/internal/keycloak"
+	"github.com/aafeher/gopura/internal/mail"
 	"github.com/aafeher/gopura/internal/store"
 )
 
@@ -44,12 +45,24 @@ type Memberships interface {
 	HasJoined(ctx context.Context, assignmentID string, now time.Time) error
 }
 
+// Notices is what the jobs need from the database to write messages.
+type Notices interface {
+	Notice(ctx context.Context, job store.NoticeJob) (notice store.Notice, needed bool, err error)
+}
+
+// Mail sends a message.
+type Mail interface {
+	Send(ctx context.Context, message mail.Message) error
+	Language(chosen string) string
+}
+
 // Start does the jobs in the background until the context ends. Wait returns when the last one has stopped.
-func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine) (wait func(), err error) {
+func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine, sender Mail) (wait func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
+	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender})
 	return db.Work(ctx, logger, workers)
 }
 

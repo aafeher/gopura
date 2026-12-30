@@ -61,8 +61,9 @@ The image of the portal is built with the same tools and the same task: `deploy/
 | 8005 | Database                       | Container                   | Start again                                         |
 | 8006 | E-mails                        | Container                   |                                                     |
 | 8007 | Example application            | Go program on your computer | Start again                                         |
+| 8008 | Mail server                    | Container                   |                                                     |
 
-- `GOPURA_DEV_PORT` moves all eight ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
+- `GOPURA_DEV_PORT` moves all nine ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
 - Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
 - Sign in as `jane`, who is an administrator. The start password is in `.dev/passwords/jane`.
 - The first start adds demo data: people, their manager, and applications. `anna`, `ben`, `chloe` and `martin` can sign in, with the start password in `.dev/passwords/demo`. `scripts/dev/demo/demo.go` says who has which role. Whatever you change stays, also after the next start. People and applications that were there before stay as they are.
@@ -157,7 +158,7 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
 - They are signed in as one person that `web/e2e/prepare.ts` creates. For the pages of administrators there is a second session, the one of the first administrator. A test that signs out uses a person of its own. All of them have the same authenticator app, and there a code works more than once.
-- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 38481 to 38485, and 38486 for the [example application](../examples/app/README.md). `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
+- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 28481 to 28485 and 28487, and 28486 for the [example application](../examples/app/README.md). `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
 - `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.
 - A browser test waits until the page is ready before it presses something. A visible button is not enough: its script can still be on the way, and then the click is lost. On the sign-in pages wait for the load, in the portal for the title inside of `#content`.

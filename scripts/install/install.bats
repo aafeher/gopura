@@ -32,6 +32,9 @@ setup_file() {
   # From the section "An authority of your own" of the guide, like "install" below.
   cat >compose.override.yaml <<'EOF'
 services:
+  gopura:
+    volumes:
+      - ./secrets/authority.pem:/etc/ssl/certs/authority.pem:ro
   keycloak:
     volumes:
       - ./secrets/authority.pem:/opt/keycloak/conf/truststores/authority.pem:ro
@@ -136,6 +139,8 @@ session_is() { [ "$(browse --no-fail --output /dev/null --write-out '%{http_code
 
 mails() { curl --silent --fail "http://$(docker port "$mail" 8025/tcp)/api/v1/messages"; }
 
+arrived() { [[ $(mails) == *"\"Address\":\"$1\""* ]]; }
+
 # Runs SQL as the superuser of the database.
 sql() { docker compose exec -T postgres psql --username postgres --dbname gopura --no-align --tuples-only --command "$1"; }
 
@@ -216,6 +221,25 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
     created_timestamp, not_before) select person, person || '@gopura.test', person || '@gopura.test', true, true, id,
     person, 0, 0
     from realm, (values ('anna'), ('bela')) as people (person) where name = 'gopura'"
+  # A request that waits for Kata, and the job that tells her.
+  sql "with person as (
+      insert into person (keycloak_user_id, username, email, display_name, status)
+      select name, name, name || '@gopura.test', name, 'active' from unnest(array['kata', 'imre']) as name returning id, username
+    ), application as (
+      insert into application (key, name, url, connection, owner_id)
+      select 'wiki', '{\"en\": \"Wiki\"}', 'https://wiki.test/', 'manual', id from person where username = 'kata' returning id
+    ), role as (
+      insert into role (application_id, key, name) select id, 'reader', '{\"en\": \"Reader\"}' from application returning id
+    ), step as (
+      insert into approval_step (role_id, position, approver_kind) select id, 1, 'application_owner' from role
+    ), request as (
+      insert into access_request (requester_id, subject_id, role_id, reason, valid_until)
+      select person.id, person.id, role.id, 'Work', '2099-12-31' from person, role where username = 'imre' returning id
+    )
+    insert into river_job (args, kind, max_attempts, queue)
+    select jsonb_build_object('notice', 'requested', 'request_id', request.id, 'person_id', person.id), 'notice', 84, 'mail'
+    from request, person where username = 'kata'"
+  wait_until 30 logged '"a message could not be sent'
   forget_password anna
   [[ $(docker compose logs keycloak) == *AuthenticationFailedException* ]]
   [[ $(mails) == *'"total":0'* ]]
@@ -224,7 +248,13 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   echo "right-password" >"$BATS_TEST_TMPDIR/password"
   ./setup.sh --mail-password-file "$BATS_TEST_TMPDIR/password" </dev/null
   forget_password bela
-  [[ $(mails) == *'"total":1'*'"Address":"gopura@gopura.test"'* ]]
+  [[ $(mails) == *'"Address":"bela@gopura.test"'* ]]
+  # The portal reads the password for every message, and tries again by itself.
+  sql "update river_job set scheduled_at = now() where kind = 'notice'"
+  wait_until 60 arrived kata@gopura.test
+  [[ $(mails) == *'"total":2'*'"Subject":"imre hozzáférést igényel: Wiki"'* ]]
+  sql "delete from access_request; delete from approval_step; delete from role; delete from application;
+    delete from person where username in ('kata', 'imre')"
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
 }
 
@@ -404,7 +434,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   diff "$BATS_TEST_TMPDIR/secrets" - <<'EOF'
 databases: database-app database-keycloak database-owner database-postgres
 emergency: keycloak.conf mail-password
-gopura: administrator-password database-app keycloak-setup portal-key
+gopura: administrator-password authority.pem database-app keycloak-setup mail-password portal-key
 keycloak: authority.pem keycloak.conf mail-password
 migrate: database-owner
 postgres: database-postgres

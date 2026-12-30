@@ -15,6 +15,7 @@ import (
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/jobs"
 	"github.com/aafeher/gopura/internal/keycloak"
+	"github.com/aafeher/gopura/internal/mail"
 	"github.com/aafeher/gopura/internal/secret"
 	"github.com/aafeher/gopura/internal/store"
 	"github.com/aafeher/gopura/internal/ui"
@@ -59,6 +60,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	sender, err := mail.New(cfg.Mail, cfg.URL, cfg.Language)
+	if err != nil {
+		return err
+	}
 	sessions := api.NewSessions(logger, db, engine, box)
 	routes := api.New(logger, sessions, api.NewPeople(logger, db, engine, cfg.Mail.Host != ""),
 		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone))
@@ -92,7 +97,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		cancel()
 		background.Wait()
 	}()
-	wait, err := jobs.Start(working, logger, db, engine)
+	wait, err := jobs.Start(working, logger, db, engine, sender)
 	if err != nil {
 		s.close()
 		return err

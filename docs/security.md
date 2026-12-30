@@ -92,7 +92,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 - Runs as an ordinary user, read-only file system, no capabilities, `no-new-privileges`.
 - `gopura` image without shell or package manager.
-- E-mails go only over an encrypted connection with a checked certificate, unless the installation chooses `none`. A password is never sent without encryption.
+- E-mails go only over an encrypted connection with a checked certificate, unless the installation chooses `none`. A password is never sent without encryption. A message about a request names the person, the application, the role and the last day. The reason and the comment are only in the portal.
 - Separate networks: the proxy cannot reach the database. Only the proxy has ports on the server, normally 80 and 443. [Emergency access](#emergency-access) opens one more, for the server itself.
 - Traffic between services on one server stays on internal networks. Between servers it is always TLS.
 - Secrets are mounted as files, not passed as environment variables. There are two exceptions: the repair in [operations](operations.md#the-portal-is-refused) and the password of the [emergency administrator](#emergency-access). Both secrets are useless again afterwards, and only who may use Docker can see them. The sign-in engine reads them from its configuration file. Each container gets only its own. On the server only the owner of the installation may enter the folder.

@@ -178,6 +178,10 @@ function read(): Input {
   const root = new URL("../../", import.meta.url);
   const text = (path: string) => readFileSync(new URL(path, root), "utf8");
   const list = (path: string) => readdirSync(new URL(path, root));
+  const folders = (path: string) =>
+    readdirSync(new URL(path, root), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => name);
 
   const parse = (path: string): unknown => {
     try {
@@ -188,7 +192,7 @@ function read(): Input {
   };
 
   const locales = Object.fromEntries(
-    list("locales").map((language) => [
+    folders("locales").map((language) => [
       language,
       Object.fromEntries(
         // A folder can hold a glossary too.

@@ -97,12 +97,13 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		if role.Held {
 			return ErrAlreadyHeld
 		}
+		request := access.Request{
+			RequesterID: requesterID, SubjectID: wanted.SubjectID, ApproverKind: role.ApproverKind,
+			Manager: approver(role.ManagerID, role.ManagerActive), Owner: approver(role.OwnerID, role.OwnerActive),
+			Chosen: approver(role.ChosenID, role.ChosenActive),
+		}
 		if err := (access.Wish{
-			Request: access.Request{
-				RequesterID: requesterID, SubjectID: wanted.SubjectID, ApproverKind: role.ApproverKind,
-				Manager: approver(role.ManagerID, role.ManagerActive), Owner: approver(role.OwnerID, role.OwnerActive),
-				Chosen: approver(role.ChosenID, role.ChosenActive),
-			},
+			Request:     request,
 			Requestable: role.Requestable, MaxDays: role.MaxDays, Today: today, LastDay: wanted.LastDay,
 			OtherAdministrator: role.OtherAdministrator,
 		}).Check(); err != nil {
@@ -113,12 +114,15 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}); err != nil {
 			return err
 		}
-		return addEvent(ctx, queries, event{
+		if err := addEvent(ctx, queries, event{
 			at: now, actorID: &requesterID, action: "request.added", objectType: "access_request", objectID: id,
 			after: map[string]any{
 				"subject_id": wanted.SubjectID, "role_id": wanted.RoleID, "valid_until": wanted.LastDay.Format(time.DateOnly),
 			},
-		})
+		}); err != nil {
+			return err
+		}
+		return s.tellDeciders(ctx, tx, id, request.Decider(), requesterID, wanted.SubjectID)
 	})
 	if violates(err, "access_request_pending") {
 		return "", ErrAlreadyRequested
@@ -315,8 +319,14 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: request.ID, Status: status, Now: now}); err != nil {
 			return err
 		}
-		if err := addEvent(ctx, queries, entry); err != nil || !wanted.Approve {
+		if err := addEvent(ctx, queries, entry); err != nil {
 			return err
+		}
+		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeDecided, RequestID: request.ID, PersonID: request.RequesterID}); err != nil {
+			return err
+		}
+		if !wanted.Approve {
+			return nil
 		}
 		return s.assign(ctx, tx, request, actorID, today, now)
 	})
