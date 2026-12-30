@@ -332,6 +332,16 @@ func TestAnAccountThatNobodyNotedIsDisabledToo(t *testing.T) {
 	}
 }
 
+// While an administrator sends an invitation again, the new account is there before it is noted. If the job noted it, the
+// administrator would be refused, and no mail would go out.
+func TestTheAccountOfSomebodyInvitedIsNotedByWhoeverSendsTheInvitation(t *testing.T) {
+	people := &fakePeople{person: personWith("invited", "gone")}
+	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{keycloak.ErrNoAccount}, found: "new"}
+	if err := work(t, people, engine); err != nil || people.person.KeycloakUserID != "gone" {
+		t.Errorf("the job noted the account %q, %v", people.person.KeycloakUserID, err)
+	}
+}
+
 func TestThePausesStayShort(t *testing.T) {
 	for attempt, want := range map[int]time.Duration{0: time.Second, 1: time.Second, 4: 8 * time.Second, 10: longestPause, 32767: longestPause} {
 		if got := pauseAfter(attempt); got != want {
