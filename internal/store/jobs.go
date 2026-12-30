@@ -19,6 +19,9 @@ const (
 	rescueAfter = 2 * jobTimeout
 )
 
+// CheckpointPatience is how long the check of the whole log may take.
+const CheckpointPatience = 10 * time.Minute
+
 // AccountJob brings the account of a person in the sign-in engine to what the portal says. It holds no wish of its own:
 // whoever does it reads the person, so the order of several jobs does not matter.
 type AccountJob struct {
@@ -66,6 +69,17 @@ func (ExpiryJob) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: untilItSucceeds.MaxAttempts, UniqueOpts: onlyOne.UniqueOpts}
 }
 
+// CheckpointJob checks and signs what is new in the log.
+type CheckpointJob struct{}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (CheckpointJob) Kind() string { return "checkpoint" }
+
+// InsertOpts lets a job that fails go after a few attempts. The next hour brings another one.
+func (CheckpointJob) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: onlyOne.UniqueOpts}
+}
+
 // quarterly is at every quarter of an hour. In every time zone a day ends at one of them.
 type quarterly struct{}
 
@@ -97,10 +111,11 @@ func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Wo
 		Logger:  slog.New(warnings{logger.Handler()}),
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}, mailQueue: {MaxWorkers: 2}},
 		Workers: workers,
-		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(quarterly{}, func() (river.JobArgs, *river.InsertOpts) {
-			return ExpiryJob{}, nil
-			// At the start too: the portal may have been down for days.
-		}, &river.PeriodicJobOpts{RunOnStart: true})},
+		// At the start too: the portal may have been down for days.
+		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(quarterly{}, func() (river.JobArgs, *river.InsertOpts) { return ExpiryJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
+			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return CheckpointJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
+		},
 		JobTimeout:           jobTimeout,
 		RescueStuckJobsAfter: rescueAfter,
 		ErrorHandler:         panics{logger},

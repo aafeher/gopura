@@ -154,3 +154,8 @@ The sign-in engine could refuse them itself, but only with a sign-in flow of its
 
 The engine needs the secret to check it, so a copy in the portal would only be a second place from which it can be stolen.
 **Consequence:** the portal has to ask the engine whenever an administrator wants to see the secret, and cannot show it while the engine is down.
+
+### D-32 The database adds the chain, and the portal checks it
+
+The chain must have the order in which the transactions end, and only the database knows that. If the portal added the links, every change of access would have to wait for the one before it from its first step on.
+**Consequence:** the database adds the link as the last step of the transaction, with rights that the running portal does not have. Both know how an entry becomes text, and a test compares them. The check never asks the database for that text, because whoever owns it could change the answer. The owner can still make a whole new chain, so the signatures count only together with [lines that are kept elsewhere](operations.md#check-the-log).

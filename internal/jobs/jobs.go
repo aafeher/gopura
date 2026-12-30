@@ -4,6 +4,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/aafeher/gopura/internal/access"
+	"github.com/aafeher/gopura/internal/audit"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/mail"
 	"github.com/aafeher/gopura/internal/store"
@@ -52,6 +54,12 @@ type Expiry interface {
 	Expire(ctx context.Context, today, now time.Time) error
 }
 
+// Log is what the jobs need from the database to sign the log.
+type Log interface {
+	CheckLog(ctx context.Context, checkpoint func(audit.Checkpoint) error, see func(audit.End) error) (audit.End, error)
+	AddCheckpoint(ctx context.Context, checkpoint audit.Checkpoint) error
+}
+
 // Notices is what the jobs need from the database to write messages.
 type Notices interface {
 	Notice(ctx context.Context, job store.NoticeJob) (notice store.Notice, needed bool, err error)
@@ -65,13 +73,14 @@ type Mail interface {
 
 // Start does the jobs in the background until the context ends. Wait returns when the last one has stopped. A day ends in the
 // time zone of the organization.
-func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine, sender Mail, zone *time.Location) (wait func(), err error) {
+func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine, sender Mail, signer *audit.Signer, zone *time.Location) (wait func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
+	river.AddWorker(workers, &checkpointWorker{logger: logger, log: db, signer: signer})
 	return db.Work(ctx, logger, workers)
 }
 
@@ -270,4 +279,65 @@ func (w *expiryWorker) Work(ctx context.Context, job *river.Job[store.ExpiryJob]
 // NextRetry is called by the queue.
 func (w *expiryWorker) NextRetry(job *river.Job[store.ExpiryJob]) time.Time {
 	return time.Now().Add(pauseAfter(job.Attempt))
+}
+
+// checkpointWorker signs the log.
+type checkpointWorker struct {
+	river.WorkerDefaults[store.CheckpointJob]
+	logger *slog.Logger
+	log    Log
+	signer *audit.Signer
+}
+
+// Timeout is longer than for the other jobs: a log with a million entries takes a while.
+func (w *checkpointWorker) Timeout(*river.Job[store.CheckpointJob]) time.Duration {
+	return store.CheckpointPatience
+}
+
+// Work is called by the queue.
+func (w *checkpointWorker) Work(ctx context.Context, job *river.Job[store.CheckpointJob]) error {
+	err := w.sign(ctx)
+	switch {
+	case errors.Is(err, audit.ErrBroken):
+		w.logger.Error("the log of what happened was changed in the database. Nothing is signed any more.", "error", err)
+		return nil // Another attempt finds the same. The next hour reports it again.
+	case err != nil && !errors.Is(err, context.Canceled): // The portal stops, and does it again after the start.
+		w.logger.Warn("the log of what happened could not be signed.", "attempt", job.Attempt, "error", err)
+	}
+	return err
+}
+
+// sign checks the whole log, and signs where it ends if something is new.
+func (w *checkpointWorker) sign(ctx context.Context) error {
+	var last audit.Checkpoint
+	foreign := 0
+	end, err := w.log.CheckLog(ctx, func(c audit.Checkpoint) error {
+		own, err := w.signer.Check(c)
+		if own {
+			last = c
+		} else {
+			foreign++
+		}
+		return err
+	}, nil)
+	if err != nil {
+		return err
+	}
+	if foreign > 0 && last.Position == 0 {
+		// Only once, because now there will be an own one.
+		w.logger.Warn("the log of what happened was signed with another key. If nobody has replaced the key of this installation, "+
+			"somebody has changed the log.", "signatures", foreign)
+	}
+	if end.Position == last.Position {
+		return nil
+	}
+	next := w.signer.Sign(end, time.Now())
+	if err := w.log.AddCheckpoint(ctx, next); err != nil {
+		return err
+	}
+	// Whoever keeps this line elsewhere can prove later that nobody has made a new chain. The previous position shows whether
+	// signatures have disappeared: it is the position of the line before this one.
+	w.logger.Info("the log of what happened is signed", "position", next.Position, "hash", hex.EncodeToString(next.Hash),
+		"at", next.At.Format(time.RFC3339), "key", next.KeyID, "signature", hex.EncodeToString(next.Signature), "previous", last.Position)
+	return nil
 }
