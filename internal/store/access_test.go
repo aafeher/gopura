@@ -370,7 +370,11 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 	if none, err := s.Membership(t.Context(), max, held[0].RoleID); err != nil || none.AssignmentID != "" {
 		t.Errorf("membership of somebody without the role = %+v, %v", none, err)
 	}
-	if err := s.HasJoined(t.Context(), held[0].ID, begin); err != nil {
+	known, err := s.Membership(t.Context(), john, held[0].RoleID)
+	if err != nil || len(known.OpenItems) != 1 {
+		t.Fatalf("membership = %+v, %v", known, err)
+	}
+	if err := s.ArePassedOn(t.Context(), known.OpenItems, begin); err != nil {
 		t.Fatal(err)
 	}
 	if held, err := s.AssignmentsOf(t.Context(), john); err != nil || !held[0].Ready {
@@ -656,5 +660,123 @@ func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
 	change(t, db, "update person set status = 'left', former_status = status where id = $1", john)
 	if needed(NoticeDecided, john) {
 		t.Error("somebody who has left is told")
+	}
+}
+
+// held is asked, with John's request approved: he has the role until today.AddDate(0, 0, 30).
+func held(t *testing.T) (db storetest.Database, s *Store, jane, john, assignment string) {
+	t.Helper()
+	db, s, jane, john, _, request := asked(t)
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+		t.Fatal(err)
+	}
+	change(t, db, "delete from river_job")
+	return db, s, jane, john, list(t, db, "select id::text from assignment")
+}
+
+func TestAnAccessLastsUntilItsLastDayIsOver(t *testing.T) {
+	db, s, _, john, id := held(t)
+	const ended = `select concat_ws(' ', ended_at is not null, end_reason, (select count(*) from work_item where kind = 'keycloak_remove'),
+		(select count(*) from river_job), (select count(*) from audit_event where action = 'access.ended')) from assignment`
+	if err := s.Expire(t.Context(), today.AddDate(0, 0, 30), begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, ended); got != "f 0 0 0" {
+		t.Errorf("on the last day = %s", got)
+	}
+	for range 2 {
+		if err := s.Expire(t.Context(), today.AddDate(0, 0, 31), begin); err != nil {
+			t.Fatal(err)
+		}
+		if got := list(t, db, ended); got != "t expired 1 1 1" {
+			t.Errorf("after the last day = %s", got)
+		}
+	}
+	role := list(t, db, "select role_id::text from assignment")
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "access.ended assignment "+id+" {") || !strings.Contains(entry, `"person_id": "`+john) ||
+		!strings.Contains(entry, `"reason": "expired"`) {
+		t.Errorf("log = %s", entry)
+	}
+	if job := list(t, db, "select concat_ws(' ', kind, args->>'person_id', args->>'role_id') from river_job"); job != "membership "+john+" "+role {
+		t.Errorf("job = %s", job)
+	}
+	if has, err := s.AssignmentsOf(t.Context(), john); err != nil || len(has) != 0 {
+		t.Errorf("assignments = %+v, %v", has, err)
+	}
+	membership, err := s.Membership(t.Context(), john, role)
+	if err != nil || membership.AssignmentID != "" || len(membership.OpenItems) != 2 {
+		t.Errorf("membership = %+v, %v", membership, err)
+	}
+	if err := s.ArePassedOn(t.Context(), membership.OpenItems, begin); err != nil {
+		t.Fatal(err)
+	}
+	if open := list(t, db, "select kind from work_item where status = 'open'"); open != "" {
+		t.Errorf("still open: %s", open)
+	}
+	if _, err := storetest.Connect(t, db.App).Exec(t.Context(), "update assignment set ended_at = null, end_reason = null"); err == nil {
+		t.Error("an access that has ended can begin again")
+	}
+}
+
+func TestTheEndAndItsEntryBelongTogether(t *testing.T) {
+	db, s, _, john, _ := held(t)
+	for _, table := range []string{"audit_event", "river_job", "work_item"} {
+		change(t, db, "revoke insert on "+table+" from gopura_app")
+		if err := s.Expire(t.Context(), today.AddDate(1, 0, 0), begin); err == nil {
+			t.Errorf("without %s it ends all the same", table)
+		}
+		change(t, db, "grant insert on "+table+" to gopura_app")
+	}
+	if has, err := s.AssignmentsOf(t.Context(), john); err != nil || len(has) != 1 {
+		t.Errorf("assignments = %+v, %v", has, err)
+	}
+}
+
+func TestManyCanEndOnOneDay(t *testing.T) {
+	db, s, _, _, _ := held(t)
+	change(t, db, `with people as (
+			insert into person (keycloak_user_id, username, display_name) select 'many-' || n, 'many-' || n, 'Many' from generate_series(1, $1::int) n returning id
+		), requests as (
+			insert into access_request (requester_id, subject_id, role_id, reason, valid_until, status, closed_at)
+			select p.id, p.id, g.role_id, 'Work', g.valid_until, 'approved', now() from people p, assignment g returning *
+		)
+		insert into assignment (person_id, role_id, request_id, valid_from, valid_until)
+		select subject_id, role_id, id, now(), valid_until from requests`, 2*expireAtOnce-1)
+	if err := s.Expire(t.Context(), today.AddDate(1, 0, 0), begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, "select count(*)::text from assignment where ended_at is null"); got != "0" {
+		t.Errorf("%s are left", got)
+	}
+}
+
+func TestARequestThatNobodyCanApproveAnyMoreIsClosed(t *testing.T) {
+	db, s, _, _, _, request := asked(t)
+	if err := s.Expire(t.Context(), today.AddDate(0, 0, 30), begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, "select status from access_request"); got != RequestPending {
+		t.Errorf("on the last day it is %s", got)
+	}
+	if err := s.Expire(t.Context(), today.AddDate(0, 0, 31), begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, "select status from access_request"); got != "cancelled" {
+		t.Errorf("afterwards it is %s", got)
+	}
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "request.cancelled access_request "+request+" {") {
+		t.Errorf("log = %s", entry)
+	}
+}
+
+func TestExpiryRunsAtEveryQuarterOfAnHour(t *testing.T) {
+	for now, want := range map[string]string{"2027-01-04T22:59:59Z": "2027-01-04T23:00:00Z", "2027-01-04T23:00:00Z": "2027-01-04T23:15:00Z"} {
+		at, err := time.Parse(time.RFC3339, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := (quarterly{}).Next(at).Format(time.RFC3339); got != want {
+			t.Errorf("after %s it is %s, want %s", now, got, want)
+		}
 	}
 }

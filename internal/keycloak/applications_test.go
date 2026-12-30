@@ -496,3 +496,38 @@ func TestTwoJobsForANewApplicationDoNotDisturbEachOther(t *testing.T) {
 	}
 	setUp(t, s, wiki())
 }
+
+func TestWhoeverLosesARoleIsSignedOutEverywhere(t *testing.T) {
+	s, a, jane := withJane(t)
+	w := wiki()
+	setUp(t, s, w)
+	lost, kept := w.Roles[0], w.Roles[1]
+	for _, role := range []Role{lost, kept} {
+		if err := s.JoinRole(t.Context(), jane, w.Key, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	person := signInJane(t, s)
+	if err := s.LeaveRole(t.Context(), jane, w.Key, Role{ID: "another", Key: lost.Key}); !errors.Is(err, ErrForeign) {
+		t.Errorf("a role with another ID: %v, want ErrForeign", err)
+	}
+	if err := s.LeaveRole(t.Context(), shopID, w.Key, lost); !errors.Is(err, ErrNoAccount) {
+		t.Errorf("without an account: %v, want ErrNoAccount", err)
+	}
+	if _, err := s.RenewSession(t.Context(), person.RefreshToken.Reveal()); err != nil {
+		t.Errorf("her session ends although she has lost nothing: %v", err)
+	}
+	for range 2 { // It can be repeated.
+		if err := s.LeaveRole(t.Context(), jane, w.Key, lost); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sessions []object
+	do(t, a, http.MethodGet, users+"/"+jane+"/sessions", nil, &sessions)
+	if len(sessions) != 0 {
+		t.Errorf("%d sessions are open", len(sessions))
+	}
+	if _, claims := tokensAt(t, s, a, w); !slices.Equal(rolesIn(claims[0]), []string{kept.Key}) {
+		t.Errorf("the token has the roles %v, want only %s", rolesIn(claims[0]), kept.Key)
+	}
+}

@@ -33,10 +33,18 @@ type fakeEngine struct {
 	lost     error
 	// Set up so far.
 	applications []keycloak.Application
-	joined       []string
+	joined, left []string
 }
 
 func (f *fakeEngine) JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error {
+	return f.move(ctx, &f.joined, userID+" "+applicationKey+" "+role.ID+" "+role.Key)
+}
+
+func (f *fakeEngine) LeaveRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error {
+	return f.move(ctx, &f.left, userID+" "+applicationKey+" "+role.ID+" "+role.Key)
+}
+
+func (f *fakeEngine) move(ctx context.Context, moves *[]string, who string) error {
 	if _, ok := ctx.Deadline(); !ok {
 		return errors.New("it could take forever")
 	}
@@ -47,7 +55,7 @@ func (f *fakeEngine) JoinRole(ctx context.Context, userID, applicationKey string
 		f.failures = f.failures[1:]
 		return err
 	}
-	f.joined = append(f.joined, userID+" "+applicationKey+" "+role.ID+" "+role.Key)
+	*moves = append(*moves, who)
 	return nil
 }
 
@@ -197,7 +205,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	engine := &fakeEngine{failures: []error{errors.New("engine is down"), errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{})
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +229,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 
 // Nothing is lost if the engine is down at the moment of an approval.
 func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
-	_, db := opened(t)
+	base, db := opened(t)
 	admin, anna := signedIn(t, db, "admin"), signedIn(t, db, "anna")
 	id, err := db.AddApplication(t.Context(), store.NewApplication{
 		Key: "wiki", ApplicationSettings: store.ApplicationSettings{
@@ -262,7 +270,7 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	sender := &fakeMail{failures: []error{errors.New("mail server is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, sender)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, sender, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,6 +279,27 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	eventually(t, "anna is told", func() bool { return len(sender.sent()) == 1 && sender.sent()[0].Text == "approved" })
 	cancel()
 	wait()
+
+	// Days later the portal starts again, and the engine is down once more.
+	if _, err := storetest.Connect(t, base.Owner).Exec(t.Context(), "update assignment set valid_until = $1", today.AddDate(0, 0, -1)); err != nil {
+		t.Fatal(err)
+	}
+	engine.failures = []error{down}
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	if wait, err = Start(ctx, slog.New(slog.DiscardHandler), db, engine, sender, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the role is taken away", func() bool {
+		engine.mu.Lock()
+		defer engine.mu.Unlock()
+		return len(engine.left) == 1
+	})
+	cancel()
+	wait()
+	if held, err := db.AssignmentsOf(t.Context(), anna); err != nil || len(held) != 0 {
+		t.Errorf("assignments = %+v, %v", held, err)
+	}
 	if want := []string{"engine-anna wiki " + role + " viewer"}; !slices.Equal(engine.joined, want) {
 		t.Errorf("joined %v, want %v", engine.joined, want)
 	}
@@ -279,23 +308,60 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	}
 }
 
-// fakeMemberships says that nobody has the role.
-type fakeMemberships struct{ t *testing.T }
-
-func (fakeMemberships) Membership(context.Context, string, string) (store.Membership, error) {
-	return store.Membership{KeycloakUserID: "engine-anna", ApplicationKey: "wiki", RoleKey: "viewer"}, nil
+// fakeMemberships answers one after the other, and then always the same.
+type fakeMemberships struct {
+	answers []store.Membership
+	settled []string
 }
 
-func (f fakeMemberships) HasJoined(context.Context, string, time.Time) error {
-	f.t.Error("somebody without the role has joined")
+func (f *fakeMemberships) Membership(context.Context, string, string) (store.Membership, error) {
+	answer := f.answers[0]
+	if len(f.answers) > 1 {
+		f.answers = f.answers[1:]
+	}
+	answer.KeycloakUserID, answer.ApplicationKey, answer.RoleKey = "engine-anna", "wiki", "viewer"
+	return answer, nil
+}
+
+func (f *fakeMemberships) ArePassedOn(_ context.Context, items []string, _ time.Time) error {
+	f.settled = append(f.settled, items...)
 	return nil
 }
 
-func TestNobodyJoinsWithoutAnAssignment(t *testing.T) {
-	engine := &fakeEngine{}
-	w := &membershipWorker{logger: slog.New(slog.DiscardHandler), memberships: fakeMemberships{t}, engine: engine}
-	if err := w.join(t.Context(), store.MembershipJob{PersonID: "anna", RoleID: "viewer"}); err != nil || len(engine.joined) != 0 {
-		t.Errorf("joined %v, %v", engine.joined, err)
+func TestTheEngineKnowsWhoHasARole(t *testing.T) {
+	const anna = "engine-anna wiki role viewer"
+	known := func(assignment string, open ...string) store.Membership {
+		return store.Membership{AssignmentID: assignment, OpenItems: open}
+	}
+	for name, test := range map[string]struct {
+		answers               []store.Membership
+		failure               error
+		joined, left, settled []string
+		fails                 bool
+	}{
+		"somebody has it": {answers: []store.Membership{known("1", "add 1")}, joined: []string{anna}, settled: []string{"add 1"}},
+		"it has ended":    {answers: []store.Membership{known("", "remove 1")}, left: []string{anna}, settled: []string{"remove 1"}},
+		"it has ended, and somebody has it again":      {answers: []store.Membership{known("2", "remove 1", "add 2")}, joined: []string{anna}, settled: []string{"remove 1", "add 2"}},
+		"it ends while somebody joins":                 {answers: []store.Membership{known("1", "add 1"), known("", "add 1", "remove 1")}, joined: []string{anna}, left: []string{anna}, settled: []string{"add 1", "remove 1"}},
+		"another job was faster to take it":            {answers: []store.Membership{known("1", "add 1"), known("")}, joined: []string{anna}, left: []string{anna}},
+		"an attempt to join was cut off, and it ended": {answers: []store.Membership{known("")}, left: []string{anna}},
+		"somebody gets it again while it is taken":     {answers: []store.Membership{known("", "remove 1"), known("2", "remove 1", "add 2")}, joined: []string{anna}, left: []string{anna}, settled: []string{"remove 1", "add 2"}},
+		"something new comes up meanwhile":             {answers: []store.Membership{known("", "remove 1"), known("", "remove 1", "remove 2")}, left: []string{anna}, settled: []string{"remove 1"}},
+		"nobody has an account to leave with":          {answers: []store.Membership{known("", "remove 1")}, failure: keycloak.ErrNoAccount, settled: []string{"remove 1"}},
+		"the engine is down when it ends":              {answers: []store.Membership{known("", "remove 1")}, failure: errors.New("engine is down"), fails: true},
+		"nobody has an account to join with":           {answers: []store.Membership{known("1", "add 1")}, failure: keycloak.ErrNoAccount, fails: true},
+	} {
+		engine, memberships := &fakeEngine{}, &fakeMemberships{answers: test.answers}
+		if test.failure != nil {
+			engine.failures = []error{test.failure}
+		}
+		w := &membershipWorker{logger: slog.New(slog.DiscardHandler), memberships: memberships, engine: engine}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		err := w.passOn(ctx, store.MembershipJob{PersonID: "anna", RoleID: "role"})
+		cancel()
+		if (err != nil) != test.fails || !slices.Equal(engine.joined, test.joined) || !slices.Equal(engine.left, test.left) || !slices.Equal(memberships.settled, test.settled) {
+			t.Errorf("%s: joined %q, left %q, noted %q, %v", name, engine.joined, engine.left, memberships.settled, err)
+		}
 	}
 }
 
@@ -316,7 +382,7 @@ func TestAJobWaitsForTheEngine(t *testing.T) {
 	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{})
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}

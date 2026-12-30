@@ -182,7 +182,7 @@ func deactivate(ctx context.Context, queries *generated.Queries, id, actorID str
 		return err
 	}
 	for _, request := range requests {
-		if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, actorID, now)); err != nil {
+		if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, &actorID, now)); err != nil {
 			return err
 		}
 	}

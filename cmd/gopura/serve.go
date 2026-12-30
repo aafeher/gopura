@@ -97,7 +97,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		cancel()
 		background.Wait()
 	}()
-	wait, err := jobs.Start(working, logger, db, engine, sender)
+	wait, err := jobs.Start(working, logger, db, engine, sender, cfg.TimeZone)
 	if err != nil {
 		s.close()
 		return err

@@ -18,7 +18,7 @@
     },
     "status": {
       "approved": "Jóváhagyva",
-      "cancelled": "Visszavonva",
+      "cancelled": "Lezárva",
       "held": "Megvan",
       "pending": "Döntésre vár",
       "rejected": "Elutasítva"
