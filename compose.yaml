@@ -81,6 +81,7 @@ services:
       GOPURA_ADMINISTRATOR_PASSWORD_FILE: /run/secrets/administrator-password
       # Without a value: what is not in .env does not get into the container either.
       GOPURA_LANGUAGE:
+      GOPURA_TIME_ZONE:
       GOPURA_ADMINISTRATOR_USERNAME:
       GOPURA_ADMINISTRATOR_GIVEN_NAME:
       GOPURA_ADMINISTRATOR_FAMILY_NAME:

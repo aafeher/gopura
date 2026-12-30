@@ -15,7 +15,7 @@
 ## Install
 
 1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
-2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). At the end it shows the start password of the administrator.
+2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). At the end it shows the start password of the administrator.
 3. Run `docker compose up --detach --wait`. The first time it builds the images of the portal and of the sign-in engine, which takes a few minutes and needs the internet. It ends when every service is healthy.
 4. Open `https://` and the host name, and sign in with the start password.
 
@@ -25,7 +25,7 @@
 ./setup.sh --host gopura.example.org --certificate own --certificate-file full-chain.pem --key-file key.pem
 ```
 
-Later it also asks for the time zone (M1.6), and shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
+Later it also shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
 
 After an interruption run the same command again. If the very first start is killed in the seconds in which the database is created, the next one can fail. `docker compose logs postgres databases` then says why. As long as the installation has never worked, nothing is lost: run `docker compose down --volumes` and start again.
 
@@ -39,7 +39,7 @@ The portal reads these settings only as long as there has never been an administ
 
 An installation that was made without an administrator, for example an automated one, says so in the log of the portal. Run `./setup.sh` in a terminal, or with the options that begin with `--administrator`, then `docker compose up --detach --wait`.
 
-An installation that is older than these settings needs one run of `./setup.sh` before its next start, because the file with the start password is missing.
+An installation that is older than these settings needs one run of `./setup.sh` before its next start, because the file with the start password is missing. That run also writes the time zone.
 
 ## Everyday commands
 
@@ -86,6 +86,7 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 | `GOPURA_SUBNET`                    | `198.18.71.0/28`   | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
 | `GOPURA_PROXY_USER`                | who ran `setup.sh` | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
 | `GOPURA_LANGUAGE`                  | `en`               | Language for whoever has not chosen one and whose browser asks for none that exists: `en` or `hu`                                                                      |
+| `GOPURA_TIME_ZONE`                 | that of the server | Time zone of the organization, for example `Europe/Budapest`. A day ends when it ends there. `setup.sh` writes it, and without the line it is UTC.                     |
 | `GOPURA_ADMINISTRATOR_USERNAME`    | asked              | User name of the [first administrator](#the-first-administrator): small letters, digits, dots, hyphens, underscores                                                    |
 | `GOPURA_ADMINISTRATOR_GIVEN_NAME`  | asked              | Their given name                                                                                                                                                       |
 | `GOPURA_ADMINISTRATOR_FAMILY_NAME` | asked              | Their family name                                                                                                                                                      |
@@ -116,7 +117,7 @@ The `gopura` program reads its settings from environment variables. Instead of `
 | `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
 | `GOPURA_LOG_LEVEL`                   | `info`                | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
 
-`GOPURA_LANGUAGE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is not among them, because the engine reads it from its own file.
+`GOPURA_LANGUAGE`, `GOPURA_TIME_ZONE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is not among them, because the engine reads it from its own file.
 
 The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 

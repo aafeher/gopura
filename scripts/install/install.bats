@@ -40,7 +40,7 @@ EOF
   printf '%s\n' GOPURA_HTTP_PORT=127.0.0.1:0 GOPURA_HTTPS_PORT=127.0.0.1:0 "GOPURA_SUBNET=$GOPURA_SUBNET" >.env
   ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
     --key-file "$BATS_FILE_TMPDIR/key.pem" --mail-host mail.gopura.test --mail-port 1025 --mail-user gopura \
-    --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test --language hu --administrator-username jane --administrator-given-name Jane \
+    --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test --language hu --time-zone Europe/Budapest --administrator-username jane --administrator-given-name Jane \
     --administrator-family-name "Doe Smith" --administrator-email jane@gopura.test </dev/null
   install -m 644 "$BATS_FILE_TMPDIR/authority.pem" secrets/authority.pem
   # On a server the image is missing and is built. Here an older one may exist.

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFile(t *testing.T, content string) string {
@@ -124,6 +125,9 @@ func TestLoadRefuses(t *testing.T) {
 		"port that is no number": {[]string{"GOPURA_LISTEN=localhost:http"}, "GOPURA_LISTEN"},
 		"port out of range":      {[]string{"GOPURA_INTERNAL_LISTEN=:65536"}, "GOPURA_INTERNAL_LISTEN"},
 		"same address twice":     {[]string{"GOPURA_LISTEN=:80", "GOPURA_INTERNAL_LISTEN=:80"}, "must differ"},
+		"unknown time zone":      {[]string{"GOPURA_TIME_ZONE=Europe/Nowhere"}, "not a time zone"},
+		"zone of the server":     {[]string{"GOPURA_TIME_ZONE=Local"}, "not a time zone"},
+		"zone outside":           {[]string{"GOPURA_TIME_ZONE=../UTC"}, "not a time zone"},
 		"unknown language":       {[]string{"GOPURA_LANGUAGE=de"}, "none of en, hu"},
 		"unknown log level":      {[]string{"GOPURA_LOG_LEVEL=loud"}, "GOPURA_LOG_LEVEL"},
 		"empty value":            {[]string{"GOPURA_LOG_LEVEL="}, "empty"},
@@ -163,7 +167,7 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo, Language: "en"}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo, Language: "en", TimeZone: time.UTC}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}
@@ -175,13 +179,17 @@ func TestLoadValuesAndFiles(t *testing.T) {
 		"GOPURA_INTERNAL_LISTEN_FILE="+writeFile(t, ":81\n"),
 		"GOPURA_LOG_LEVEL=debug",
 		"GOPURA_LANGUAGE=hu",
+		"GOPURA_TIME_ZONE=Europe/Budapest",
 	))
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkDatabase(t, got.Database)
 	checkKeycloak(t, got.Keycloak)
-	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug, Language: "hu"}
+	if zone := got.TimeZone.String(); zone != "Europe/Budapest" {
+		t.Errorf("the time zone is %s", zone)
+	}
+	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "[::]:80", InternalListen: ":81", LogLevel: slog.LevelDebug, Language: "hu", TimeZone: got.TimeZone}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
 	}

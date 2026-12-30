@@ -17,6 +17,7 @@ Prepares an installation. Asks for every answer that is not given as an option.
   --trusted-proxy ADDRESS   with behind-proxy: address or network of the proxy that handles TLS. "local" if it runs on
                             this server, outside of a container
   --language TAG            language for whoever has not chosen one, for example en
+  --time-zone NAME          time zone of the organization, for example Europe/Budapest
   --administrator-username NAME, --administrator-given-name NAME, --administrator-family-name NAME,
   --administrator-email ADDRESS
                             the first administrator. The password for the first sign-in is made by this script.
@@ -35,7 +36,7 @@ fail() {
   exit 1
 }
 
-host="" certificate="" certificate_file="" key_file="" trusted_proxy="" language=""
+host="" certificate="" certificate_file="" key_file="" trusted_proxy="" language="" time_zone=""
 administrator_username="" administrator_given_name="" administrator_family_name="" administrator_email=""
 mail_host="" mail_encryption="" mail_port="" mail_user="" mail_password_file="" mail_from=""
 while (($# > 0)); do
@@ -45,7 +46,7 @@ while (($# > 0)); do
     exit 0
     ;;
   --host | --certificate | --certificate-file | --key-file | --trusted-proxy | --mail-host | --mail-encryption | \
-    --mail-port | --mail-user | --mail-password-file | --mail-from | --language | --administrator-username | \
+    --mail-port | --mail-user | --mail-password-file | --mail-from | --language | --time-zone | --administrator-username | \
     --administrator-given-name | --administrator-family-name | --administrator-email)
     [[ -n ${2:-} ]] || fail "$1 needs a value." "./setup.sh --help lists the options."
     name=${1#--}
@@ -184,6 +185,25 @@ check_language() {
   if [[ ", $languages, " != *", $1, "* || $1 == *,* ]]; then echo "\"$1\" is none of $languages."; fi
 }
 
+check_time_zone() {
+  LC_ALL=C
+  # The folder also holds lists, which are no time zones.
+  local zones=/usr/share/zoneinfo
+  if [[ ! $1 =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || $1 == Local ]] ||
+    [[ -f $zones/UTC && $(head -c 4 "$zones/$1" 2>/dev/null) != TZif ]]; then
+    echo "\"$1\" is not a time zone like Europe/Budapest or UTC."
+  fi
+}
+
+# The time zone of this server, if it says so.
+time_zone_here() {
+  local zone
+  zone=$(readlink /etc/localtime 2>/dev/null || true)
+  zone=${zone##*/zoneinfo/}
+  if [[ -z $zone || $zone == /* || -n $(check_time_zone "$zone") ]]; then zone=UTC; fi
+  echo "$zone"
+}
+
 # The portal and the sign-in engine have the same rules.
 check_username() {
   LC_ALL=C
@@ -295,6 +315,12 @@ fi
 # Nobody is asked in an automated installation that does not name it.
 if [[ ! -t 0 && -z $language && -z $(setting GOPURA_LANGUAGE) ]]; then language=en; fi
 ask language GOPURA_LANGUAGE --language "Default language ($languages)" check_language en
+
+if [[ -z $(setting GOPURA_TIME_ZONE) ]]; then
+  time_zone_usual=$(time_zone_here)
+  if [[ ! -t 0 && -z $time_zone ]]; then time_zone=$time_zone_usual; fi
+fi
+ask time_zone GOPURA_TIME_ZONE --time-zone "Time zone" check_time_zone "${time_zone_usual:-}"
 
 # Like the mail server, the administrator can be added later in an automated installation.
 if [[ -t 0 || -n $administrator_username$administrator_given_name$administrator_family_name$administrator_email ]] ||
@@ -515,6 +541,7 @@ add GOPURA_SUBNET "$subnet" "Network between the services. Change it if your net
   "If its first address is in GOPURA_TRUSTED_PROXY, change it there too."
 add GOPURA_PROXY_USER "$proxy_user" "User and group that own data/proxy and secrets/certificate."
 add GOPURA_LANGUAGE "$language" "Language for whoever has not chosen one: $languages."
+add GOPURA_TIME_ZONE "$time_zone" "Time zone of the organization. Access ends at midnight there."
 new_administrator=no
 if [[ -n $administrator_username && -z $(setting GOPURA_ADMINISTRATOR_USERNAME) ]]; then new_administrator=yes; fi
 add GOPURA_ADMINISTRATOR_USERNAME "$administrator_username" \
