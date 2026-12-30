@@ -170,6 +170,44 @@
     },
     "title": "Applications"
   },
+  "approvals": {
+    "about": "{name}, {role}",
+    "approve": {
+      "action": "Approve",
+      "comment": "Comment (optional)",
+      "done": "Approved",
+      "shortcut": "Approve this request",
+      "title": "Approve the access for {name}?"
+    },
+    "asked": "Requested",
+    "choose": "Choose a request from the list to decide about it.",
+    "commentHelp": "Whoever has asked will read this.",
+    "duration": "Access",
+    "empty": "Nothing waits for your decision.",
+    "failed": "The decision was not sent: {name}",
+    "gone": "This request does not wait for you. It may have been decided or taken back.",
+    "inPlaceOf": "{name} has to decide about it. As an administrator you can decide instead, and the log names both of you.",
+    "next": "Next request in the list",
+    "notFound": "No open request matches the search. Try a part of the name.",
+    "over": "The last day has passed, so this request can only be rejected.",
+    "person": "For whom",
+    "previous": "Previous request in the list",
+    "reject": {
+      "action": "Reject",
+      "comment": "Why?",
+      "commentMissing": "Write in a few words why.",
+      "done": "Rejected",
+      "shortcut": "Reject this request",
+      "title": "Reject the access for {name}?"
+    },
+    "retired": "The application is retired, so this request can only be rejected.",
+    "search": "Search people, applications and roles",
+    "title": "Approvals",
+    "waiting": {
+      "one": "Approvals, {count} open",
+      "other": "Approvals, {count} open"
+    }
+  },
   "commands": {
     "actions": "Actions",
     "description": "Search for a page or an action, then press Enter.",
@@ -196,8 +234,13 @@
     "failed": "That did not work. Select the text and copy it yourself."
   },
   "home": {
-    "empty": "Here you will see what waits for you, what expires soon and which access you have.",
-    "title": "Home"
+    "allWaiting": {
+      "one": "Show all ({count})",
+      "other": "Show all ({count})"
+    },
+    "soon": "Ends soon",
+    "title": "Home",
+    "waiting": "Waits for your decision"
   },
   "list": {
     "again": "Try again",
@@ -375,6 +418,7 @@
   "shortcuts": {
     "description": "Those without Ctrl or ⌘ work while you are not typing.",
     "goAccess": "Go to your access",
+    "goApprovals": "Go to the approvals",
     "goHome": "Go to the home page",
     "goRequest": "Go to requesting access",
     "show": "Show the keyboard shortcuts",

@@ -8,6 +8,13 @@ export function formatTime(time: string): string {
   }).format(new Date(time));
 }
 
+/** The day of a point in time, in the time zone of the browser. */
+export function formatDate(time: string): string {
+  return new Intl.DateTimeFormat(language(), { dateStyle: "medium" }).format(
+    new Date(time),
+  );
+}
+
 /** A calendar day from the API ("2027-03-05"). It is the same day in every time zone. */
 export function formatDay(day: string): string {
   return new Intl.DateTimeFormat(language(), {

@@ -25,6 +25,13 @@ const all = [
     go: () => t("shortcuts.goAccess"),
   },
   {
+    name: "approvals",
+    title: () => t("approvals.title"),
+    icon: "i-lucide-inbox",
+    keys: ["G", "A"],
+    go: () => t("shortcuts.goApprovals"),
+  },
+  {
     name: "people",
     title: () => t("people.title"),
     icon: "i-lucide-users",

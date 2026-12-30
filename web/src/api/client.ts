@@ -55,3 +55,9 @@ export async function contentOf<T>(
     throw error ? new RequestFailed(error) : new Error("no content");
   return data;
 }
+
+/** The same for a call whose answer has no content. */
+export async function done(call: Promise<{ error?: Problem }>): Promise<void> {
+  const { error } = await call;
+  if (error) throw new RequestFailed(error);
+}

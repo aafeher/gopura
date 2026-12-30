@@ -59,18 +59,18 @@ test("the theme follows the system while the page is open", async ({
   );
 });
 
-const purposes = {
-  "en-US": /^Here you will see/,
-  "hu-HU": /^Itt látod majd/,
+const titles = {
+  "en-US": "Home",
+  "hu-HU": "Kezdőlap",
 };
 
-for (const [locale, purpose] of Object.entries(purposes)) {
+for (const [locale, title] of Object.entries(titles)) {
   test.describe(locale, () => {
     test.use({ locale });
 
     test("the page speaks the language of the browser", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByText(purpose)).toBeVisible();
+      await expect(page.locator("#content h1")).toHaveText(title);
       await expect(page.locator("html")).toHaveAttribute(
         "lang",
         locale.slice(0, 2),
@@ -81,7 +81,7 @@ for (const [locale, purpose] of Object.entries(purposes)) {
       test(`no accessibility violation: ${colorScheme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme });
         await page.goto("/");
-        await expect(page.getByText(purpose)).toBeVisible();
+        await expect(page.locator("#content h1")).toHaveText(title);
         const { violations } = await new AxeBuilder({ page }).analyze();
         expect(violations).toEqual([]);
       });
@@ -96,5 +96,5 @@ test("the chosen language comes before the one of the browser", async ({
     localStorage.setItem("language", "hu");
   });
   await page.goto("/");
-  await expect(page.getByText(purposes["hu-HU"])).toBeVisible();
+  await expect(page.locator("#content h1")).toHaveText(titles["hu-HU"]);
 });

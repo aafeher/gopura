@@ -170,6 +170,44 @@
     },
     "title": "Alkalmazások"
   },
+  "approvals": {
+    "about": "{name}, {role}",
+    "approve": {
+      "action": "Jóváhagyás",
+      "comment": "Megjegyzés (nem kötelező)",
+      "done": "Jóváhagyva",
+      "shortcut": "Az igénylés jóváhagyása",
+      "title": "Jóváhagyod a hozzáférést? {name}"
+    },
+    "asked": "Igénylés ideje",
+    "choose": "Válassz egy igénylést a listából, és itt dönthetsz róla.",
+    "commentHelp": "Ezt az igénylő is olvassa.",
+    "duration": "Hozzáférés",
+    "empty": "Nincs igénylés, ami a döntésedre vár.",
+    "failed": "A döntést nem sikerült elküldeni: {name}",
+    "gone": "Ez az igénylés nem a te döntésedre vár. Lehet, hogy már döntöttek róla, vagy visszavonták.",
+    "inPlaceOf": "Erről {name} dönt. Adminisztrátorként dönthetsz helyette, és a napló mindkettőtöket megnevezi.",
+    "next": "A lista következő igénylése",
+    "notFound": "Egy nyitott igénylés sem felel meg a keresésnek. Próbáld a név egy részletével.",
+    "over": "Az utolsó nap elmúlt, ezért ezt az igénylést csak elutasítani lehet.",
+    "person": "Kinek",
+    "previous": "A lista előző igénylése",
+    "reject": {
+      "action": "Elutasítás",
+      "comment": "Miért?",
+      "commentMissing": "Írd le néhány szóban, miért.",
+      "done": "Elutasítva",
+      "shortcut": "Az igénylés elutasítása",
+      "title": "Elutasítod a hozzáférést? {name}"
+    },
+    "retired": "Az alkalmazás ki van vezetve, ezért ezt az igénylést csak elutasítani lehet.",
+    "search": "Keresés név, alkalmazás vagy szerepkör alapján",
+    "title": "Jóváhagyások",
+    "waiting": {
+      "one": "Jóváhagyások, {count} nyitott",
+      "other": "Jóváhagyások, {count} nyitott"
+    }
+  },
   "commands": {
     "actions": "Műveletek",
     "description": "Keress egy oldalt vagy műveletet, majd nyomj Entert.",
@@ -196,8 +234,13 @@
     "failed": "Nem sikerült. Jelöld ki a szöveget, és másold ki kézzel."
   },
   "home": {
-    "empty": "Itt látod majd, mi vár rád, mi jár le hamarosan, és milyen hozzáféréseid vannak.",
-    "title": "Kezdőlap"
+    "allWaiting": {
+      "one": "Mind megjelenítése ({count})",
+      "other": "Mind megjelenítése ({count})"
+    },
+    "soon": "Hamarosan lejár",
+    "title": "Kezdőlap",
+    "waiting": "Döntésedre vár"
   },
   "list": {
     "again": "Próbáld újra",
@@ -375,6 +418,7 @@
   "shortcuts": {
     "description": "A Ctrl és ⌘ nélküliek akkor működnek, amikor éppen nem gépelsz.",
     "goAccess": "Ugrás a hozzáféréseidhez",
+    "goApprovals": "Ugrás a jóváhagyásokhoz",
     "goHome": "Ugrás a kezdőlapra",
     "goRequest": "Ugrás az igényléshez",
     "show": "Billentyűparancsok megjelenítése",

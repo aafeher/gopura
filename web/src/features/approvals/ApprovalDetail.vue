@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import UButton from "@nuxt/ui/components/Button.vue";
+import UIcon from "@nuxt/ui/components/Icon.vue";
+import USkeleton from "@nuxt/ui/components/Skeleton.vue";
+import UTooltip from "@nuxt/ui/components/Tooltip.vue";
+import { useToast } from "@nuxt/ui/composables/useToast";
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import AccessBar from "../../components/AccessBar.vue";
+import ItemName from "../../components/ItemName.vue";
+import LoadFailed from "../../components/LoadFailed.vue";
+import { t, textOf } from "../../i18n";
+import { formatDay, formatTime } from "../../i18n/format";
+import { usePreferences } from "../../preferences";
+import { focusTitle } from "../../shell/focus";
+import ShortcutKeys from "../../shell/ShortcutKeys.vue";
+import { useShortcuts } from "../../shell/shortcuts";
+import DecisionDialog from "./DecisionDialog.vue";
+import { type Result, useApprovals } from "./queries";
+
+/** Everything that somebody needs to decide about a request. The page beside the list makes a new one for each. */
+const route = useRoute();
+const router = useRouter();
+const toast = useToast();
+const preferences = usePreferences();
+const id = String(route.params["id"]);
+const { data, error, refetch } = useApprovals();
+const approval = computed(() =>
+  data.value?.approvals.find((one) => one.id === id),
+);
+const role = computed(() =>
+  approval.value
+    ? t("request.roleTitle", {
+        application: textOf(approval.value.application.name),
+        role: textOf(approval.value.role.name),
+      })
+    : "",
+);
+/** Why the request can only be rejected. */
+const refusal = computed(() => {
+  if (!approval.value || !data.value) return "";
+  if (approval.value.retired) return t("approvals.retired");
+  // Days of the calendar are in order as texts too.
+  return approval.value.lastDay < data.value.today ? t("approvals.over") : "";
+});
+
+const open = ref(false);
+/** What the dialog is about. It stays although the request may disappear from the list meanwhile. */
+const question = ref<{ result: Result; name: string; role: string }>();
+function ask(result: Result): void {
+  if (!approval.value || (result === "approve" && refusal.value)) return;
+  question.value = {
+    result,
+    name: approval.value.person.displayName,
+    role: role.value,
+  };
+  open.value = true;
+}
+useShortcuts([
+  {
+    keys: ["A"],
+    description: () => t("approvals.approve.shortcut"),
+    run: () => {
+      ask("approve");
+    },
+  },
+  {
+    keys: ["R"],
+    description: () => t("approvals.reject.shortcut"),
+    run: () => {
+      ask("reject");
+    },
+  },
+]);
+
+function closed(decided: boolean): void {
+  if (!decided || !question.value) {
+    // Somebody else was faster, so the button is gone.
+    if (!approval.value) focusTitle();
+    return;
+  }
+  // The request is no longer in the list, so a message says what has become of it.
+  const { result, name, role } = question.value;
+  toast.add({
+    title:
+      result === "approve"
+        ? t("approvals.approve.done")
+        : t("approvals.reject.done"),
+    description: t("approvals.about", { name, role }),
+    color: "success",
+    icon: "i-lucide-circle-check",
+  });
+  void router.push({ name: "approvals", query: route.query });
+}
+</script>
+
+<template>
+  <section
+    class="max-w-160 rounded-card border border-line bg-surface p-4 rail:p-6"
+  >
+    <h2
+      tabindex="-1"
+      data-title
+      class="text-18 font-semibold wrap-anywhere outline-none"
+    >
+      {{ role || t("approvals.title") }}
+    </h2>
+    <LoadFailed
+      v-if="error && !data"
+      class="mt-2"
+      :error="error"
+      @again="refetch()"
+    />
+    <div v-else-if="!data" aria-hidden="true" class="mt-6 space-y-5">
+      <USkeleton v-for="row in 3" :key="row" class="h-5 w-64" />
+    </div>
+    <p v-else-if="!approval" class="mt-2 text-muted">
+      {{ t("approvals.gone") }}
+    </p>
+    <template v-else>
+      <dl class="mt-4 grid gap-x-6 gap-y-1 rail:grid-cols-3 rail:gap-y-4">
+        <dt class="text-muted">{{ t("approvals.person") }}</dt>
+        <dd class="rail:col-span-2 max-rail:mb-3">
+          <ItemName
+            :id="approval.person.username"
+            :name="approval.person.displayName"
+          />
+        </dd>
+        <dt class="text-muted">{{ t("request.reason") }}</dt>
+        <dd
+          class="whitespace-pre-line wrap-anywhere rail:col-span-2 max-rail:mb-3"
+        >
+          {{ approval.reason }}
+        </dd>
+        <dt class="text-muted">{{ t("approvals.duration") }}</dt>
+        <dd class="rail:col-span-2 max-rail:mb-3">
+          <template v-if="approval.lastDay < data.today">{{
+            formatDay(approval.lastDay)
+          }}</template>
+          <AccessBar
+            v-else
+            :since="data.today"
+            :last-day="approval.lastDay"
+            :today="data.today"
+          />
+        </dd>
+        <dt class="text-muted">{{ t("approvals.asked") }}</dt>
+        <dd class="rail:col-span-2">{{ formatTime(approval.createdAt) }}</dd>
+      </dl>
+      <p v-if="refusal" class="mt-6 flex items-start gap-2 text-warning">
+        <UIcon name="i-lucide-clock" class="mt-0.5 size-4 shrink-0" />
+        {{ refusal }}
+      </p>
+      <p v-if="approval.inPlaceOf" class="mt-6 flex items-start gap-2">
+        <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-info" />
+        {{ t("approvals.inPlaceOf", { name: approval.inPlaceOf.displayName }) }}
+      </p>
+      <div class="mt-6 flex flex-wrap gap-2">
+        <UTooltip v-if="!refusal" :disabled="!preferences.singleKeys">
+          <UButton icon="i-lucide-check" @click="ask('approve')">{{
+            t("approvals.approve.action")
+          }}</UButton>
+          <template #content><ShortcutKeys :keys="['A']" /></template>
+        </UTooltip>
+        <UTooltip :disabled="!preferences.singleKeys">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-x"
+            @click="ask('reject')"
+            >{{ t("approvals.reject.action") }}</UButton
+          >
+          <template #content><ShortcutKeys :keys="['R']" /></template>
+        </UTooltip>
+      </div>
+    </template>
+    <!-- With another decision it begins anew: what was written for the one is no reason for the other. -->
+    <DecisionDialog
+      v-if="question"
+      :id="id"
+      :key="question.result"
+      v-model:open="open"
+      v-bind="question"
+      @closed="closed"
+    />
+  </section>
+</template>

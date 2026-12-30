@@ -15,6 +15,8 @@ const { keys, to } = defineProps<{
   icon: string;
   to?: { name: string };
   keys?: readonly string[];
+  /** How much waits there. The label has to say it too. */
+  waiting?: number;
 }>();
 const preferences = usePreferences();
 const route = useRoute();
@@ -34,11 +36,17 @@ const works = () => keys && (preferences.singleKeys || !isSingleKey({ keys }));
       :active="active()"
       :aria-current="active() ? 'page' : undefined"
       :aria-label="label"
-      class="flex size-11 items-center justify-center rounded-control transition-colors"
+      class="relative flex size-11 items-center justify-center rounded-control transition-colors"
       active-class="bg-raised text-accent"
       inactive-class="text-muted hover:bg-raised-hover hover:text-fg"
     >
       <UIcon :name="icon" class="size-5" />
+      <span
+        v-if="waiting"
+        aria-hidden="true"
+        class="absolute end-0.5 top-0.5 min-w-4 rounded-chip bg-accent px-1 text-center font-mono text-11 text-on-accent"
+        >{{ waiting > 99 ? "99+" : waiting }}</span
+      >
     </ULink>
     <template #content>
       <span>{{ label }}</span>

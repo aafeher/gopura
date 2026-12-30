@@ -54,9 +54,9 @@ test("a language with a region is preferred if there is one", () => {
 });
 
 test("the language changes everywhere", async () => {
-  const english = t("home.empty");
+  const english = t("access.empty");
   await setLanguage("hu");
-  expect(t("home.empty")).not.toBe(english);
+  expect(t("access.empty")).not.toBe(english);
   expect(libraryLocale.value.code).toBe("hu");
   expect(page.documentElement.lang).toBe("hu");
 });
@@ -108,7 +108,7 @@ test("if a language cannot be loaded, the page is in English", async () => {
   const fresh = await import("./index");
   await fresh.startLanguage();
   expect(fresh.language()).toBe("en");
-  expect(fresh.t("home.empty")).toMatch(/access/);
+  expect(fresh.t("access.empty")).toMatch(/access/);
 });
 
 test("a language that does not arrive does not keep the page empty", async () => {
@@ -136,10 +136,10 @@ test("the last choice wins, also if an earlier one arrives later", async () => {
 test("a forgotten value is reported during development", () => {
   const report = vi.spyOn(console, "error").mockReturnValue(undefined);
   i18n.global.mergeLocaleMessage("en", { hello: "Hello {name}" });
-  t("hello" as "home.empty");
+  t("hello" as "access.empty");
   expect(report).toHaveBeenCalledWith("hello needs a value for {name}");
   report.mockClear();
-  t("hello" as "home.empty", { name: "Ada" });
+  t("hello" as "access.empty", { name: "Ada" });
   expect(report).not.toHaveBeenCalled();
   report.mockRestore();
 });
@@ -160,7 +160,7 @@ test("the types know a plural from a list with an entry called other", () => {
 test("a missing text falls back to English", async () => {
   await setLanguage("hu");
   i18n.global.mergeLocaleMessage("en", { onlyEnglish: "Hello {name}" });
-  expect(t("onlyEnglish" as "home.empty", { name: "Ada" })).toBe("Hello Ada");
+  expect(t("onlyEnglish" as "access.empty", { name: "Ada" })).toBe("Hello Ada");
 });
 
 test("plurals follow the language, not the rule of English", () => {

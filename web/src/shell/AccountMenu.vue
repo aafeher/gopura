@@ -9,7 +9,7 @@ import { focusTitle } from "./focus";
 import NavigationEntry from "./NavigationEntry.vue";
 
 const { displayName } = defineProps<{ displayName: string }>();
-const emit = defineEmits<{ signOut: [] }>();
+const emit = defineEmits<{ commands: []; signOut: [] }>();
 const route = useRoute();
 const router = useRouter();
 
@@ -40,19 +40,32 @@ const items = computed(() => [
   [
     // The rail has entries for them.
     ...(side.value === "top"
-      ? destinations()
-          .filter((page) => page.name === "settings" || "administrator" in page)
-          .map(({ name, title, icon }) => ({
-            label: title(),
-            icon,
+      ? [
+          {
+            label: t("commands.title"),
+            icon: "i-lucide-search",
             onSelect: () => {
               chosen = () => {
-                // The page is open already.
-                if (route.name === name) focusTitle();
-                else void router.push({ name });
+                emit("commands");
               };
             },
-          }))
+          },
+          ...destinations()
+            .filter(
+              (page) => page.name === "settings" || "administrator" in page,
+            )
+            .map(({ name, title, icon }) => ({
+              label: title(),
+              icon,
+              onSelect: () => {
+                chosen = () => {
+                  // The page is open already.
+                  if (route.name === name) focusTitle();
+                  else void router.push({ name });
+                };
+              },
+            })),
+        ]
       : []),
     {
       label: t("account.signOut"),
