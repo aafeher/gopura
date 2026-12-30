@@ -402,10 +402,19 @@ test("nothing stays of a session that is over", async ({ page, problems }) => {
     document.body.dataset["of"] = "the first person";
   });
   await expect(close(page)).toBeFocused();
+  // A step in the history could cancel the loading.
+  await page.evaluate(() => {
+    history.go = () => {
+      sessionStorage.setItem("stepped", "yes");
+    };
+  });
   state = "other";
   await look();
   await expect(page.locator("body")).not.toHaveAttribute("data-of");
   await expect(nav(page)).toBeVisible();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("stepped")),
+  ).toBeNull();
   expect(asked).toEqual([]);
 });
 
