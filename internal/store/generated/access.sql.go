@@ -15,7 +15,7 @@ select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.req
   m.id as manager_id, m.display_name as manager_name, m.username as manager_username, coalesce(m.status = 'active', false)::boolean as manager_active,
   o.id as owner_id, o.display_name as owner_name, o.username as owner_username, coalesce(o.status = 'active', false)::boolean as owner_active,
   c.id as chosen_id, c.display_name as chosen_name, c.username as chosen_username, coalesce(c.status = 'active', false)::boolean as chosen_active,
-  d.comment, x.id as decided_by_id, x.display_name as decided_by_name, x.username as decided_by_username
+  g.valid_until as held_until, d.comment, x.id as decided_by_id, x.display_name as decided_by_name, x.username as decided_by_username
 from access_request q
   join person p on p.id = q.subject_id
   join role r on r.id = q.role_id
@@ -24,6 +24,7 @@ from access_request q
   left join person m on m.id = p.manager_id
   left join person o on o.id = a.owner_id
   left join person c on c.id = s.approver_id
+  left join assignment g on g.role_id = r.id and g.person_id = p.id and g.ended_at is null
   left join decision d on d.request_id = q.id
   left join person x on x.id = d.approver_id
 where ($1::uuid is null or $1::uuid in (q.requester_id, q.subject_id))
@@ -71,6 +72,7 @@ type AccessRequestsRow struct {
 	ChosenName        *string
 	ChosenUsername    *string
 	ChosenActive      bool
+	HeldUntil         *time.Time
 	Comment           *string
 	DecidedByID       *string
 	DecidedByName     *string
@@ -122,6 +124,7 @@ func (q *Queries) AccessRequests(ctx context.Context, arg AccessRequestsParams) 
 			&i.ChosenName,
 			&i.ChosenUsername,
 			&i.ChosenActive,
+			&i.HeldUntil,
 			&i.Comment,
 			&i.DecidedByID,
 			&i.DecidedByName,
@@ -262,7 +265,16 @@ func (q *Queries) AdministratorsBut(ctx context.Context, but []string) ([]string
 const assignmentsOf = `-- name: AssignmentsOf :many
 select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
   a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
-  exists (select from work_item w where w.assignment_id = g.id and w.kind = 'keycloak_add' and w.status = 'done')::boolean as ready
+  r.requestable, r.max_days, exists (
+    select from access_request q where q.role_id = r.id and q.subject_id = g.person_id and q.status = 'pending'
+  )::boolean as pending,
+  exists (
+    select from work_item w join assignment e on e.id = w.assignment_id
+    where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'keycloak_add' and w.status = 'done' and (e.id = g.id or not exists (
+      select from work_item gone join assignment o on o.id = gone.assignment_id
+      where o.person_id = g.person_id and o.role_id = g.role_id and gone.kind = 'keycloak_remove' and gone.done_at >= w.done_at
+    ))
+  )::boolean as ready
 from assignment g join role r on r.id = g.role_id join application a on a.id = r.application_id
 where g.person_id = $1 and g.ended_at is null
 order by a.key, r.id
@@ -278,10 +290,14 @@ type AssignmentsOfRow struct {
 	ApplicationName   map[string]string
 	ApplicationUrl    string
 	ApplicationStatus string
+	Requestable       bool
+	MaxDays           *int32
+	Pending           bool
 	Ready             bool
 }
 
-// What somebody has now.
+// What somebody has now. It is ready if the sign-in engine knows it. After an extension it does already, because it was
+// told about the assignment before, and not that the role has ended.
 func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]AssignmentsOfRow, error) {
 	rows, err := q.db.Query(ctx, assignmentsOf, personID)
 	if err != nil {
@@ -301,6 +317,9 @@ func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]Assignm
 			&i.ApplicationName,
 			&i.ApplicationUrl,
 			&i.ApplicationStatus,
+			&i.Requestable,
+			&i.MaxDays,
+			&i.Pending,
 			&i.Ready,
 		); err != nil {
 			return nil, err
@@ -437,6 +456,45 @@ func (q *Queries) EndExpired(ctx context.Context, arg EndExpiredParams) ([]EndEx
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endExtended = `-- name: EndExtended :many
+update assignment set ended_at = $1::timestamptz, end_reason = 'extended'
+where person_id = $2 and role_id = $3 and ended_at is null and valid_until < $4
+returning id
+`
+
+type EndExtendedParams struct {
+	Now        time.Time
+	PersonID   string
+	RoleID     string
+	ValidUntil time.Time
+}
+
+// There is at most one. It ends only for something that lasts longer.
+func (q *Queries) EndExtended(ctx context.Context, arg EndExtendedParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, endExtended,
+		arg.Now,
+		arg.PersonID,
+		arg.RoleID,
+		arg.ValidUntil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -606,7 +664,7 @@ select (r.requestable and a.status = 'active')::boolean as requestable, r.max_da
     select from portal_role t join person x on x.id = t.person_id
     where t.role = 'administrator' and t.ended_at is null and x.status = 'active' and x.id not in ($1, $2)
   )::boolean as other_administrator,
-  exists (select from assignment g where g.role_id = r.id and g.person_id = p.id and g.ended_at is null)::boolean as held
+  g.valid_until as held_until
 from role r
   join application a on a.id = r.application_id
   join approval_step s on s.role_id = r.id and s.position = 1
@@ -614,6 +672,7 @@ from role r
   left join person m on m.id = p.manager_id
   left join person o on o.id = a.owner_id
   left join person c on c.id = s.approver_id
+  left join assignment g on g.role_id = r.id and g.person_id = p.id and g.ended_at is null
 where r.id = $3
 for share of p
 `
@@ -636,7 +695,7 @@ type RoleToRequestRow struct {
 	ChosenID           *string
 	ChosenActive       bool
 	OtherAdministrator bool
-	Held               bool
+	HeldUntil          *time.Time
 }
 
 // Everything that the rules need to know about a new request. Somebody who is deactivated at the same moment gets none:
@@ -656,7 +715,7 @@ func (q *Queries) RoleToRequest(ctx context.Context, arg RoleToRequestParams) (R
 		&i.ChosenID,
 		&i.ChosenActive,
 		&i.OtherAdministrator,
-		&i.Held,
+		&i.HeldUntil,
 	)
 	return i, err
 }

@@ -146,3 +146,23 @@ func TestTheDayDependsOnTheTimeZone(t *testing.T) {
 		}
 	}
 }
+
+func TestWhoeverHasARoleCanOnlyAskForMore(t *testing.T) {
+	today := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
+	tests := map[string]struct {
+		held *time.Time
+		want string
+	}{
+		"nothing yet":        {nil, "2027-01-04"},
+		"held for longer":    {new(today.AddDate(0, 0, 10)), "2027-01-15"},
+		"until today":        {new(today), "2027-01-05"},
+		"over but not ended": {new(today.AddDate(0, 0, -3)), "2027-01-04"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := FirstDay(today, test.held).Format(time.DateOnly); got != test.want {
+				t.Errorf("first day = %s, want %s", got, test.want)
+			}
+		})
+	}
+}

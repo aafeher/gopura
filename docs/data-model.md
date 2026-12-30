@@ -48,16 +48,16 @@ Every role has at least one `approval_step`, so that nobody gets it without a de
 
 ### Process
 
-| Table            | Main columns                                                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `access_request` | `requester_id`, `subject_id`, `role_id`, `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at` |
-| `decision`       | `request_id`, `position`, `approver_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                         |
-| `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`)     |
-| `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`), `status` (`open`, `done`), `done_at`                                        |
+| Table            | Main columns                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `access_request` | `requester_id`, `subject_id`, `role_id`, `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at`         |
+| `decision`       | `request_id`, `position`, `approver_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                                 |
+| `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `extended`, `revoked`, `review`, `left`) |
+| `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`), `status` (`open`, `done`), `done_at`                                                |
 
 `valid_until` is the last day, in the time zone of the organization: the access ends when that day ends. It is always there. If a role has no `max_days`, the last day is at most ten years away. People ask only for themselves, and only one request for the same person and role waits at a time. Who has to decide is not written down but worked out anew each time, so a change of the manager or the owner counts for open requests too. A request is refused if nobody but the person themselves could decide about it. A closed request never changes again. Whoever is deactivated has their open requests cancelled.
 
-Only whoever has to decide, or an administrator in their place, sees a request of somebody else. If an administrator decides in the place of another person, the entry in the log names that person as `in_place_of`. A rejection needs a `comment`. An approval is refused if the last day has passed or the application is retired by then. Whoever has a role cannot ask for it once more. Decisions and assignments are never changed, an assignment only ends. A request that still waits when its last day is over is cancelled.
+Only whoever has to decide, or an administrator in their place, sees a request of somebody else. If an administrator decides in the place of another person, the entry in the log names that person as `in_place_of`. A rejection needs a `comment`. An approval is refused if the last day has passed or the application is retired by then. Whoever has a role can only ask for a later last day. The approval ends the earlier assignment and begins a new one in the same transaction, so nobody loses the role in between. Decisions and assignments are never changed, an assignment only ends. A request that still waits when its last day is over is cancelled.
 
 A `work_item` says whether the sign-in engine knows the beginning or the end of an assignment already. The job that passes it on names the person and the role, and reads the rest when it runs. The number of attempts and the last error are in the job. Tasks for people come with [M3.6](../ROADMAP.md#m3-governance), and deputies with M3.1.
 

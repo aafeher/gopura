@@ -18,8 +18,8 @@ var (
 	ErrNoRequest = errors.New("no such request")
 	// ErrAlreadyRequested means that another request for the same person and role waits for a decision.
 	ErrAlreadyRequested = errors.New("the role is requested already")
-	// ErrAlreadyHeld means that the person has the role now.
-	ErrAlreadyHeld = errors.New("the person has the role already")
+	// ErrAlreadyHeld means that the person has the role at least as long already.
+	ErrAlreadyHeld = errors.New("the person has the role that long already")
 	// ErrRequestClosed means that the request was approved, rejected or cancelled before.
 	ErrRequestClosed = errors.New("the request is closed already")
 )
@@ -97,7 +97,7 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		if err != nil {
 			return err
 		}
-		if role.Held {
+		if role.HeldUntil != nil && wanted.LastDay.Before(access.FirstDay(today, role.HeldUntil)) {
 			return ErrAlreadyHeld
 		}
 		request := access.Request{
@@ -158,6 +158,8 @@ type AccessRequest struct {
 	// DecidedBy is nil as long as nobody has decided. Comment is what that person wrote.
 	DecidedBy *PersonName
 	Comment   string
+	// HeldUntil is the last day if the person has the role now, otherwise nil.
+	HeldUntil *time.Time
 	// Retired says that the application is retired by now, so that the request can only be rejected.
 	Retired bool
 }
@@ -237,7 +239,7 @@ func accessRequests(ctx context.Context, queries *generated.Queries, params gene
 			Subject: PersonName{ID: row.SubjectID, DisplayName: row.SubjectName, Username: row.SubjectUsername},
 			RoleID:  row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			LastDay: row.ValidUntil, CreatedAt: row.CreatedAt, ClosedAt: row.ClosedAt,
-			DecidedBy: personName(row.DecidedByID, row.DecidedByName, row.DecidedByUsername), Retired: row.ApplicationStatus != ApplicationActive,
+			DecidedBy: personName(row.DecidedByID, row.DecidedByName, row.DecidedByUsername), HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
 		}
 		if row.Comment != nil {
 			request.Comment = *row.Comment
@@ -351,6 +353,21 @@ func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, ac
 		return access.ErrOver
 	}
 	queries := s.queries.WithTx(tx)
+	extended, err := queries.EndExtended(ctx, generated.EndExtendedParams{
+		PersonID: request.SubjectID, RoleID: request.RoleID, ValidUntil: request.LastDay, Now: now,
+	})
+	if err != nil {
+		return err
+	}
+	// The person keeps the role, so nothing tells the sign-in engine to take it away.
+	for _, earlier := range extended {
+		if err := addEvent(ctx, queries, event{
+			at: now, actorID: &actorID, action: "access.ended", objectType: "assignment", objectID: earlier,
+			after: map[string]any{"person_id": request.SubjectID, "role_id": request.RoleID, "reason": "extended"},
+		}); err != nil {
+			return err
+		}
+	}
 	id, err := queries.AddAssignment(ctx, generated.AddAssignmentParams{
 		PersonID: request.SubjectID, RoleID: request.RoleID, RequestID: request.ID, ValidUntil: request.LastDay, Now: now,
 	})
@@ -381,6 +398,10 @@ type Assignment struct {
 	Ready bool
 	// Retired says that nobody gets into the application any more.
 	Retired bool
+	// Requestable says whether people can ask for the role now, MaxDays for how long (nil if there is no limit), and Pending
+	// whether the person has asked for more already.
+	Requestable, Pending bool
+	MaxDays              *int32
 }
 
 // AssignmentsOf returns the roles that somebody has now, by application.
@@ -394,7 +415,7 @@ func (s *Store) AssignmentsOf(ctx context.Context, personID string) ([]Assignmen
 		assignments[i] = Assignment{
 			ID: row.ID, RoleID: row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			URL: row.ApplicationUrl, Since: row.ValidFrom, LastDay: row.ValidUntil, Ready: row.Ready,
-			Retired: row.ApplicationStatus != ApplicationActive,
+			Retired: row.ApplicationStatus != ApplicationActive, Requestable: row.Requestable, Pending: row.Pending, MaxDays: row.MaxDays,
 		}
 	}
 	return assignments, nil

@@ -55,8 +55,8 @@ const found = computed(() => {
   >
     <template #row="{ item }">
       <RoleName :application="item.application" :role="item" />
-      <StatusBadge v-if="item.heldUntil" status="held" />
-      <StatusBadge v-else-if="item.pendingId" status="pending" />
+      <StatusBadge v-if="item.pendingId" status="pending" />
+      <StatusBadge v-else-if="item.heldUntil" status="held" />
     </template>
     <RouterView v-slot="{ Component }">
       <component :is="Component" :key="route.path" />

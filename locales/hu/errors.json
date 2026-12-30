@@ -1,6 +1,6 @@
 {
   "access": {
-    "already_held": "Ez a szerepkör már megvan. Töltsd be újra az oldalt, és látod, meddig.",
+    "already_held": "Ez a szerepkör már legalább eddig megvan. Töltsd be újra az oldalt, és látod, meddig.",
     "already_requested": "Ezt a szerepkört már igényelted. Várd meg a döntést, vagy vond vissza az igénylést.",
     "nobody_decides": "Erről az igénylésről most senki nem dönthetne, mert a saját hozzáféréséről senki nem dönt. Előbb szükség van egy másik adminisztrátorra.",
     "not_requestable": "Ez a szerepkör már nem igényelhető.",

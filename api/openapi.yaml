@@ -247,6 +247,10 @@ components:
         createdAt:
           format: date-time
           type: string
+        heldUntil:
+          description: The last day, if the person has the role now and asks for more time
+          format: date
+          type: string
         id:
           type: string
         inPlaceOf:
@@ -328,6 +332,9 @@ components:
       properties:
         application:
           $ref: "#/components/schemas/Named"
+        extendable:
+          description: The person can ask for more time today
+          type: boolean
         id:
           type: string
         lastDay:
@@ -356,6 +363,7 @@ components:
         - since
         - lastDay
         - status
+        - extendable
       type: object
     AssignmentList:
       additionalProperties: false
@@ -875,6 +883,10 @@ components:
             type: string
           description: Empty if there is none
           type: object
+        firstDay:
+          description: "The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today."
+          format: date
+          type: string
         heldUntil:
           description: The last day, if the person has the role now
           format: date
@@ -895,6 +907,7 @@ components:
           type: string
       required:
         - description
+        - firstDay
         - latestDay
         - id
         - name

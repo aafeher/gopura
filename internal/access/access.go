@@ -111,6 +111,15 @@ func (w Wish) Check() error {
 	return nil
 }
 
+// FirstDay is the earliest last day that somebody can ask for today. Whoever has the role already can only ask for more.
+func FirstDay(today time.Time, heldUntil *time.Time) time.Time {
+	// An access that is over can still be there for a moment.
+	if heldUntil == nil || heldUntil.Before(today) {
+		return today
+	}
+	return heldUntil.AddDate(0, 0, 1)
+}
+
 // LatestDay is the latest day that somebody can ask for today.
 func LatestDay(today time.Time, maxDays *int32) time.Time {
 	days := LongestDays

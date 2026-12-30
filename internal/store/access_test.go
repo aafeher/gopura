@@ -388,8 +388,8 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 	if err != nil || got.Status != RequestApproved || got.DecidedBy == nil || got.DecidedBy.ID != jane || got.Comment != "Fine for her" || got.WaitsFor != nil {
 		t.Errorf("request = %+v, %v", got, err)
 	}
-	// Whoever has the role cannot ask for it once more.
-	again := NewAccessRequest{SubjectID: john, RoleID: held[0].RoleID, Reason: "Again", LastDay: today}
+	// Whoever has the role can only ask for more time.
+	again := NewAccessRequest{SubjectID: john, RoleID: held[0].RoleID, Reason: "Again", LastDay: today.AddDate(0, 0, 30)}
 	if _, err := s.AddAccessRequest(t.Context(), again, john, today, begin); !errors.Is(err, ErrAlreadyHeld) {
 		t.Errorf("again: %v", err)
 	}
@@ -747,6 +747,92 @@ func TestManyCanEndOnOneDay(t *testing.T) {
 	}
 	if got := list(t, db, "select count(*)::text from assignment where ended_at is null"); got != "0" {
 		t.Errorf("%s are left", got)
+	}
+}
+
+func TestWhoeverHasARoleCanKeepItForLonger(t *testing.T) {
+	db, s, jane, john, first := held(t)
+	role := list(t, db, "select role_id::text from assignment")
+	passOn := func() {
+		t.Helper()
+		membership, err := s.Membership(t.Context(), john, role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ArePassedOn(t.Context(), membership.OpenItems, begin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	passOn()
+	longer := NewAccessRequest{SubjectID: john, RoleID: role, Reason: "The report is not finished", LastDay: today.AddDate(0, 0, 31)}
+	request, err := s.AddAccessRequest(t.Context(), longer, john, today, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waiting, err := s.Approvals(t.Context(), jane, false); err != nil || len(waiting) != 1 || waiting[0].HeldUntil == nil || !waiting[0].HeldUntil.Equal(today.AddDate(0, 0, 30)) {
+		t.Errorf("approvals = %+v, %v", waiting, err)
+	}
+	if has, err := s.AssignmentsOf(t.Context(), john); err != nil || len(has) != 1 || has[0].ID != first || !has[0].Pending || !has[0].Requestable {
+		t.Errorf("before the decision: %+v, %v", has, err)
+	}
+	change(t, db, "delete from river_job")
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+		t.Fatal(err)
+	}
+	has, err := s.AssignmentsOf(t.Context(), john)
+	if err != nil || len(has) != 1 || has[0].ID == first || !has[0].LastDay.Equal(longer.LastDay) || has[0].Pending {
+		t.Errorf("afterwards: %+v, %v", has, err)
+	}
+	// The sign-in engine has known the role all the time.
+	if !has[0].Ready {
+		t.Error("the access that somebody uses is not ready any more")
+	}
+	// The end of the earlier one comes too late.
+	if err := s.Expire(t.Context(), longer.LastDay, begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, "select concat_ws(' ', id, end_reason) from assignment where ended_at is null or end_reason <> 'extended'"); got != has[0].ID {
+		t.Errorf("after the day on which the earlier one would have ended: %s", got)
+	}
+	if got := list(t, db, "select end_reason from assignment where ended_at is not null"); got != "extended" {
+		t.Errorf("the earlier one ended because of %q", got)
+	}
+	// Nobody takes the role away in between.
+	if membership, err := s.Membership(t.Context(), john, role); err != nil || membership.AssignmentID != has[0].ID {
+		t.Errorf("membership = %+v, %v", membership, err)
+	}
+	if entry := list(t, db, "select object_id::text || ' ' || actor_id || ' ' || (after->>'reason') from audit_event where action = 'access.ended'"); entry != first+" "+jane+" extended" {
+		t.Errorf("log = %s", entry)
+	}
+}
+
+func TestAnExtensionThatComesAfterTheEndBeginsAnew(t *testing.T) {
+	db, s, jane, john, first := held(t)
+	role := list(t, db, "select role_id::text from assignment")
+	request, err := s.AddAccessRequest(t.Context(), NewAccessRequest{SubjectID: john, RoleID: role, Reason: "Not finished", LastDay: today.AddDate(0, 0, 60)}, john, today, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, later2 := today.AddDate(0, 0, 31), begin.AddDate(0, 0, 31)
+	if err := s.Expire(t.Context(), later, later2); err != nil {
+		t.Fatal(err)
+	}
+	membership, err := s.Membership(t.Context(), john, role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ArePassedOn(t.Context(), membership.OpenItems, later2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, later, later2); err != nil {
+		t.Fatal(err)
+	}
+	has, err := s.AssignmentsOf(t.Context(), john)
+	if err != nil || len(has) != 1 || has[0].ID == first || has[0].Ready {
+		t.Errorf("assignments = %+v, %v, want one that the sign-in engine does not know yet", has, err)
+	}
+	if got := list(t, db, "select end_reason from assignment where ended_at is not null"); got != "expired" {
+		t.Errorf("the earlier one ended because of %q", got)
 	}
 }
 
