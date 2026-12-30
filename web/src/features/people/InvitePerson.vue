@@ -7,7 +7,8 @@ import { useRouter } from "vue-router";
 
 import { failureText, t } from "../../i18n";
 import { useShortcuts } from "../../shell/shortcuts";
-import { mistakesOf, useSubmission } from "./form";
+import { useSubmission } from "../../shell/submission";
+import { mistakesOf } from "./form";
 import { type Person, useInvite } from "./queries";
 
 defineProps<{

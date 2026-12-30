@@ -120,6 +120,10 @@ export default defineConfig({
           slots: { thumb: "shadow-none" },
           compoundVariants: [{ class: { base: focusRing } }],
         },
+        textarea: {
+          slots: { base: "bg-field" },
+          compoundVariants: [{ class: { base: focusRing } }],
+        },
         tooltip: { slots: { content: "h-8 gap-2" } },
       },
       icon: {

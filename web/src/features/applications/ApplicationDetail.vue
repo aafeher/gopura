@@ -58,18 +58,28 @@ const access = computed(() => {
   <section
     class="max-w-160 rounded-card border border-line bg-surface p-4 rail:p-6"
   >
-    <h2
-      tabindex="-1"
-      data-title
-      class="text-18 font-semibold wrap-anywhere outline-none"
-    >
-      <template v-if="application">{{ name }}</template>
-      <template v-else-if="error">{{ t("applications.title") }}</template>
-      <template v-else>
-        <span class="sr-only">{{ t("list.loadingDetails") }}</span>
-        <USkeleton aria-hidden="true" class="h-6 w-48" />
-      </template>
-    </h2>
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <h2
+        tabindex="-1"
+        data-title
+        class="text-18 font-semibold wrap-anywhere outline-none"
+      >
+        <template v-if="application">{{ name }}</template>
+        <template v-else-if="error">{{ t("applications.title") }}</template>
+        <template v-else>
+          <span class="sr-only">{{ t("list.loadingDetails") }}</span>
+          <USkeleton aria-hidden="true" class="h-6 w-48" />
+        </template>
+      </h2>
+      <UButton
+        v-if="details"
+        :to="{ name: 'edit-application', params: { id }, query: route.query }"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-pencil"
+        >{{ t("applications.edit.action") }}</UButton
+      >
+    </div>
     <div v-if="error" class="mt-2" role="alert">
       <p class="mb-4 text-danger">{{ failureText(error) }}</p>
       <UButton color="neutral" variant="outline" @click="refetch()">{{
@@ -134,25 +144,52 @@ const access = computed(() => {
             {{ t("applications.roles.title") }}
           </h3>
           <ul class="mt-2 divide-y divide-line">
-            <li v-for="role in details.roles" :key="role.id" class="py-3">
-              <div class="flex flex-wrap items-baseline gap-x-3">
-                <span class="font-medium wrap-anywhere">{{
-                  textOf(role.name)
-                }}</span>
-                <span class="font-mono text-12 text-muted wrap-anywhere">{{
-                  role.key
-                }}</span>
+            <li
+              v-for="role in details.roles"
+              :key="role.id"
+              class="flex items-start justify-between gap-2 py-3"
+            >
+              <div class="min-w-0 pt-2.5">
+                <div class="flex flex-wrap items-baseline gap-x-3">
+                  <span class="font-medium wrap-anywhere">{{
+                    textOf(role.name)
+                  }}</span>
+                  <span class="font-mono text-12 text-muted wrap-anywhere">{{
+                    role.key
+                  }}</span>
+                </div>
+                <p
+                  v-if="textOf(role.description)"
+                  class="mt-1 whitespace-pre-line text-muted wrap-anywhere"
+                >
+                  {{ textOf(role.description) }}
+                </p>
               </div>
-              <p
-                v-if="textOf(role.description)"
-                class="mt-1 whitespace-pre-line text-muted wrap-anywhere"
-              >
-                {{ textOf(role.description) }}
-              </p>
+              <UButton
+                :to="{
+                  name: 'edit-role',
+                  params: { id, role: role.id },
+                  query: route.query,
+                }"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-pencil"
+                :aria-label="
+                  t('applications.roles.editTitle', { name: textOf(role.name) })
+                "
+              />
             </li>
           </ul>
+          <UButton
+            :to="{ name: 'add-role', params: { id }, query: route.query }"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-plus"
+            class="mt-2"
+            >{{ t("applications.roles.add") }}</UButton
+          >
         </div>
-        <div class="mt-3 border-t border-line pt-6">
+        <div class="mt-6 border-t border-line pt-6">
           <ConnectionValues :application="details" />
         </div>
         <div class="mt-6 border-t border-line pt-6">

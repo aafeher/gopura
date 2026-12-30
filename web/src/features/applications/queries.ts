@@ -5,7 +5,9 @@ import { api, contentOf } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 
 export type Application = components["schemas"]["Application"];
-type Details = components["schemas"]["ApplicationDetails"];
+export type Details = components["schemas"]["ApplicationDetails"];
+type Schemas = components["schemas"];
+type Body<Name extends keyof Schemas> = Omit<Schemas[Name], "$schema">;
 
 const listKey = ["applications"];
 const applicationKey = (id: string) => ["application", id];
@@ -39,6 +41,8 @@ export function useApplication(id: string) {
   watch(
     () => query.data.value?.version,
     () => (left = 60),
+    // After a change the answer is there before the page.
+    { immediate: true },
   );
   const again = setInterval(() => {
     // Another request would cancel the one that is under way.
@@ -70,8 +74,54 @@ export function useApplication(id: string) {
   return query;
 }
 
-export function useSetActive(id: string) {
+/** What the list and the detail show is no longer right. */
+function useChanged() {
   const cache = useQueryCache();
+  return (application: Details) => {
+    // An answer from before the change must not come after it.
+    cache.cancelQueries({ key: applicationKey(application.id) });
+    cache.setQueryData(applicationKey(application.id), application);
+    void cache.invalidateQueries({ key: listKey });
+  };
+}
+
+/** What is shown may be out of date, because somebody else was faster. */
+function useFailed(id: string) {
+  const cache = useQueryCache();
+  return () => {
+    void cache.invalidateQueries({ key: applicationKey(id) });
+    void cache.invalidateQueries({ key: listKey });
+  };
+}
+
+export function useAdd() {
+  const cache = useQueryCache();
+  return useMutation({
+    mutation: (body: Body<"NewApplication">) =>
+      contentOf(api.POST("/api/v1/applications", { body })),
+    onSuccess: useChanged(),
+    // Without an answer it may have been added all the same.
+    onError: () => {
+      void cache.invalidateQueries({ key: listKey });
+    },
+  });
+}
+
+export function useEdit(id: string) {
+  return useMutation({
+    mutation: (body: Body<"ApplicationChange">) =>
+      contentOf(
+        api.PUT("/api/v1/applications/{id}", {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+export function useSetActive(id: string) {
   return useMutation({
     mutation: (active: boolean) =>
       contentOf(
@@ -80,17 +130,36 @@ export function useSetActive(id: string) {
           body: { active },
         }),
       ),
-    onSuccess: (application: Details) => {
-      // An answer from before the change must not come after it.
-      cache.cancelQueries({ key: applicationKey(id) });
-      cache.setQueryData(applicationKey(id), application);
-      void cache.invalidateQueries({ key: listKey });
-    },
-    // Somebody else may have been faster.
-    onError: () => {
-      void cache.invalidateQueries({ key: applicationKey(id) });
-      void cache.invalidateQueries({ key: listKey });
-    },
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+export function useAddRole(id: string) {
+  return useMutation({
+    mutation: (body: Body<"NewRole">) =>
+      contentOf(
+        api.POST("/api/v1/applications/{id}/roles", {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+export function useEditRole(id: string, roleId: string) {
+  return useMutation({
+    mutation: (body: Body<"RoleChange">) =>
+      contentOf(
+        api.PUT("/api/v1/applications/{id}/roles/{roleId}", {
+          params: { path: { id, roleId } },
+          body,
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
   });
 }
 

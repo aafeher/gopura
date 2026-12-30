@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UButton from "@nuxt/ui/components/Button.vue";
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 
@@ -31,6 +32,10 @@ const found = computed(() => {
 const known = computed(() =>
   data.value?.applications.find(({ id }) => id === route.params["id"]),
 );
+/** A form has a primary button of its own. */
+const inForm = computed(
+  () => route.name !== "applications" && route.name !== "application",
+);
 const status = ({ ready, status }: Application) =>
   ready ? status : "settingUp";
 </script>
@@ -54,6 +59,13 @@ const status = ({ ready, status }: Application) =>
     }"
     @again="refetch()"
   >
+    <template v-if="!inForm" #action>
+      <UButton
+        :to="{ name: 'add-application', query: route.query }"
+        icon="i-lucide-plus"
+        >{{ t("applications.add.title") }}</UButton
+      >
+    </template>
     <template #row="{ item }">
       <ItemName :id="item.key" :name="textOf(item.name)" />
       <StatusBadge v-if="status(item) !== 'active'" :status="status(item)" />

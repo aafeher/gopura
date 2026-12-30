@@ -25,6 +25,17 @@ export function formatList(items: string[]): string {
   return new Intl.ListFormat(language()).format(items);
 }
 
+/** The name of a language in the current one: "Hungarian". */
+export function languageName(tag: string): string {
+  try {
+    return (
+      new Intl.DisplayNames(language(), { type: "language" }).of(tag) ?? tag
+    );
+  } catch {
+    return tag; // The API accepts tags that the browser does not.
+  }
+}
+
 /** For sort(textOrder()): the alphabet of the current language, and "2" before "10". */
 export function textOrder(): (a: string, b: string) => number {
   return new Intl.Collator(language(), { numeric: true }).compare;
