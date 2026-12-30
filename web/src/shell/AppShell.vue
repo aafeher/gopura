@@ -4,7 +4,8 @@ import { computed, onScopeDispose, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { connectionLost } from "../connection";
-import { t } from "../i18n";
+import { useApprovals } from "../features/approvals/queries";
+import { plural, t } from "../i18n";
 import { usePreferences } from "../preferences";
 import { isAdministrator, signingOut, signOut } from "../session";
 import AccountMenu from "./AccountMenu.vue";
@@ -27,6 +28,8 @@ const shortcutsOpen = ref(false);
 const signOutProblem = ref("");
 let commandsNext = false;
 const commandKeys = ["mod", "K"];
+const { data: approvals } = useApprovals();
+const waiting = computed(() => approvals.value?.approvals.length ?? 0);
 const mainPages = computed(() =>
   destinations().filter(({ name }) => name !== "settings"),
 );
@@ -110,18 +113,23 @@ function toggleTheme(): void {
         :key="name"
         :class="{ 'max-rail:hidden': 'administrator' in page }"
         :to="{ name }"
-        :label="title()"
+        :label="
+          name === 'approvals' && waiting
+            ? plural('approvals.waiting', waiting)
+            : title()
+        "
         :icon="icon"
+        :waiting="name === 'approvals' ? waiting : 0"
         :keys="keys"
       />
       <NavigationEntry
-        class="rail:mt-auto"
+        class="max-rail:hidden rail:mt-auto"
         :label="t('commands.title')"
         icon="i-lucide-search"
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. There the account has the settings and the pages for administrators, and the settings have the theme. -->
+      <!-- A phone has room for five entries. There the account has the search, the settings and the pages for administrators, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="
@@ -138,7 +146,11 @@ function toggleTheme(): void {
         :label="t('settings.title')"
         icon="i-lucide-settings"
       />
-      <AccountMenu :display-name="displayName" @sign-out="leave" />
+      <AccountMenu
+        :display-name="displayName"
+        @commands="commandsOpen = true"
+        @sign-out="leave"
+      />
     </nav>
     <div class="min-w-0 flex-1 pb-14 rail:pb-0">
       <div role="status">

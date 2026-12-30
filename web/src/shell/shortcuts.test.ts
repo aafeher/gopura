@@ -19,6 +19,7 @@ class FakeElement extends EventTarget {
 
 let page: EventTarget;
 let enabled = true;
+let dialog = false;
 let scope = effectScope();
 let stop: () => void;
 const ran: string[] = [];
@@ -29,6 +30,7 @@ function start(userAgent: string) {
   vi.stubGlobal("removeEventListener", page.removeEventListener.bind(page));
   vi.stubGlobal("navigator", { userAgent });
   vi.stubGlobal("Element", FakeElement);
+  vi.stubGlobal("document", { querySelector: () => (dialog ? {} : null) });
   scope = effectScope();
   scope.run(() => {
     useShortcuts(
@@ -45,6 +47,7 @@ function start(userAgent: string) {
 beforeEach(() => {
   ran.length = 0;
   enabled = true;
+  dialog = false;
   start("Linux");
 });
 afterEach(() => {
@@ -81,6 +84,12 @@ test("a single key does nothing while typing", () => {
   expect(press("?", { typing: true })).toBe(false);
   press("g", { typing: true });
   press("h", { typing: true });
+  expect(ran).toEqual([]);
+});
+
+test("the page behind a dialog does nothing, wherever the focus is", () => {
+  dialog = true;
+  expect(press("h")).toBe(false);
   expect(ran).toEqual([]);
 });
 

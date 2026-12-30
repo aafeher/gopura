@@ -36,7 +36,7 @@ const isMac = () => navigator.userAgent.includes("Macintosh");
 
 // Here a letter is text, or it searches in a list. In a dialog the page behind it must not react.
 const keepsKeys =
-  "input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], [role=combobox]";
+  "input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable], [role=menu], [role=listbox], [role=combobox]";
 
 const sequenceTimeout = 1500;
 
@@ -63,7 +63,7 @@ export function handleShortcuts(enabled: () => boolean): () => void {
       );
       // It would send the form behind the dialog.
       if (key === "Enter" && isInDialog(event.target)) return;
-    } else if (!mod && !other && !menu && enabled() && !isText(event.target)) {
+    } else if (!mod && !other && !menu && enabled() && !keeps(event.target)) {
       const single = activeShortcuts.filter(isSingleKey);
       if (previous && event.timeStamp - previous.at < sequenceTimeout)
         found = single.find(
@@ -85,9 +85,16 @@ export function handleShortcuts(enabled: () => boolean): () => void {
 }
 
 function isInDialog(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[role=dialog]") !== null;
+  return (
+    (target instanceof Element && target.closest("[role=dialog]") !== null) ||
+    // The page has the focus if the button that was pressed is disabled now.
+    document.querySelector("[role=dialog][data-state=open]") !== null
+  );
 }
 
-function isText(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(keepsKeys) !== null;
+function keeps(target: EventTarget | null): boolean {
+  return (
+    isInDialog(target) ||
+    (target instanceof Element && target.closest(keepsKeys) !== null)
+  );
 }

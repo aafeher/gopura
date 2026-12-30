@@ -9,6 +9,8 @@ import ApplicationDetail from "./features/applications/ApplicationDetail.vue";
 import ApplicationsPage from "./features/applications/ApplicationsPage.vue";
 import EditApplication from "./features/applications/EditApplication.vue";
 import RolePage from "./features/applications/RolePage.vue";
+import ApprovalDetail from "./features/approvals/ApprovalDetail.vue";
+import ApprovalsPage from "./features/approvals/ApprovalsPage.vue";
 import HomePage from "./features/home/HomePage.vue";
 import EditPerson from "./features/people/EditPerson.vue";
 import InvitePerson from "./features/people/InvitePerson.vue";
@@ -62,6 +64,15 @@ export const router = createRouter({
       name: "access",
       component: AccessPage,
       meta: { title: () => t("access.title") },
+    },
+    {
+      path: "/approvals",
+      component: ApprovalsPage,
+      meta: { title: () => t("approvals.title") },
+      children: [
+        { path: "", name: "approvals", components: {} },
+        { path: ":id", name: "approval", component: ApprovalDetail },
+      ],
     },
     {
       path: "/people",
