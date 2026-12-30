@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
 	"github.com/aafeher/gopura/internal/store/storetest"
@@ -158,8 +159,8 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 			Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
 		Roles: []store.NewRole{
-			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: store.ApproverManager}},
-			{Key: "editor", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: store.ApproverManager}},
+			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: access.ApproverManager}},
+			{Key: "editor", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: access.ApproverManager}},
 		},
 	}, admin, time.Now())
 	if err != nil {

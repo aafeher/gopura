@@ -94,7 +94,7 @@ func TestAnOperationWithoutAPermissionIsRefused(t *testing.T) {
 }
 
 func TestSessionNeedsASession(t *testing.T) {
-	wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil), http.MethodGet, "/api/v1/session", ""), 401, codeSessionMissing)
+	wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil, nil), http.MethodGet, "/api/v1/session", ""), 401, codeSessionMissing)
 }
 
 func TestSession(t *testing.T) {
@@ -301,7 +301,7 @@ func TestAnUnfinishedAnswerBreaksTheConnection(t *testing.T) {
 }
 
 func TestAnotherMethodIsNotFound(t *testing.T) {
-	wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil), http.MethodPut, "/api/v1/session", ""), 404, codeNotFound)
+	wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil, nil), http.MethodPut, "/api/v1/session", ""), 404, codeNotFound)
 }
 
 func TestErrorsOfHumaGetACode(t *testing.T) {
@@ -367,7 +367,7 @@ func TestTheDescriptionNamesEveryAnswer(t *testing.T) {
 
 func TestNothingLeadsToAnotherHost(t *testing.T) {
 	for _, path := range []string{"/docs", "/openapi.json", "/openapi.yaml", "/schemas/Problem.json", "/api/v1/docs"} {
-		wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil), http.MethodGet, path, ""), 404, codeNotFound)
+		wantProblem(t, call(t, New(slog.New(slog.DiscardHandler), nil, nil, nil, nil), http.MethodGet, path, ""), 404, codeNotFound)
 	}
 }
 

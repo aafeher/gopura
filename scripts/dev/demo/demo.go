@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
@@ -311,7 +312,7 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 		}}
 		for _, r := range a.roles {
 			added.Roles = append(added.Roles, store.NewRole{Key: r.key, RoleSettings: store.RoleSettings{
-				Name: store.Texts{"en": r.en, "hu": r.hu}, Requestable: true, ApproverKind: store.ApproverManager,
+				Name: store.Texts{"en": r.en, "hu": r.hu}, Requestable: true, ApproverKind: access.ApproverManager,
 			}})
 		}
 		if _, err := d.db.AddApplication(ctx, added, actor, time.Now()); err != nil {

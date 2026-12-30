@@ -51,10 +51,14 @@ Every role has at least one `approval_step`, so that nobody gets it without a de
 
 | Table            | Main columns                                                                                                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access_request` | `requester_id`, `subject_id`, `role_id`, `action` (`grant`, `extend`, `revoke`), `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at`                  |
+| `access_request` | `requester_id`, `subject_id`, `role_id`, `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at`                                                          |
 | `decision`       | `request_id`, `position`, `approver_id`, `on_behalf_of_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                                                               |
 | `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`)                                                              |
 | `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`, `manual_add`, `manual_remove`), `status` (`open`, `done`, `failed`), `attempts`, `last_error`, `assignee_id`, `done_by_id`, `done_at` |
+
+`valid_until` is the last day, in the time zone of the organization: the access ends when that day ends. It is always there. If a role has no `max_days`, the last day is at most ten years away. People ask only for themselves, and only one request for the same person and role waits at a time. Who has to decide is not written down but worked out anew each time, so a change of the manager or the owner counts for open requests too. A request is refused if nobody but the person themselves could decide about it. A closed request never changes again. Whoever is deactivated has their open requests cancelled.
+
+The `reason` is what a person wrote, so it is in this table only and never in the log.
 
 ### Control
 

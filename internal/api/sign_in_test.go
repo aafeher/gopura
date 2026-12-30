@@ -134,7 +134,9 @@ func (p *portal) withKey(digit string) {
 	p.secrets = &fakeSecrets{}
 	applications := NewApplications(logger, p.store, p.secrets, "hu")
 	applications.now = p.sessions.now
-	p.handler = New(logger, p.sessions, p.people, applications)
+	requests := NewAccess(p.store, time.FixedZone("ahead", 2*60*60))
+	requests.now = p.sessions.now
+	p.handler = New(logger, p.sessions, p.people, applications, requests)
 }
 
 func (p *portal) send(method, path, body string, header ...string) *httptest.ResponseRecorder {

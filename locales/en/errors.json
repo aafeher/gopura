@@ -1,4 +1,10 @@
 {
+  "access": {
+    "already_requested": "You have requested this role already. Wait for the decision, or take the request back.",
+    "nobody_decides": "Nobody could decide about this request, because nobody decides about their own access. Another administrator is needed first.",
+    "not_requestable": "This role can no longer be requested.",
+    "request_closed": "This request is closed already. Load the page again to see the result."
+  },
   "application": {
     "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
     "key_taken": "This key is already in use. Choose another one.",

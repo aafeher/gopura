@@ -17,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
@@ -446,7 +447,7 @@ func (a *Applications) wrongSettings(wanted ApplicationSettings) []string {
 
 func (a *Applications) wrongRole(location string, wanted RoleSettings) []string {
 	wrong := a.wrongTexts(location, wanted.Name, wanted.Description)
-	if (wanted.Approver.Kind == store.ApproverPerson) != (wanted.Approver.PersonID != "") {
+	if (wanted.Approver.Kind == access.ApproverPerson) != (wanted.Approver.PersonID != "") {
 		wrong = append(wrong, location+"approver.personId")
 	}
 	return wrong

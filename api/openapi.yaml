@@ -1,5 +1,58 @@
 components:
   schemas:
+    AccessRequest:
+      additionalProperties: false
+      properties:
+        application:
+          $ref: "#/components/schemas/Named"
+        closedAt:
+          description: Missing as long as it waits for a decision
+          format: date-time
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        lastDay:
+          format: date
+          type: string
+        reason:
+          type: string
+        role:
+          $ref: "#/components/schemas/Named"
+        status:
+          enum:
+            - pending
+            - approved
+            - rejected
+            - cancelled
+          type: string
+        waitsFor:
+          $ref: "#/components/schemas/PersonName"
+          description: Who has to decide. Missing if these are the administrators, or if it is closed.
+      required:
+        - id
+        - application
+        - role
+        - reason
+        - lastDay
+        - status
+        - createdAt
+      type: object
+    AccessRequestPage:
+      additionalProperties: false
+      properties:
+        next:
+          description: The cursor of the next page. Missing on the last one.
+          type: string
+        requests:
+          items:
+            $ref: "#/components/schemas/AccessRequest"
+          type: array
+      required:
+        - requests
+      type: object
     ActiveChange:
       additionalProperties: false
       properties:
@@ -213,6 +266,22 @@ components:
       required:
         - kind
       type: object
+    Catalog:
+      additionalProperties: false
+      properties:
+        applications:
+          description: Those with a role that can be requested, by key
+          items:
+            $ref: "#/components/schemas/RequestableApplication"
+          type: array
+        today:
+          description: The day that it is for the organization
+          format: date
+          type: string
+      required:
+        - today
+        - applications
+      type: object
     ClientSecret:
       additionalProperties: false
       properties:
@@ -287,6 +356,40 @@ components:
         - id
         - displayName
         - username
+      type: object
+    Named:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+      required:
+        - id
+        - name
+      type: object
+    NewAccessRequest:
+      additionalProperties: false
+      properties:
+        lastDay:
+          description: The access ends when this day ends for the organization
+          format: date
+          type: string
+        reason:
+          description: For whoever decides
+          maxLength: 1000
+          minLength: 1
+          type: string
+        roleId:
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+      required:
+        - roleId
+        - reason
+        - lastDay
       type: object
     NewApplication:
       additionalProperties: false
@@ -562,6 +665,10 @@ components:
         code:
           description: What went wrong. Stable, for programs.
           enum:
+            - access.already_requested
+            - access.nobody_decides
+            - access.not_requestable
+            - access.request_closed
             - application.changed
             - application.key_taken
             - application.not_ready
@@ -606,6 +713,63 @@ components:
         - status
         - title
         - code
+      type: object
+    RequestableApplication:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: Empty if there is none
+          type: object
+        id:
+          type: string
+        key:
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+        roles:
+          description: In the order in which they were added
+          items:
+            $ref: "#/components/schemas/RequestableRole"
+          type: array
+      required:
+        - key
+        - description
+        - roles
+        - id
+        - name
+      type: object
+    RequestableRole:
+      additionalProperties: false
+      properties:
+        description:
+          additionalProperties:
+            type: string
+          description: Empty if there is none
+          type: object
+        id:
+          type: string
+        latestDay:
+          description: The latest last day that somebody can ask for today
+          format: date
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+        pendingId:
+          description: The request of the person that waits for a decision, if there is one
+          type: string
+      required:
+        - description
+        - latestDay
+        - id
+        - name
       type: object
     Role:
       additionalProperties: false
@@ -712,6 +876,193 @@ info:
   version: "1"
 openapi: 3.1.0
 paths:
+  /api/v1/access-requests:
+    get:
+      operationId: list-access-requests
+      parameters:
+        - explode: false
+          in: query
+          name: cursor
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequestPage"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The own requests, newest first
+    post:
+      operationId: add-access-request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAccessRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequest"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Ask for a role
+  /api/v1/access-requests/{id}/cancellation:
+    post:
+      operationId: cancel-access-request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequest"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Take an own request back, as long as nobody has decided about it
   /api/v1/applications:
     get:
       operationId: list-applications
@@ -1862,6 +2213,41 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Service Unavailable
       summary: Send the invitation again. Links in earlier ones stop working.
+  /api/v1/requestable-roles:
+    get:
+      operationId: list-requestable-roles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The roles that people can ask for, by application
   /api/v1/session:
     delete:
       operationId: end-session

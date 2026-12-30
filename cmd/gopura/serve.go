@@ -25,9 +25,9 @@ import (
 const defaultStopTimeout = 8 * time.Second
 
 // publicHandler answers what the proxy forwards.
-func publicHandler(logger *slog.Logger, sessions *api.Sessions, people *api.People, applications *api.Applications, files fs.FS, language string) (http.Handler, error) {
+func publicHandler(logger *slog.Logger, api http.Handler, files fs.FS, language string) (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(logger, sessions, people, applications))
+	mux.Handle("/api/", api)
 	// Otherwise the page would answer 200, and a monitor with the wrong address would always see a healthy portal.
 	mux.Handle("/health/", http.NotFoundHandler())
 	pages, err := ui.New(files, language)
@@ -60,8 +60,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	sessions := api.NewSessions(logger, db, engine, box)
-	people := api.NewPeople(logger, db, engine, cfg.Mail.Host != "")
-	public, err := publicHandler(logger, sessions, people, api.NewApplications(logger, db, engine, cfg.Language), web.Files(), cfg.Language)
+	routes := api.New(logger, sessions, api.NewPeople(logger, db, engine, cfg.Mail.Host != ""),
+		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone))
+	public, err := publicHandler(logger, routes, web.Files(), cfg.Language)
 	if err != nil {
 		return err
 	}

@@ -32,6 +32,9 @@ sql:
               import: time
               type: Time
               pointer: true
+          # A day is the midnight of that day in UTC, see internal/access.
+          - db_type: date
+            go_type: time.Time
           # The only jsonb outside of the log: texts by language.
           - column: application.name
             go_type: { type: "map[string]string" }
