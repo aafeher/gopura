@@ -28,8 +28,10 @@ const (
 	maxDescription = 1000
 )
 
-// ClientSecrets is the part of the sign-in engine that keeps the secrets of the applications.
-type ClientSecrets interface {
+// ApplicationEngine is the part of the sign-in engine that signs people in to the applications.
+type ApplicationEngine interface {
+	// Issuer is the address that an application needs to find it.
+	Issuer() string
 	ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error)
 }
 
@@ -38,17 +40,17 @@ const secretTimeout = 20 * time.Second
 
 // Applications manages what people can sign in to through the portal.
 type Applications struct {
-	logger  *slog.Logger
-	store   *store.Store
-	secrets ClientSecrets
+	logger *slog.Logger
+	store  *store.Store
+	engine ApplicationEngine
 	// language is the one that every text needs.
 	language string
 	now      func() time.Time
 }
 
 // NewApplications returns the applications in the database. The language is the default one of the installation.
-func NewApplications(logger *slog.Logger, db *store.Store, secrets ClientSecrets, language string) *Applications {
-	return &Applications{logger: logger, store: db, secrets: secrets, language: language, now: time.Now}
+func NewApplications(logger *slog.Logger, db *store.Store, engine ApplicationEngine, language string) *Applications {
+	return &Applications{logger: logger, store: db, engine: engine, language: language, now: time.Now}
 }
 
 // Texts holds one text in several languages.
@@ -85,6 +87,7 @@ type ApplicationDetails struct {
 	RedirectURIs       []string  `json:"redirectUris" nullable:"false"`
 	PKCE               bool      `json:"pkce"`
 	SignatureAlgorithm string    `json:"signatureAlgorithm" enum:"ES256,RS256"`
+	Issuer             string    `json:"issuer" doc:"The address of the service for signing in, which the application needs"`
 	Roles              []Role    `json:"roles" nullable:"false" doc:"In the order in which they were added"`
 	Version            time.Time `json:"version" doc:"Changes with every change of the application. The next change sends it back."`
 }
@@ -253,7 +256,7 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	details := ApplicationDetails{
 		Application: describeApplication(application.ApplicationEntry), Description: application.Description,
 		RedirectURIs: application.RedirectURIs, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
-		Roles: make([]Role, len(application.Roles)), Version: application.Version,
+		Issuer: a.engine.Issuer(), Roles: make([]Role, len(application.Roles)), Version: application.Version,
 	}
 	if application.Owner != nil {
 		owner := Owner(*application.Owner)
@@ -345,7 +348,7 @@ func (a *Applications) clientSecret(ctx context.Context, id string, renew bool, 
 	if err := a.store.NoteClientSecret(ctx, id, renew, actorID, a.now()); err != nil {
 		return nil, applicationProblem(err)
 	}
-	secret, err := a.secrets.ClientSecret(ctx, id, renew)
+	secret, err := a.engine.ClientSecret(ctx, id, renew)
 	switch {
 	case errors.Is(err, keycloak.ErrNotSetUp):
 		return nil, fail(codeNotReady)

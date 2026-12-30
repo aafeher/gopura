@@ -19,6 +19,7 @@ import {
   setLanguage,
   startLanguage,
   t,
+  textOf,
 } from "./index";
 
 const page = {
@@ -58,6 +59,18 @@ test("the language changes everywhere", async () => {
   expect(t("home.empty")).not.toBe(english);
   expect(libraryLocale.value.code).toBe("hu");
   expect(page.documentElement.lang).toBe("hu");
+});
+
+test("a text of an administrator falls back to the language of the installation", async () => {
+  page.documentElement.dataset["defaultLanguage"] = "hu";
+  expect(textOf({ hu: "Tudástár", en: "Wiki" })).toBe("Wiki");
+  expect(textOf({ de: "Wissen", hu: "Tudástár" })).toBe("Tudástár");
+  // The default language was another one when the text was entered.
+  expect(textOf({ de: "Wissen" })).toBe("Wissen");
+  expect(textOf({})).toBe("");
+  await setLanguage("hu");
+  expect(textOf({ hu: "Tudástár", en: "Wiki" })).toBe("Tudástár");
+  delete page.documentElement.dataset["defaultLanguage"];
 });
 
 test("the choice of the person comes before the browser", async () => {

@@ -56,7 +56,7 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 
 - **Navigation rail,** 64 px, icons with labels on hover and focus, badge for open approvals. Theme and account at the bottom.
 - **List and detail** side by side for approvals, people, applications and reviews. The address contains the selection and the search, so both can be linked. They stay in the history of the browser.
-- **Below 1024 px** list and detail become two steps. **Below 720 px** the rail becomes a bottom bar with at most five entries, without the theme, and the page scrolls as one.
+- **Below 1024 px** list and detail become two steps. **Below 720 px** the rail becomes a bottom bar with at most five entries, and the page scrolls as one. The settings are in the menu of the account there, and the theme is in the settings.
 - **Settings** are one page with a sticky section index.
 - **Who is not signed in** goes straight to the sign-in page and then returns to the page they wanted. Signed out, session ended and failed sign-in are pages of their own, without the navigation.
 - Content width at most 1280 px, forms at most 640 px.

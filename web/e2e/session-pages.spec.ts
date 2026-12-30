@@ -325,7 +325,8 @@ for (const locale of ["en-US", "hu-HU"])
         await signIn(page, (await person()).username);
         await expect(h1(page)).toBeVisible();
         await page.locator("nav button[aria-haspopup=menu]").click();
-        await expect(page.getByRole("menuitem")).toBeVisible();
+        // On a phone it has the settings too.
+        await expect(page.getByRole("menuitem")).toHaveCount(2);
         await look("menu");
         await page.keyboard.press("Escape");
         // On a phone it must not cover the bar.
@@ -341,7 +342,7 @@ for (const locale of ["en-US", "hu-HU"])
             path: `${shots}/phone-menu-${locale}-${colorScheme}.png`,
           });
         await page.keyboard.press("Escape");
-        await expect(page.getByRole("menuitem")).toBeHidden();
+        await expect(page.getByRole("menuitem")).toHaveCount(0);
         await page.context().clearCookies();
         await comeBack(page);
         await expect(page.getByRole("navigation")).toHaveCount(0);

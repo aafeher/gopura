@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import UDropdownMenu from "@nuxt/ui/components/DropdownMenu.vue";
 import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import { t } from "../i18n";
+import { focusTitle } from "./focus";
 import NavigationEntry from "./NavigationEntry.vue";
 
 const { displayName } = defineProps<{ displayName: string }>();
 const emit = defineEmits<{ signOut: [] }>();
+const route = useRoute();
+const router = useRouter();
 
 // Beside the rail, but above the bar at the bottom. The width is "--breakpoint-rail" in main.css.
 const beside = matchMedia("(min-width: 45rem)");
@@ -15,9 +19,38 @@ function place(): void {
   side.value = beside.matches ? "right" : "top";
 }
 
+// Runs when the menu has closed. The new page gets the focus, and not the button of the menu.
+let chosen: (() => void) | undefined;
+function changed(open: boolean): void {
+  if (open) chosen = undefined;
+  place();
+}
+function closed(event: Event): void {
+  if (!chosen) return;
+  event.preventDefault();
+  chosen();
+  chosen = undefined;
+}
+
 const items = computed(() => [
   [{ type: "label" as const, label: displayName }],
   [
+    // The rail has an entry for them.
+    ...(side.value === "top"
+      ? [
+          {
+            label: t("settings.title"),
+            icon: "i-lucide-settings",
+            onSelect: () => {
+              chosen = () => {
+                // The page is open already.
+                if (route.name === "settings") focusTitle();
+                else void router.push({ name: "settings" });
+              };
+            },
+          },
+        ]
+      : []),
     {
       label: t("account.signOut"),
       icon: "i-lucide-log-out",
@@ -33,10 +66,10 @@ const items = computed(() => [
   <!-- Not modal, and inside the navigation: screen readers still find the page, and know where the menu belongs. -->
   <UDropdownMenu
     :items="items"
-    :content="{ side, align: 'end' }"
+    :content="{ side, align: 'end', onCloseAutoFocus: closed }"
     :modal="false"
     :portal="false"
-    @update:open="place"
+    @update:open="changed"
   >
     <NavigationEntry :label="t('account.title')" icon="i-lucide-circle-user" />
   </UDropdownMenu>

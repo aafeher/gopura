@@ -109,6 +109,9 @@ components:
           type: object
         id:
           type: string
+        issuer:
+          description: The address of the service for signing in, which the application needs
+          type: string
         key:
           description: The name with which the application introduces itself, its client ID
           type: string
@@ -157,6 +160,7 @@ components:
         - redirectUris
         - pkce
         - signatureAlgorithm
+        - issuer
         - roles
         - version
         - id

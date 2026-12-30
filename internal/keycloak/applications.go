@@ -81,6 +81,11 @@ func (s *Service) SetUpApplication(ctx context.Context, application Application)
 	return application.ID, groupIDs, nil
 }
 
+// Issuer returns the address under which applications find the sign-in engine. Its tokens carry it too.
+func (s *Service) Issuer() string {
+	return s.issuer
+}
+
 // ClientSecret returns the secret with which an application proves itself. With renew it is a new one, and the earlier one
 // stops working at once. The error is ErrNotSetUp if the engine does not know the application yet.
 func (s *Service) ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error) {

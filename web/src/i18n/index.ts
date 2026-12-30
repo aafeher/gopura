@@ -102,6 +102,15 @@ export function plural(
   return i18n.global.t(form(tag), { ...values, count: shown }, { locale: tag });
 }
 
+/**
+ * A text that an administrator has entered in several languages, such as the name of an application. A missing one falls
+ * back to the default language of the installation, which every text has. Without any text it is empty.
+ */
+export function textOf(texts: Record<string, string>): string {
+  const standard = document.documentElement.dataset["defaultLanguage"] ?? "";
+  return texts[language()] ?? texts[standard] ?? Object.values(texts)[0] ?? "";
+}
+
 /** What to tell a person about a failed request. */
 export function errorText({ code }: Pick<Problem, "code">): string {
   const key = `errors.${code}` as const;

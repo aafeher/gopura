@@ -364,6 +364,8 @@ export interface components {
                 [key: string]: string;
             };
             id: string;
+            /** @description The address of the service for signing in, which the application needs */
+            issuer: string;
             /** @description The name with which the application introduces itself, its client ID */
             key: string;
             /** @description One text in several languages, by language tag */
