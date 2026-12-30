@@ -251,6 +251,27 @@ func setUpRole(ctx context.Context, own *session, application Application, role 
 	return group, own.call(ctx, http.MethodPost, groups+"/"+group+"/role-mappings/clients/"+application.ID, []object{present}, nil)
 }
 
+// JoinRole gives somebody a role of an application that is set up, by putting them into its group. The next token has it.
+// Whoever calls it has decided and logged that before. It can be repeated. The errors are ErrNotSetUp and ErrNoAccount.
+func (s *Service) JoinRole(ctx context.Context, userID, applicationKey string, role Role) error {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return err
+	}
+	group, err := own.groupOf(ctx, applicationKey+":"+role.Key, role.ID)
+	if err != nil {
+		return err
+	}
+	if group == "" {
+		return ErrNotSetUp
+	}
+	err = own.call(ctx, http.MethodPut, users+"/"+url.PathEscape(userID)+"/groups/"+group, nil, nil)
+	if isStatus(err, http.StatusNotFound) {
+		return ErrNoAccount
+	}
+	return err
+}
+
 // groupOf returns the ID of the group of a role, or "" if there is none. A group with the same name that is not ours is an
 // error: its members would get the role without a decision.
 func (s *session) groupOf(ctx context.Context, name, roleID string) (string, error) {

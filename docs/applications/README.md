@@ -13,11 +13,41 @@ An application checks that the ID token is for itself (`aud`), and takes the rol
 
 Besides `openid`, an application may ask for the scopes `basic`, `profile` and `email`, and gets them without asking. Every other one is refused, also `offline_access`.
 
+## Connect an application
+
+For any application that supports OIDC. You need to be an administrator of the portal, and of the application. The portal cannot give anybody a role yet: that arrives with [M1.6](../../ROADMAP.md#m1-one-application-end-to-end), and until then nobody gets in.
+
+1. **Find the redirect address** in the settings or the documentation of the application. It often ends with `callback`.
+2. **Decide the roles.** One for each level of rights that the application knows. Their keys arrive in the token and never change afterwards, like the key of the application.
+3. **Add the application** in the portal under "Applications". The redirect address must be exactly the one that the application uses. Leave the settings for old applications alone, unless the application cannot sign in without them.
+4. **Copy the values** from "What to set in the application" into the application. The log notes who looks at the client secret. Never send it by e-mail or chat.
+5. **Map the roles.** The claim is `roles`, a list of keys. If the application can ignore the claim, or gives people without it a default role, switch that off.
+6. **Refuse people without a role**, and set the session of the application as short as its users can bear: a change of access arrives only at the next sign-in.
+7. **Keep one account in the application** that works without single sign-on, with a long password in a safe place.
+8. **Test it** as below, before you tell people about it.
+
+### Test it
+
+| Who signs in                                | Must happen                                      |
+| ------------------------------------------- | ------------------------------------------------ |
+| Somebody without a role                     | The application refuses them                     |
+| Somebody with a role in another application | The same                                         |
+| Somebody with each of the roles             | They have the rights of that role, and no others |
+| Somebody whose role has just ended          | At the latest after the session they are refused |
+
+### If it does not work
+
+| What you see                                                  | Usual reason                                                                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| An error page instead of the sign-in                          | The redirect address or the client ID differs                                                                         |
+| The application reports an error, before or after the sign-in | It asks for another scope, does not know PKCE, has the wrong secret or issuer, or expects another signature algorithm |
+| People get in, but with no or the wrong rights                | The application looks for another claim, or takes the roles only at the first sign-in                                 |
+
 ## Guides
 
 None yet. The first ones arrive with [M4](../../ROADMAP.md#m4-applications). [Ask for an application](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
 
-Until then the general steps above work with any application that supports OIDC. The [example application](../../examples/app/README.md) shows them in code, for applications of your own.
+The [example application](../../examples/app/README.md) shows in code what an application of your own has to do.
 
 ## Points to settle for each application
 

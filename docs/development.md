@@ -60,10 +60,13 @@ The image of the portal is built with the same tools and the same task: `deploy/
 | 8004 | Sign-in engine, administration | Container                   | Start again                                         |
 | 8005 | Database                       | Container                   | Start again                                         |
 | 8006 | E-mails                        | Container                   |                                                     |
+| 8007 | Example application            | Go program on your computer | Start again                                         |
 
-- `GOPURA_DEV_PORT` moves all seven ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
+- `GOPURA_DEV_PORT` moves all eight ports: it names the first one. Every checkout has data of its own, and with other ports two of them can run at the same time. One checkout runs only once.
 - Everything listens on your computer only. The passwords are generated at the first start and lie in `.dev/passwords/`, which Git ignores.
 - Sign in as `jane`, who is an administrator. The start password is in `.dev/passwords/jane`.
+- The first start adds demo data: people, their manager, and applications. `anna`, `ben`, `chloe` and `martin` can sign in, with the start password in `.dev/passwords/demo`. `scripts/dev/demo/demo.go` says who has which role. Whatever you change stays, also after the next start. People and applications that were there before stay as they are.
+- The [example application](../examples/app/README.md) at port 8007 lets `jane`, `anna` and `ben` in, and refuses the others.
 - The portal sets up the sign-in engine, as in an installation. If its messages say that its key is not known, the data is from before the key: run `mise run dev:reset`.
 - No e-mail leaves your computer. Port 8006 shows every message.
 - After a change of queries or of the API run `mise run gen`.

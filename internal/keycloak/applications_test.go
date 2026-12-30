@@ -191,6 +191,29 @@ func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	}
 }
 
+func TestSomebodyJoinsARole(t *testing.T) {
+	s, a, jane := withJane(t)
+	w := wiki()
+	if err := s.JoinRole(t.Context(), jane, w.Key, w.Roles[0]); !errors.Is(err, ErrNotSetUp) {
+		t.Errorf("before the application is set up: %v, want ErrNotSetUp", err)
+	}
+	setUp(t, s, w)
+	if err := s.JoinRole(t.Context(), jane, w.Key, Role{ID: "another", Key: w.Roles[0].Key}); !errors.Is(err, ErrForeign) {
+		t.Errorf("a role with another ID: %v, want ErrForeign", err)
+	}
+	if err := s.JoinRole(t.Context(), shopID, w.Key, w.Roles[0]); !errors.Is(err, ErrNoAccount) {
+		t.Errorf("without an account: %v, want ErrNoAccount", err)
+	}
+	for range 2 {
+		if err := s.JoinRole(t.Context(), jane, w.Key, w.Roles[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, claims := tokensAt(t, s, a, w); !slices.Equal(rolesIn(claims[0]), []string{w.Roles[0].Key}) {
+		t.Errorf("the token has the roles %v, want only %s", rolesIn(claims[0]), w.Roles[0].Key)
+	}
+}
+
 func TestAnApplicationSignsInOnlyTheSafeWay(t *testing.T) {
 	cfg := fresh(t)
 	mustEnsure(t, cfg)
