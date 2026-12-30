@@ -1,0 +1,17 @@
+{
+  "requested": {
+    "subject": "{person} hozzáférést igényel: {application}",
+    "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. Kérjük, dönts róla. Az indoklást a Gopurában olvashatod.",
+    "button": "Igénylés megnyitása"
+  },
+  "approved": {
+    "subject": "Jóváhagyták a hozzáférésedet: {application}",
+    "text": "Megkapod ezt a szerepkört: {application}, {role}, eddig: {date}. Általában egy percen belül használhatod.",
+    "button": "Hozzáféréseim megnyitása"
+  },
+  "rejected": {
+    "subject": "Elutasították az igénylésedet: {application}",
+    "text": "Nem kapod meg ezt a szerepkört: {application}, {role}. A Gopurában látod, ki döntött így, és miért.",
+    "button": "Hozzáféréseim megnyitása"
+  }
+}

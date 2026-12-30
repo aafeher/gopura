@@ -2,6 +2,7 @@ web/pnpm-lock.yaml
 mise.lock
 api/openapi.yaml
 web/src/api/generated/
+internal/mail/page.html
 keycloak/theme/gopura/login/resources/css/tokens.css
 keycloak/theme/gopura/login/resources/css/fonts.css
 keycloak/theme/gopura/login/resources/css/icons.css

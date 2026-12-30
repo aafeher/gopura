@@ -22,8 +22,13 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     command: ["--config-file=/run/keycloak.conf", "start-dev"]
-    depends_on: [mail]
-    ports: ["127.0.0.1:${KEYCLOAK_PORT:?}:8080"]
+    # The last two belong to the mail server, which shares the network of this service.
+    ports:
+      [
+        "127.0.0.1:${KEYCLOAK_PORT:?}:8080",
+        "127.0.0.1:${MAIL_PORT:?}:8025",
+        "127.0.0.1:${SMTP_PORT:?}:${SMTP_PORT:?}",
+      ]
     volumes:
       - ${STATE:?}/keycloak.conf:/run/keycloak.conf:ro
       # A changed style or text shows after a reload.
@@ -43,8 +48,10 @@ services:
   # Keeps every e-mail and shows it in the browser. Nothing leaves the computer.
   mail:
     image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
-    ports: ["127.0.0.1:${MAIL_PORT:?}:8025"]
+    # The sign-in engine and the portal, which runs directly on the computer, reach it at the same address: 127.0.0.1.
+    network_mode: service:keycloak
     environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:${SMTP_PORT:?}
       # It asks another host for the newest version otherwise.
       MP_DISABLE_VERSION_CHECK: "true"
 

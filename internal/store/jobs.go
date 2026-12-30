@@ -75,7 +75,7 @@ func (s *Store) addJob(ctx context.Context, tx pgx.Tx, job river.JobArgs) error 
 func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Workers) (wait func(), err error) {
 	client, err := river.NewClient(riverpgxv5.New(s.pool), &river.Config{
 		Logger:               slog.New(warnings{logger.Handler()}),
-		Queues:               map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}},
+		Queues:               map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}, mailQueue: {MaxWorkers: 2}},
 		Workers:              workers,
 		JobTimeout:           jobTimeout,
 		RescueStuckJobsAfter: rescueAfter,

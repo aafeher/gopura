@@ -1,5 +1,5 @@
 /** Reads what the mail server of scripts/serve-for-e2e.sh has received. */
-const port = Number(process.env["E2E_PORT"] ?? "38481") + 4;
+const port = Number(process.env["E2E_PORT"] ?? "28481") + 4;
 const server = `http://127.0.0.1:${String(port)}/api/v1`;
 
 export interface Message {
@@ -25,10 +25,12 @@ export async function received(address: string): Promise<Message[]> {
   );
 }
 
-/** Waits for a message, for ten seconds at most. */
-export async function message(address: string): Promise<Message> {
+/** Waits for a message, for ten seconds at most. If a subject is given, the message has to contain it there. */
+export async function message(address: string, subject = ""): Promise<Message> {
   for (let tries = 50; tries > 0; tries--) {
-    const [newest] = await received(address);
+    const newest = (await received(address)).find(({ Subject }) =>
+      Subject.includes(subject),
+    );
     if (newest) return newest;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

@@ -85,7 +85,7 @@ EOF
 free_ports() {
   local port
   export GOPURA_DEV_PORT=$((20000 + RANDOM % 10000))
-  for port in $(seq "$GOPURA_DEV_PORT" $((GOPURA_DEV_PORT + 7))); do
+  for port in $(seq "$GOPURA_DEV_PORT" $((GOPURA_DEV_PORT + 8))); do
     if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$port") 2>/dev/null; then
       free_ports
       return
@@ -137,7 +137,7 @@ listen() {
 }
 
 @test "a wrong port is refused" {
-  for wrong in 80 x 65529 080000 "8000;" -1; do
+  for wrong in 80 x 65528 080000 "8000;" -1; do
     GOPURA_DEV_PORT=$wrong run "$repository/scripts/dev.sh"
     [ "$status" -eq 1 ]
     [[ $output == *GOPURA_DEV_PORT* ]]
@@ -184,9 +184,10 @@ listen() {
   [[ $output == *"Ready: http://localhost:$GOPURA_DEV_PORT"* ]]
   grep "^caddy .*BIND=127.0.0.1$" "$CALLS"
   grep "^vite .*--host 127.0.0.1 --port $((GOPURA_DEV_PORT + 3)) --strictPort" "$CALLS"
-  run grep -E '^ +ports:' "$BATS_TEST_DIRNAME/dev/compose.yaml"
-  [ "${#lines[@]}" -eq 3 ]
-  for line in "${lines[@]}"; do [[ $line == *'["127.0.0.1:$'* ]]; done
+  # Every published port has a variable of its own.
+  run grep -oE '"[^" ]*_PORT:[^" ]*"' "$BATS_TEST_DIRNAME/dev/compose.yaml"
+  [ "${#lines[@]}" -eq 4 ]
+  for line in "${lines[@]}"; do [[ $line == '"127.0.0.1:$'* ]]; done
   grep 'GOPURA_LISTEN="127.0.0.1:.*GOPURA_INTERNAL_LISTEN="127.0.0.1:' "$BATS_TEST_DIRNAME/dev/portal.sh"
 }
 

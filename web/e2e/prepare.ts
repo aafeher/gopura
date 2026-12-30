@@ -23,7 +23,7 @@ export const applications = {
 };
 
 /** The address of the installation. */
-export const base = `http://localhost:${process.env["E2E_PORT"] ?? "38481"}`;
+export const base = `http://localhost:${process.env["E2E_PORT"] ?? "28481"}`;
 
 /** Runs once before all tests. */
 export default async function prepare() {

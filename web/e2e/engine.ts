@@ -1,5 +1,5 @@
 /** Prepares the sign-in engine of scripts/serve-for-e2e.sh through its own administration, past the proxy. */
-const port = Number(process.env["E2E_PORT"] ?? "38481") + 1;
+const port = Number(process.env["E2E_PORT"] ?? "28481") + 1;
 const engine = `http://127.0.0.1:${String(port)}`;
 
 let token: { value: string; until: number } | undefined;

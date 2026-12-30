@@ -197,7 +197,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	engine := &fakeEngine{failures: []error{errors.New("engine is down"), errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,13 +259,16 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	var log locked
 	down := errors.New("engine is down")
 	engine := &fakeEngine{failures: []error{down, down, keycloak.ErrNotSetUp}}
+	sender := &fakeMail{failures: []error{errors.New("mail server is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, sender)
 	if err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the role is passed on", ready)
+	// The one for the administrator is no longer needed.
+	eventually(t, "anna is told", func() bool { return len(sender.sent()) == 1 && sender.sent()[0].Text == "approved" })
 	cancel()
 	wait()
 	if want := []string{"engine-anna wiki " + role + " viewer"}; !slices.Equal(engine.joined, want) {
@@ -313,7 +316,7 @@ func TestAJobWaitsForTheEngine(t *testing.T) {
 	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{})
 	if err != nil {
 		t.Fatal(err)
 	}

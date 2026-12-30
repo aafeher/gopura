@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Copies what the sign-in pages share with the portal into the theme below the given folder: colors, fonts, icons and the
 # choice between dark and light. The image of the sign-in engine is built without the interface, so it needs copies.
-# Also writes the e-mails of the engine from the texts in locales/.
+# Also writes the e-mails of the engine from the texts in locales/, and the page that those of the portal use.
 set -euo pipefail
 theme=$(cd "$1/keycloak/theme/gopura/login" && pwd)
+mail=$(cd "$1/internal/mail" && pwd)
 cd "$(dirname "$0")/../web"
 
 new=$(mktemp -d)
@@ -47,3 +48,4 @@ for folder in ../locales/*/; do
   language=$(basename "$folder")
   node scripts/sign-in-mail.ts "$language" >"$theme/../email/messages/messages_$language.properties"
 done
+node scripts/sign-in-mail.ts >"$mail/page.html"

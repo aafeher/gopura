@@ -80,7 +80,7 @@ Never reachable from outside: the admin console and admin API, the `master` real
 | `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                                                                             |
 | `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals, deactivations and changes of applications are kept and carried out later. Client secrets cannot be shown. |
 | `postgres`  | Everything stops except sessions that applications hold themselves.                                                                                                       |
-| Mail server | Messages wait in the queue. Pending approvals are visible in the portal.                                                                                                  |
+| Mail server | Messages wait in the queue for about three days. Pending approvals are visible in the portal.                                                                             |
 
 ## Code layout
 

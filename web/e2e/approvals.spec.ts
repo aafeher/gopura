@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import type { components } from "../src/api/generated/schema";
+import { link, message } from "./mail";
 import { administratorSession, signedIn } from "./people";
 import { expect, settled, test } from "./test";
 
@@ -138,15 +139,23 @@ test("an administrator decides, and the person has the role", async ({
   expect(asked.status()).toBe(201);
   const { id: request } = (await asked.json()) as Schemas["AccessRequest"];
 
+  const session = await page.request.get("/api/v1/session");
+  const { personId } = (await session.json()) as Schemas["CurrentSession"];
+  const about = await administrator.request.get(`/api/v1/people/${personId}`);
+  const { email = "" } = (await about.json()) as Schemas["PersonDetails"];
+
   // Whoever has asked cannot decide.
   await page.goto(`/approvals/${request}`);
   await expect(
     page.getByText("This request does not wait for you."),
   ).toBeVisible();
 
+  // Nobody owns the application, so the administrators are told.
+  const asks = await message("first@example.org", key);
+  expect(link(asks)).toBe(`${baseURL ?? ""}/approvals/${request}`);
+  expect(asks.Text).not.toContain("To talk to the others");
   const decides = await administrator.newPage();
-  await decides.goto(`/approvals?search=${key}`);
-  await rows(decides).click();
+  await decides.goto(link(asks));
   await expect(title(decides)).toHaveText(`${key}: Member`);
   await expect(decides.getByText("To talk to the others")).toBeVisible();
   await button(decides, "Approve").click();
@@ -159,6 +168,11 @@ test("an administrator decides, and the person has the role", async ({
   const held = page.getByRole("listitem").filter({ hasText: key });
   await expect(held).toContainText("Member");
   await expect(held).not.toContainText("Being set up");
+
+  const told = await message(email, key);
+  expect(link(told)).toBe(`${baseURL ?? ""}/access`);
+  for (const { Subject, HTML, Text } of [asks, told])
+    expect(Subject + HTML + Text).not.toMatch(/keycloak/i);
 });
 
 test("nothing is decided without the dialog", async ({ page }) => {

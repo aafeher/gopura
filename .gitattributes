@@ -10,6 +10,7 @@ go.sum linguist-generated
 mise.lock linguist-generated
 web/pnpm-lock.yaml linguist-generated
 web/src/api/generated/** linguist-generated
+internal/mail/page.html linguist-generated
 internal/store/generated/** linguist-generated
 api/openapi.yaml linguist-generated
 keycloak/theme/gopura/login/resources/css/tokens.css linguist-generated

@@ -106,3 +106,12 @@ select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as 
 from person p join role r on r.id = @role_id join application a on a.id = r.application_id
   left join assignment g on g.person_id = p.id and g.role_id = r.id and g.ended_at is null
 where p.id = @person_id;
+
+-- name: AdministratorsBut :many
+-- Who decides if nobody else can.
+select p.id from portal_role r join person p on p.id = r.person_id
+where r.role = 'administrator' and r.ended_at is null and p.status = 'active' and p.id <> all(@but::uuid[])
+order by p.id;
+
+-- name: Recipient :one
+select email, coalesce(locale, '')::text as locale, status from person where id = @id;

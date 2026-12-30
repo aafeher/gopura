@@ -277,8 +277,14 @@ func asked(t *testing.T) (db storetest.Database, s *Store, jane, john, max, requ
 	if err != nil {
 		t.Fatal(err)
 	}
+	if jobs := list(t, db, notices); jobs != "requested "+request+" "+jane {
+		t.Errorf("jobs = %s", jobs)
+	}
+	change(t, db, "delete from river_job")
 	return db, s, jane, john, max, request
 }
+
+const notices = `select concat_ws(' ', args->>'notice', args->>'request_id', args->>'person_id') from river_job where kind = 'notice' order by id`
 
 const state = `select concat_ws(' ', (select string_agg(status, ',' order by id) from access_request), (select count(*) from decision),
 	(select count(*) from assignment), (select count(*) from work_item), (select count(*) from river_job),
@@ -353,7 +359,7 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 	if strings.Contains(entries, "Fine") || strings.Contains(entries, "in_place_of") {
 		t.Errorf("log = %s", entries)
 	}
-	if jobs := list(t, db, "select concat_ws(' ', kind, args->>'person_id', args->>'role_id') from river_job"); jobs != "membership "+john+" "+held[0].RoleID {
+	if jobs := list(t, db, "select concat_ws(' ', kind, args->>'person_id', args->>'role_id') from river_job order by id"); jobs != "notice "+john+";membership "+john+" "+held[0].RoleID {
 		t.Errorf("jobs = %s", jobs)
 	}
 
@@ -403,7 +409,7 @@ func TestARejectionGivesNothing(t *testing.T) {
 	if err := s.Decide(t.Context(), Decision{RequestID: request, Comment: "Ask Max instead"}, jane, today.AddDate(1, 0, 0), begin); err != nil {
 		t.Fatal(err)
 	}
-	if got := list(t, db, state); got != "rejected 1 0 0 0 1" {
+	if got := list(t, db, state); got != "rejected 1 0 0 1 1" {
 		t.Errorf("state = %s", got)
 	}
 	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "request.rejected access_request "+request+" "+jane) || strings.Contains(entry, "Max") {
@@ -442,7 +448,7 @@ func TestOnlyOneDecisionCounts(t *testing.T) {
 		}
 	}
 	got := list(t, db, state)
-	if good != 1 || got != "approved 1 1 1 1 2" && got != "rejected 1 0 0 0 1" && got != "cancelled 0 0 0 0 0" {
+	if good != 1 || got != "approved 1 1 1 2 2" && got != "rejected 1 0 0 1 1" && got != "cancelled 0 0 0 0 0" {
 		t.Errorf("%d accepted, state %s", good, got)
 	}
 }
@@ -586,5 +592,69 @@ func TestAnApprovalAndADeactivationAtTheSameTime(t *testing.T) {
 		if _, err := s.AddAccessRequest(t.Context(), reader(t, s, list(t, db, "select id::text from application"), john), john, today, begin); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestWithoutADeciderEveryOtherAdministratorIsTold(t *testing.T) {
+	db, s, jane, john, id := added(t)
+	for name, person := range map[string]string{"max": "engine-max", "ida": "engine-ida", "leo": "engine-leo"} {
+		start(t, s, name, "engine-"+name+"-s", Person{KeycloakUserID: person, Username: name, DisplayName: name})
+		change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", idOf(t, s, name))
+	}
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", john)
+	change(t, db, "update portal_role set ended_at = now() where person_id = $1", idOf(t, s, "ida"))
+	change(t, db, "update person set status = 'left', former_status = status where username = 'leo'")
+	request, err := s.AddAccessRequest(t.Context(), reader(t, s, id, john), john, today, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "requested " + request + " " + jane + ";requested " + request + " " + idOf(t, s, "max")
+	if got := list(t, db, notices); got != want {
+		t.Errorf("told %s, want %s", got, want)
+	}
+}
+
+func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	needed := func(notice, person string) bool {
+		t.Helper()
+		told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: notice, RequestID: request, PersonID: person})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if needed && (told.Email == "" || told.Request.ID != request) {
+			t.Errorf("notice = %+v", told)
+		}
+		return needed
+	}
+	change(t, db, "update person set email = username || '@example.org'")
+	if !needed(NoticeRequested, jane) || !needed(NoticeDecided, john) {
+		t.Error("nobody is told")
+	}
+	if needed(NoticeRequested, max) || needed(NoticeRequested, john) {
+		t.Error("somebody who has nothing to decide is told")
+	}
+	// Max has nothing to decide, so whoever has is told instead, but only once.
+	needed(NoticeRequested, max)
+	if got, want := list(t, db, notices), "requested "+request+" "+jane; got != want {
+		t.Errorf("told %q, want %q", got, want)
+	}
+	change(t, db, "update person set email = null where id = $1", jane)
+	if needed(NoticeRequested, jane) {
+		t.Error("told without an address")
+	}
+	change(t, db, "update person set email = 'jane@example.org', locale = 'hu' where id = $1", jane)
+	if told, _, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane}); err != nil || told.Language != "hu" {
+		t.Errorf("notice = %+v, %v", told, err)
+	}
+	if err := s.CancelAccessRequest(t.Context(), request, john, begin); err != nil {
+		t.Fatal(err)
+	}
+	if needed(NoticeRequested, jane) {
+		t.Error("told about a request that was taken back")
+	}
+	change(t, db, "update person set status = 'left', former_status = status where id = $1", john)
+	if needed(NoticeDecided, john) {
+		t.Error("somebody who has left is told")
 	}
 }

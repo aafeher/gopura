@@ -90,9 +90,17 @@ services:
       GOPURA_MAIL_PORT:
       GOPURA_MAIL_ENCRYPTION:
       GOPURA_MAIL_USER:
+      GOPURA_MAIL_PASSWORD_FILE: /run/secrets/mail-password
       GOPURA_MAIL_FROM:
     # It waits for the sign-in engine by itself, and works without it.
-    secrets: [administrator-password, database-app, keycloak-setup, portal-key]
+    secrets:
+      [
+        administrator-password,
+        database-app,
+        keycloak-setup,
+        mail-password,
+        portal-key,
+      ]
     depends_on:
       migrate: { condition: service_completed_successfully }
 

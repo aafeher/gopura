@@ -1,0 +1,17 @@
+{
+  "requested": {
+    "subject": "{person} requests access to {application}",
+    "text": "{person} requests the role {role} in {application}, until {date}. Please decide about it. The reason is in Gopura.",
+    "button": "Open the request"
+  },
+  "approved": {
+    "subject": "Your access to {application} is approved",
+    "text": "You get the role {role} in {application}, until {date}. It is usually ready within a minute.",
+    "button": "Open my access"
+  },
+  "rejected": {
+    "subject": "Your request for {application} is rejected",
+    "text": "You do not get the role {role} in {application}. Gopura shows who decided and why.",
+    "button": "Open my access"
+  }
+}

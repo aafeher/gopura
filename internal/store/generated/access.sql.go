@@ -232,6 +232,33 @@ func (q *Queries) AddWorkItem(ctx context.Context, arg AddWorkItemParams) error 
 	return err
 }
 
+const administratorsBut = `-- name: AdministratorsBut :many
+select p.id from portal_role r join person p on p.id = r.person_id
+where r.role = 'administrator' and r.ended_at is null and p.status = 'active' and p.id <> all($1::uuid[])
+order by p.id
+`
+
+// Who decides if nobody else can.
+func (q *Queries) AdministratorsBut(ctx context.Context, but []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, administratorsBut, but)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const assignmentsOf = `-- name: AssignmentsOf :many
 select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
   a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
@@ -408,6 +435,23 @@ func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (Members
 		&i.ApplicationKey,
 		&i.AssignmentID,
 	)
+	return i, err
+}
+
+const recipient = `-- name: Recipient :one
+select email, coalesce(locale, '')::text as locale, status from person where id = $1
+`
+
+type RecipientRow struct {
+	Email  *string
+	Locale string
+	Status string
+}
+
+func (q *Queries) Recipient(ctx context.Context, id string) (RecipientRow, error) {
+	row := q.db.QueryRow(ctx, recipient, id)
+	var i RecipientRow
+	err := row.Scan(&i.Email, &i.Locale, &i.Status)
 	return i, err
 }
 

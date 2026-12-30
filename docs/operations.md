@@ -117,7 +117,7 @@ The `gopura` program reads its settings from environment variables. Instead of `
 | `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
 | `GOPURA_LOG_LEVEL`                   | `info`                | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
 
-`GOPURA_LANGUAGE`, `GOPURA_TIME_ZONE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is not among them, because the engine reads it from its own file.
+`GOPURA_LANGUAGE`, `GOPURA_TIME_ZONE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is in the file that `GOPURA_MAIL_PASSWORD_FILE` names. The portal reads it for every message, and so does the engine, from a file of its own. The setting is required with `GOPURA_MAIL_USER`.
 
 The command `gopura migrate` creates or updates the tables and then ends. It can be repeated, and it refuses a database that a newer release has changed. It does not use the two addresses.
 
@@ -180,7 +180,7 @@ Browsers that have visited the installation once use only HTTPS for its host nam
 
 ## E-mail
 
-With a mail server administrators can invite people, and people can replace a forgotten password and confirm their address. An installation works without one, and `setup.sh` then warns. Nobody can be invited in that case, and "Forgot your password?" does not appear.
+With a mail server administrators can invite people, and people can replace a forgotten password and confirm their address. Whoever has to decide about a new request gets a message, and so does whoever has asked when it is decided. If somebody else has to decide later, they see the request in the portal. An installation works without a mail server, and `setup.sh` then warns. Nobody can be invited in that case, "Forgot your password?" does not appear, and requests are visible in the portal only.
 
 - **Add it later:** run `./setup.sh` again and answer its questions, then `docker compose up --detach --wait`.
 - **Encryption:** `starttls` and `tls` both demand an encrypted connection and a valid certificate for the name of the server. If the server offers none, no mail is sent. `none` is meant for a server in your own network, and never sends a password.
@@ -191,10 +191,13 @@ With a mail server administrators can invite people, and people can replace a fo
 
 ### An authority of your own
 
-If the certificate of the mail server comes from an authority inside of your company, the sign-in engine must know it. Copy the certificate of the authority, not of the server, to `secrets/authority.pem`, and make it readable: `chmod 644 secrets/authority.pem`. Add this to `compose.override.yaml` and run `docker compose up --detach --wait`:
+If the certificate of the mail server comes from an authority inside of your company, the sign-in engine and the portal must know it. Copy the certificate of the authority, not of the server, to `secrets/authority.pem`, and make it readable: `chmod 644 secrets/authority.pem`. Add this to `compose.override.yaml` and run `docker compose up --detach --wait`:
 
 ```yaml
 services:
+  gopura:
+    volumes:
+      - ./secrets/authority.pem:/etc/ssl/certs/authority.pem:ro
   keycloak:
     volumes:
       - ./secrets/authority.pem:/opt/keycloak/conf/truststores/authority.pem:ro
@@ -214,6 +217,8 @@ The page for a forgotten password says the same whether an account exists or not
 | `unable to find valid certification path`        | [An authority of your own](#an-authority-of-your-own)                                                                                                    |
 | `AuthenticationFailedException`                  | Correct `GOPURA_MAIL_USER`, or change the password                                                                                                       |
 | Nothing                                          | There is no account with this name, it has no address, or the last message is less than half a minute old. Otherwise look at the log of the mail server. |
+
+Messages about requests come from the portal. `docker compose logs gopura` names the reason after `a message could not be sent`. The portal tries again for about three days, less and less often.
 
 ### An invitation says that the user name is taken
 
