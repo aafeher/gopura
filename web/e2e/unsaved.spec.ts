@@ -274,6 +274,8 @@ test("signing out asks before it happens, and only once", async ({ page }) => {
   };
   await signOut();
   await expect(close(page)).toBeFocused();
+  // Nobody answers before the menu has disappeared.
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await stay(page).click();
   await expect(question(page)).toHaveCount(0);
   await expect(field(page, "Given name")).toHaveValue("Éva");
