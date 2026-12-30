@@ -119,7 +119,7 @@ useShortcuts([
     <div v-if="missing && !person" class="mt-2" role="alert">
       <p class="mb-4 text-danger">{{ failureText(missing) }}</p>
       <UButton color="neutral" variant="outline" @click="refetch()">{{
-        t("people.again")
+        t("list.again")
       }}</UButton>
     </div>
     <div v-else-if="!person" aria-hidden="true" class="mt-6 space-y-5">

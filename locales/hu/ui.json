@@ -4,6 +4,68 @@
     "signingOut": "Kijelentkezés folyamatban…",
     "title": "A fiókod"
   },
+  "applications": {
+    "access": {
+      "end": "Kivezetés",
+      "endDescription": "Senki nem tud többé bejelentkezni. Aki már be van jelentkezve, egy ideig még bent maradhat. Semmi nem törlődik, és később visszavonhatod.",
+      "endTitle": "Kivezeted ezt: {name}?",
+      "give": "Visszaállítás",
+      "giveDescription": "Akinek van hozzáférése, ismét be tud jelentkezni, mint korábban.",
+      "giveTitle": "Visszaállítod ezt: {name}?",
+      "has": "Ha erre az alkalmazásra már senkinek nincs szüksége, vezesd ki. Ezt később visszavonhatod.",
+      "hasNot": "Ebbe az alkalmazásba senki nem tud bejelentkezni. A beállításai és a szerepkörei megmaradnak.",
+      "title": "Kivezetés"
+    },
+    "address": "Cím",
+    "choose": "Válassz egy alkalmazást a listából, és itt látod az adatait.",
+    "connect": {
+      "algorithm": "Aláírási algoritmus",
+      "claim": "A szerepköröket tartalmazó mező (claim)",
+      "claimHelp": "A fenti szerepkörök kulcsainak listája.",
+      "clientId": "Kliensazonosító (client ID)",
+      "description": "Ezeket az értékeket add meg az alkalmazás beállításaiban, ott, ahol az OpenID Connect vagy OIDC adatait kéri.",
+      "discovery": "Felderítési cím (discovery)",
+      "discoveryHelp": "Csak akkor kell, ha az alkalmazás a kibocsátó helyett ezt kéri.",
+      "issuer": "Kibocsátó (issuer)",
+      "noRole": "Állítsd be úgy az alkalmazást, hogy elutasítsa azokat, akiknek nincs ilyen szerepkörük. A bejelentkezés nem állítja meg őket.",
+      "pkce": "PKCE",
+      "pkceOff": "Nem kötelező. Ha az alkalmazás tudja, kapcsold be benne.",
+      "pkceOn": "Kötelező, S256 módszerrel",
+      "redirects": "Átirányítási cím",
+      "redirectsHelp": "Az alkalmazásban pontosan ugyanennek a címnek kell állnia, a végét is beleértve.",
+      "scopes": "Hatókörök (scope)",
+      "secret": "Klienstitok (client secret)",
+      "title": "Mit állíts be az alkalmazásban"
+    },
+    "empty": "Még nincs egy alkalmazás sem.",
+    "newTab": "(új lapon nyílik meg)",
+    "next": "A lista következő alkalmazása",
+    "nobody": "Nincs",
+    "notFound": "Egy alkalmazás sem felel meg a keresésnek. Próbáld a név vagy a kulcs egy részletével.",
+    "owner": "Felelős",
+    "previous": "A lista előző alkalmazása",
+    "roles": {
+      "title": "Szerepkörök"
+    },
+    "search": "Keresés név vagy kulcs alapján",
+    "secret": {
+      "hide": "Elrejtés",
+      "note": "A napló rögzíti, ki nézte meg.",
+      "renew": "Új titok készítése",
+      "renewDescription": "A korábbi titok azonnal érvényét veszti. Amíg az újat meg nem adod az alkalmazásban, senki nem tud oda bejelentkezni.",
+      "renewTitle": "Új titkot készítesz ehhez: {name}?",
+      "renewed": "Ez az új titok. Add meg most az alkalmazásban.",
+      "show": "Megjelenítés",
+      "uncertain": "Nem érkezett válasz. Lehet, hogy a korábbi titok már nem működik. Jelenítsd meg a titkot, és hasonlítsd össze az alkalmazásban lévővel."
+    },
+    "settingUp": "A legutóbbi módosítások beállítása még tart. Ez általában egy másodperc. Ha a bejelentkezésért felelős szolgáltatás nem érhető el, magától folytatódik, amint újra működik.",
+    "status": {
+      "retired": "Kivezetve",
+      "settingUp": "Beállítás alatt",
+      "title": "Állapot"
+    },
+    "title": "Alkalmazások"
+  },
   "commands": {
     "actions": "Műveletek",
     "description": "Keress egy oldalt vagy műveletet, majd nyomj Entert.",
@@ -24,9 +86,21 @@
     "failed": "A portál nem válaszol. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "lost": "Nincs kapcsolat a portállal. Amit látsz, elavult lehet, és a módosításokat most nem lehet menteni."
   },
+  "copy": {
+    "action": "Másolás: {name}",
+    "done": "Kimásolva",
+    "failed": "Nem sikerült. Jelöld ki a szöveget, és másold ki kézzel."
+  },
   "home": {
     "empty": "Itt látod majd, mi vár rád, mi jár le hamarosan, és milyen hozzáféréseid vannak.",
     "title": "Kezdőlap"
+  },
+  "list": {
+    "again": "Próbáld újra",
+    "back": "Vissza a listához",
+    "loading": "A lista betöltése",
+    "loadingDetails": "Az adatok betöltése",
+    "more": "Továbbiak megjelenítése"
   },
   "navigation": {
     "skip": "Ugrás a tartalomra",
@@ -56,8 +130,6 @@
       "title": "Hozzáférés"
     },
     "administrator": "Adminisztrátor",
-    "again": "Próbáld újra",
-    "back": "Vissza a listához",
     "choose": "Válassz valakit a listából, és itt látod az adatait.",
     "edit": {
       "action": "Szerkesztés",
@@ -93,15 +165,12 @@
       "usernameHelp": "Ezzel lehet bejelentkezni. Később nem módosítható.",
       "usernameInvalid": "Legalább három karakter legyen: ékezet nélküli kisbetűk és számok, közöttük pont, kötőjel és aláhúzás is lehet."
     },
-    "loading": "A lista betöltése",
-    "loadingPerson": "Az adatok betöltése",
     "manager": {
       "chosen": "Vezető: {name}",
       "invalid": "Ez a felhasználó már nem lehet vezető. Válassz mást.",
       "nobody": "Nincs",
       "title": "Vezető"
     },
-    "more": "Továbbiak megjelenítése",
     "next": "A lista következő tagja",
     "noMail": "A meghívókat e-mailben küldjük, de ennek a telepítésnek még nincs levelezőkiszolgálója. Előbb állíts be egyet, utána hívhatsz meg másokat.",
     "previous": "A lista előző tagja",

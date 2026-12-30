@@ -32,6 +32,8 @@ type fakeSecrets struct {
 	err            error
 }
 
+func (*fakeSecrets) Issuer() string { return "https://id.example.org/engine" }
+
 func (f *fakeSecrets) ClientSecret(ctx context.Context, _ string, renew bool) (config.Secret, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return config.Secret{}, errors.New("it could take forever")
@@ -108,6 +110,9 @@ func TestAddAnApplication(t *testing.T) {
 	}
 	if !added.PKCE || added.SignatureAlgorithm != "ES256" {
 		t.Errorf("PKCE %v, %s, want the safe defaults", added.PKCE, added.SignatureAlgorithm)
+	}
+	if added.Issuer != "https://id.example.org/engine" {
+		t.Errorf("issuer = %q", added.Issuer)
 	}
 	if added.Ready {
 		t.Error("the application is ready before the engine knows it")

@@ -17,6 +17,13 @@ const all = [
     administrator: true,
   },
   {
+    name: "applications",
+    title: () => t("applications.title"),
+    icon: "i-lucide-layout-grid",
+    keys: undefined,
+    administrator: true,
+  },
+  {
     name: "settings",
     title: () => t("settings.title"),
     icon: "i-lucide-settings",

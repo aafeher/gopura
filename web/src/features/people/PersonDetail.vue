@@ -130,7 +130,7 @@ const access = computed(() => {
         <template v-if="person">{{ person.displayName }}</template>
         <template v-else-if="error">{{ t("people.title") }}</template>
         <template v-else>
-          <span class="sr-only">{{ t("people.loadingPerson") }}</span>
+          <span class="sr-only">{{ t("list.loadingDetails") }}</span>
           <USkeleton aria-hidden="true" class="h-6 w-48" />
         </template>
       </h2>
@@ -146,7 +146,7 @@ const access = computed(() => {
     <div v-if="error" class="mt-2" role="alert">
       <p class="mb-4 text-danger">{{ failureText(error) }}</p>
       <UButton color="neutral" variant="outline" @click="refetch()">{{
-        t("people.again")
+        t("list.again")
       }}</UButton>
     </div>
     <div v-else-if="!person" aria-hidden="true" class="mt-6 space-y-5">

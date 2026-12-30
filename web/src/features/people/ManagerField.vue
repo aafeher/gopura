@@ -80,7 +80,7 @@ const chosen = computed({
     class="w-full"
   >
     <template #empty>{{
-      behind || isLoading ? t("people.loading") : t("people.empty")
+      behind || isLoading ? t("list.loading") : t("people.empty")
     }}</template>
   </USelectMenu>
 </template>

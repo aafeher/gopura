@@ -4,6 +4,68 @@
     "signingOut": "Signing out…",
     "title": "Your account"
   },
+  "applications": {
+    "access": {
+      "end": "Retire",
+      "endDescription": "Nobody can sign in there any more. Whoever is signed in there already can stay for a while. Nothing is deleted, and you can take it back.",
+      "endTitle": "Retire {name}?",
+      "give": "Reinstate",
+      "giveDescription": "People who have access can sign in there again as before.",
+      "giveTitle": "Reinstate {name}?",
+      "has": "If nobody needs this application any more, retire it. You can take that back.",
+      "hasNot": "Nobody can sign in to this application. Its settings and roles are kept.",
+      "title": "End of use"
+    },
+    "address": "Address",
+    "choose": "Choose an application from the list to see the details.",
+    "connect": {
+      "algorithm": "Signature algorithm",
+      "claim": "Claim with the roles",
+      "claimHelp": "A list with the keys of the roles above.",
+      "clientId": "Client ID",
+      "description": "Enter these values in the settings of the application, where it asks for OpenID Connect or OIDC.",
+      "discovery": "Discovery address",
+      "discoveryHelp": "Only for applications that ask for it instead of the issuer.",
+      "issuer": "Issuer",
+      "noRole": "Set the application so that it refuses everybody who has none of these roles. The sign-in does not stop them.",
+      "pkce": "PKCE",
+      "pkceOff": "Not required. Switch it on in the application if it can do that.",
+      "pkceOn": "Required, with the method S256",
+      "redirects": "Redirect address",
+      "redirectsHelp": "The address in the application must be exactly the same, including the end.",
+      "scopes": "Scopes",
+      "secret": "Client secret",
+      "title": "What to set in the application"
+    },
+    "empty": "There is no application yet.",
+    "newTab": "(opens in a new tab)",
+    "next": "Next application in the list",
+    "nobody": "Nobody",
+    "notFound": "No application matches this search. Try a part of the name or of the key.",
+    "owner": "Owner",
+    "previous": "Previous application in the list",
+    "roles": {
+      "title": "Roles"
+    },
+    "search": "Search for a name or a key",
+    "secret": {
+      "hide": "Hide",
+      "note": "The log notes who has it shown.",
+      "renew": "Make a new secret",
+      "renewDescription": "The earlier secret stops working at once. Until you enter the new one in the application, nobody can sign in there.",
+      "renewTitle": "Make a new secret for {name}?",
+      "renewed": "This is the new secret. Enter it in the application now.",
+      "show": "Show",
+      "uncertain": "There was no answer. The earlier secret may no longer work. Have the secret shown, then compare it with the one in the application."
+    },
+    "settingUp": "The latest changes are still being set up. That usually takes a second. If the service for signing in is down, it continues by itself as soon as it is back.",
+    "status": {
+      "retired": "Retired",
+      "settingUp": "Being set up",
+      "title": "Status"
+    },
+    "title": "Applications"
+  },
   "commands": {
     "actions": "Actions",
     "description": "Search for a page or an action, then press Enter.",
@@ -24,9 +86,21 @@
     "failed": "The portal does not answer. Check your connection and try again.",
     "lost": "No connection to the portal. What you see may be out of date, and changes cannot be saved."
   },
+  "copy": {
+    "action": "Copy: {name}",
+    "done": "Copied",
+    "failed": "That did not work. Select the text and copy it yourself."
+  },
   "home": {
     "empty": "Here you will see what waits for you, what expires soon and which access you have.",
     "title": "Home"
+  },
+  "list": {
+    "again": "Try again",
+    "back": "Back to the list",
+    "loading": "The list is loading",
+    "loadingDetails": "The details are loading",
+    "more": "Show more"
   },
   "navigation": {
     "skip": "Skip to the content",
@@ -56,8 +130,6 @@
       "title": "Access"
     },
     "administrator": "Administrator",
-    "again": "Try again",
-    "back": "Back to the list",
     "choose": "Choose somebody from the list to see the details.",
     "edit": {
       "action": "Edit",
@@ -93,15 +165,12 @@
       "usernameHelp": "For the sign-in. It cannot be changed later.",
       "usernameInvalid": "Use at least three characters: small letters without accents, digits, and in between also dots, hyphens and underscores."
     },
-    "loading": "The list is loading",
-    "loadingPerson": "The details are loading",
     "manager": {
       "chosen": "Manager: {name}",
       "invalid": "This person cannot be a manager any more. Choose somebody else.",
       "nobody": "Nobody",
       "title": "Manager"
     },
-    "more": "Show more",
     "next": "Next person in the list",
     "noMail": "Invitations go out by email, and this installation has no mail server yet. Set one up first, then you can invite people.",
     "previous": "Previous person in the list",

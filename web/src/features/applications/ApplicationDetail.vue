@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import UButton from "@nuxt/ui/components/Button.vue";
+import UIcon from "@nuxt/ui/components/Icon.vue";
+import USkeleton from "@nuxt/ui/components/Skeleton.vue";
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+
+import ConfirmedButton from "../../components/ConfirmedButton.vue";
+import StatusBadge from "../../components/StatusBadge.vue";
+import { failureText, t, textOf } from "../../i18n";
+import ConnectionValues from "./ConnectionValues.vue";
+import { type Application, useApplication, useSetActive } from "./queries";
+
+/** The page beside the list makes a new one of these for each application. */
+const { known } = defineProps<{
+  /** What the list knows already. */
+  known: Application | undefined;
+}>();
+
+const route = useRoute();
+const id = String(route.params["id"]);
+const { data: details, error, refetch } = useApplication(id);
+/** Until the answer is there, it is what the list knows. */
+const application = computed(() => details.value ?? known);
+const name = computed(() =>
+  application.value ? textOf(application.value.name) : "",
+);
+
+const {
+  mutateAsync: setActive,
+  isLoading: changing,
+  error: problem,
+  reset,
+} = useSetActive(id);
+const access = computed(() => {
+  const active = application.value?.status !== "retired";
+  return {
+    destructive: active,
+    run: () => setActive(!active),
+    running: changing.value,
+    problem: problem.value ? failureText(problem.value) : "",
+    ...(active
+      ? {
+          title: t("applications.access.endTitle", { name: name.value }),
+          description: t("applications.access.endDescription"),
+          action: t("applications.access.end"),
+        }
+      : {
+          title: t("applications.access.giveTitle", { name: name.value }),
+          description: t("applications.access.giveDescription"),
+          action: t("applications.access.give"),
+        }),
+  };
+});
+</script>
+
+<template>
+  <section
+    class="max-w-160 rounded-card border border-line bg-surface p-4 rail:p-6"
+  >
+    <h2
+      tabindex="-1"
+      data-title
+      class="text-18 font-semibold wrap-anywhere outline-none"
+    >
+      <template v-if="application">{{ name }}</template>
+      <template v-else-if="error">{{ t("applications.title") }}</template>
+      <template v-else>
+        <span class="sr-only">{{ t("list.loadingDetails") }}</span>
+        <USkeleton aria-hidden="true" class="h-6 w-48" />
+      </template>
+    </h2>
+    <div v-if="error" class="mt-2" role="alert">
+      <p class="mb-4 text-danger">{{ failureText(error) }}</p>
+      <UButton color="neutral" variant="outline" @click="refetch()">{{
+        t("list.again")
+      }}</UButton>
+    </div>
+    <div v-else-if="!application" aria-hidden="true" class="mt-6 space-y-5">
+      <USkeleton v-for="row in 3" :key="row" class="h-5 w-64" />
+    </div>
+    <template v-if="application">
+      <p
+        v-if="details && textOf(details.description)"
+        class="mt-2 whitespace-pre-line wrap-anywhere"
+      >
+        {{ textOf(details.description) }}
+      </p>
+      <dl class="mt-4 grid gap-x-6 gap-y-1 rail:grid-cols-3 rail:gap-y-3">
+        <dt class="text-muted">{{ t("applications.status.title") }}</dt>
+        <dd class="rail:col-span-2 flex flex-wrap gap-2 max-rail:mb-3">
+          <StatusBadge :status="application.status" />
+          <StatusBadge v-if="!application.ready" status="settingUp" />
+        </dd>
+        <dt class="text-muted">{{ t("applications.address") }}</dt>
+        <dd class="rail:col-span-2 max-rail:mb-3">
+          <a
+            :href="application.url"
+            target="_blank"
+            rel="noreferrer"
+            class="text-accent wrap-anywhere underline-offset-4 hover:underline"
+            >{{ application.url
+            }}<UIcon
+              name="i-lucide-external-link"
+              class="ms-1.5 inline-block size-4 align-text-bottom"
+            /><span class="sr-only">{{ t("applications.newTab") }}</span></a
+          >
+        </dd>
+        <template v-if="details">
+          <dt class="text-muted">{{ t("applications.owner") }}</dt>
+          <dd class="rail:col-span-2">
+            <RouterLink
+              v-if="details.owner"
+              :to="{ name: 'person', params: { id: details.owner.id } }"
+              class="text-accent underline-offset-4 hover:underline"
+              >{{ details.owner.displayName }}</RouterLink
+            >
+            <template v-else>{{ t("applications.nobody") }}</template>
+          </dd>
+        </template>
+      </dl>
+      <div role="status">
+        <p
+          v-if="!application.ready"
+          class="mt-4 flex items-start gap-2 text-warning"
+        >
+          <UIcon name="i-lucide-clock" class="mt-0.5 size-4 shrink-0" />
+          {{ t("applications.settingUp") }}
+        </p>
+      </div>
+      <template v-if="details">
+        <div class="mt-6 border-t border-line pt-6">
+          <h3 class="text-16 font-semibold">
+            {{ t("applications.roles.title") }}
+          </h3>
+          <ul class="mt-2 divide-y divide-line">
+            <li v-for="role in details.roles" :key="role.id" class="py-3">
+              <div class="flex flex-wrap items-baseline gap-x-3">
+                <span class="font-medium wrap-anywhere">{{
+                  textOf(role.name)
+                }}</span>
+                <span class="font-mono text-12 text-muted wrap-anywhere">{{
+                  role.key
+                }}</span>
+              </div>
+              <p
+                v-if="textOf(role.description)"
+                class="mt-1 whitespace-pre-line text-muted wrap-anywhere"
+              >
+                {{ textOf(role.description) }}
+              </p>
+            </li>
+          </ul>
+        </div>
+        <div class="mt-3 border-t border-line pt-6">
+          <ConnectionValues :application="details" />
+        </div>
+        <div class="mt-6 border-t border-line pt-6">
+          <h3 class="text-16 font-semibold">
+            {{ t("applications.access.title") }}
+          </h3>
+          <p class="mt-2 text-muted">
+            {{
+              details.status === "retired"
+                ? t("applications.access.hasNot")
+                : t("applications.access.has")
+            }}
+          </p>
+          <ConfirmedButton v-bind="access" class="mt-4" @asked="reset" />
+        </div>
+      </template>
+    </template>
+  </section>
+</template>

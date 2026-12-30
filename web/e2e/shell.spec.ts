@@ -547,3 +547,23 @@ test.describe("hu-HU", () => {
     await expect(page).toHaveURL("/settings");
   });
 });
+
+test("on a phone the settings are in the menu of the account", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  const settings = page.getByRole("menuitem", { name: "Settings" });
+  await expect(nav(page).getByRole("link", { name: "Settings" })).toBeHidden();
+  await nav(page).getByRole("button", { name: "Your account" }).click();
+  await settings.click();
+  await expect(h1(page)).toHaveText("Settings");
+  await expect(h1(page)).toBeFocused();
+  await nav(page).getByRole("button", { name: "Your account" }).click();
+  await settings.click();
+  await expect(h1(page)).toBeFocused();
+  // Beside the rail it would be there twice.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await nav(page).getByRole("button", { name: "Your account" }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+});

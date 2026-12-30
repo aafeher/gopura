@@ -110,7 +110,7 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. The settings and the search have the theme too. -->
+      <!-- A phone has room for five entries. There the account has the settings, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="
@@ -122,6 +122,7 @@ function toggleTheme(): void {
         @click="toggleTheme"
       />
       <NavigationEntry
+        class="max-rail:hidden"
         :to="{ name: 'settings' }"
         :label="t('settings.title')"
         icon="i-lucide-settings"
