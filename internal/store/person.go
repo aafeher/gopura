@@ -126,8 +126,8 @@ func lockAdministrators(ctx context.Context, queries *generated.Queries, actorID
 	return err
 }
 
-// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session and no role in the portal from
-// now on, and a job passes it on to the sign-in engine. The roles do not come back. If nothing changes, nothing is logged.
+// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session, no role in the portal and no
+// open request from now on, and a job passes it on to the sign-in engine. The roles do not come back. If nothing changes, nothing is logged.
 // The errors are ErrNoPerson, ErrOwnAccount and ErrNotAdministrator.
 func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -176,6 +176,15 @@ func deactivate(ctx context.Context, queries *generated.Queries, id, actorID str
 	}
 	if err := queries.EndSessionsOfPerson(ctx, generated.EndSessionsOfPersonParams{PersonID: id, Now: now}); err != nil {
 		return err
+	}
+	requests, err := queries.CancelRequestsAbout(ctx, generated.CancelRequestsAboutParams{PersonID: id, Now: now})
+	if err != nil {
+		return err
+	}
+	for _, request := range requests {
+		if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, actorID, now)); err != nil {
+			return err
+		}
 	}
 	roles, err := queries.EndPortalRoles(ctx, generated.EndPortalRolesParams{PersonID: id, Now: now})
 	if err != nil {

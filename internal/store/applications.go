@@ -35,16 +35,6 @@ const (
 	ApplicationRetired = "retired"
 )
 
-// Who decides about a request for a role.
-const (
-	// ApproverManager is the manager of whoever would get the role.
-	ApproverManager = "manager"
-	// ApproverOwner is the owner of the application.
-	ApproverOwner = "application_owner"
-	// ApproverPerson is one person, always the same.
-	ApproverPerson = "person"
-)
-
 // Texts holds one text in several languages, by language tag.
 type Texts = map[string]string
 
@@ -73,7 +63,7 @@ type RoleSettings struct {
 	Requestable bool
 	// MaxDays is the longest time that somebody can ask for. It is nil if there is no limit.
 	MaxDays *int32
-	// ApproverKind is one of the constants. ApproverID is there only for ApproverPerson.
+	// ApproverKind is one of those of the package access. ApproverID is there only for ApproverPerson.
 	ApproverKind string
 	ApproverID   *string
 }

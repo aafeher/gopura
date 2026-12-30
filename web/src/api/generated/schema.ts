@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/v1/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The own requests, newest first */
+        get: operations["list-access-requests"];
+        put?: never;
+        /** Ask for a role */
+        post: operations["add-access-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-requests/{id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take an own request back, as long as nobody has decided about it */
+        post: operations["cancel-access-request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications": {
         parameters: {
             query?: never;
@@ -212,6 +247,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requestable-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The roles that people can ask for, by application */
+        get: operations["list-requestable-roles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -302,6 +354,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessRequest: {
+            application: components["schemas"]["Named"];
+            /**
+             * Format: date-time
+             * @description Missing as long as it waits for a decision
+             */
+            closedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** Format: date */
+            lastDay: string;
+            reason: string;
+            role: components["schemas"]["Named"];
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "cancelled";
+            /** @description Who has to decide. Missing if these are the administrators, or if it is closed. */
+            waitsFor?: components["schemas"]["PersonName"];
+        };
+        AccessRequestPage: {
+            /** @description The cursor of the next page. Missing on the last one. */
+            next?: string;
+            requests: components["schemas"]["AccessRequest"][];
+        };
         ActiveChange: {
             active: boolean;
         };
@@ -416,6 +492,15 @@ export interface components {
             /** @description For the kind person, and only for that */
             personId?: string;
         };
+        Catalog: {
+            /** @description Those with a role that can be requested, by key */
+            applications: components["schemas"]["RequestableApplication"][];
+            /**
+             * Format: date
+             * @description The day that it is for the organization
+             */
+            today: string;
+        };
         ClientSecret: {
             /** @description With it the application proves itself to the service for signing in */
             clientSecret: string;
@@ -452,6 +537,23 @@ export interface components {
             displayName: string;
             id: string;
             username: string;
+        };
+        Named: {
+            id: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+        };
+        NewAccessRequest: {
+            /**
+             * Format: date
+             * @description The access ends when this day ends for the organization
+             */
+            lastDay: string;
+            /** @description For whoever decides */
+            reason: string;
+            roleId: string;
         };
         NewApplication: {
             /** @description If there is one, the default language is required */
@@ -585,7 +687,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "application.changed" | "application.key_taken" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_requested" | "access.nobody_decides" | "access.not_requestable" | "access.request_closed" | "application.changed" | "application.key_taken" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -595,6 +697,38 @@ export interface components {
             status: number;
             /** @description Name of the HTTP status */
             title: string;
+        };
+        RequestableApplication: {
+            /** @description Empty if there is none */
+            description: {
+                [key: string]: string;
+            };
+            id: string;
+            key: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+            /** @description In the order in which they were added */
+            roles: components["schemas"]["RequestableRole"][];
+        };
+        RequestableRole: {
+            /** @description Empty if there is none */
+            description: {
+                [key: string]: string;
+            };
+            id: string;
+            /**
+             * Format: date
+             * @description The latest last day that somebody can ask for today
+             */
+            latestDay: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+            /** @description The request of the person that waits for a decision, if there is one */
+            pendingId?: string;
         };
         Role: {
             approver: components["schemas"]["Approver"];
@@ -664,6 +798,264 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-access-requests": {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequestPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "add-access-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "cancel-access-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "list-applications": {
         parameters: {
             query?: never;
@@ -2256,6 +2648,62 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-requestable-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

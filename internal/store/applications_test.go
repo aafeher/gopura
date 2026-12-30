@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/store/storetest"
 )
 
@@ -17,15 +18,15 @@ func wiki() NewApplication {
 			RedirectURIs: []string{"https://wiki.test/b", "https://wiki.test/a"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
 		Roles: []NewRole{
-			{Key: "viewer", RoleSettings: RoleSettings{Name: Texts{"en": "Reader"}, Description: Texts{"en": "Reads"}, Requestable: true, ApproverKind: ApproverManager}},
-			{Key: "editor", RoleSettings: RoleSettings{Name: Texts{"en": "Writer"}, MaxDays: new(int32(90)), ApproverKind: ApproverOwner}},
+			{Key: "viewer", RoleSettings: RoleSettings{Name: Texts{"en": "Reader"}, Description: Texts{"en": "Reads"}, Requestable: true, ApproverKind: access.ApproverManager}},
+			{Key: "editor", RoleSettings: RoleSettings{Name: Texts{"en": "Writer"}, MaxDays: new(int32(90)), ApproverKind: access.ApproverOwner}},
 		},
 	}
 }
 
 // role is a role that is added, or what one becomes.
 func role(name string) RoleSettings {
-	return RoleSettings{Name: Texts{"en": name}, Description: Texts{}, Requestable: true, ApproverKind: ApproverManager}
+	return RoleSettings{Name: Texts{"en": name}, Description: Texts{}, Requestable: true, ApproverKind: access.ApproverManager}
 }
 
 const jobsForApplications = "select kind || ' ' || (args->>'application_id') from river_job order by id"
@@ -48,7 +49,7 @@ func TestAnApplicationComesWithItsRolesItsLogAndItsJob(t *testing.T) {
 		Roles: []Role{
 			{ID: got.Roles[0].ID, Key: "viewer", RoleSettings: wanted.Roles[0].RoleSettings},
 			{ID: got.Roles[1].ID, Key: "editor", RoleSettings: RoleSettings{
-				Name: Texts{"en": "Writer"}, Description: Texts{}, MaxDays: new(int32(90)), ApproverKind: ApproverOwner,
+				Name: Texts{"en": "Writer"}, Description: Texts{}, MaxDays: new(int32(90)), ApproverKind: access.ApproverOwner,
 			}},
 		},
 		Version: got.Version,
@@ -279,15 +280,15 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 		return s.EditRole(t.Context(), id, before.Roles[0].ID, before.Version, wanted, admin, begin)
 	}
 	chosen := role("Reader")
-	chosen.ApproverKind, chosen.ApproverID = ApproverPerson, new("0194d3a0-0000-7000-8000-000000000000")
+	chosen.ApproverKind, chosen.ApproverID = access.ApproverPerson, new("0194d3a0-0000-7000-8000-000000000000")
 	if err := edit(chosen); !errors.Is(err, ErrNoApprover) {
 		t.Errorf("nobody has this ID: %v, want ErrNoApprover", err)
 	}
 	for name, wrong := range map[string]RoleSettings{
-		"nobody":       {Name: chosen.Name, ApproverKind: ApproverPerson},
-		"both":         {Name: chosen.Name, ApproverKind: ApproverManager, ApproverID: &other},
+		"nobody":       {Name: chosen.Name, ApproverKind: access.ApproverPerson},
+		"both":         {Name: chosen.Name, ApproverKind: access.ApproverManager, ApproverID: &other},
 		"unknown kind": {Name: chosen.Name, ApproverKind: "anybody"},
-		"no day":       {Name: chosen.Name, ApproverKind: ApproverManager, MaxDays: new(int32(0))},
+		"no day":       {Name: chosen.Name, ApproverKind: access.ApproverManager, MaxDays: new(int32(0))},
 	} {
 		if err := edit(wrong); err == nil {
 			t.Errorf("%s: the database accepts it", name)

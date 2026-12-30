@@ -1,0 +1,127 @@
+// Package access holds the rules about who may get access, who decides about it, and until when it lasts. It knows no HTTP,
+// no SQL and no sign-in engine: whoever asks brings everything that a rule needs.
+package access
+
+import (
+	"errors"
+	"time"
+)
+
+var (
+	// ErrNotRequestable means that nobody can ask for this role, or that its application is retired.
+	ErrNotRequestable = errors.New("the role cannot be requested")
+	// ErrOver means that the last day has passed.
+	ErrOver = errors.New("the last day has passed")
+	// ErrTooLong means that the last day is later than the role allows.
+	ErrTooLong = errors.New("the time is longer than the role allows")
+	// ErrNobodyDecides means that there is nobody but the person themselves who could decide.
+	ErrNobodyDecides = errors.New("nobody could decide about this request")
+	// ErrSelfApproval means that somebody wants to decide about their own access.
+	ErrSelfApproval = errors.New("nobody decides about their own access")
+	// ErrNotApprover means that somebody else decides.
+	ErrNotApprover = errors.New("somebody else decides about this request")
+)
+
+// Who decides about a request for a role.
+const (
+	// ApproverManager is the manager of whoever would get the role.
+	ApproverManager = "manager"
+	// ApproverOwner is the owner of the application.
+	ApproverOwner = "application_owner"
+	// ApproverPerson is one person, always the same.
+	ApproverPerson = "person"
+)
+
+// LongestDays is how long an access can last if the role has no limit. A later day is a typing error.
+const LongestDays = 3650
+
+// Person is somebody who may have to decide.
+type Person struct {
+	ID string
+	// Active is false for somebody who has not signed in yet or has left.
+	Active bool
+}
+
+// Request is a request for a role, with everybody who could decide about it.
+type Request struct {
+	// RequesterID asks, SubjectID would get the role.
+	RequesterID, SubjectID string
+	// ApproverKind is one of the constants.
+	ApproverKind string
+	// Each of them is nil if there is none.
+	Manager, Owner, Chosen *Person
+}
+
+// concerns says whether the request is about somebody's own access.
+func (r Request) concerns(id string) bool { return id == r.RequesterID || id == r.SubjectID }
+
+// Decider returns the ID of the person who has to decide. If the one whom the role names cannot, it is the owner of the
+// application. If that one cannot either, it is empty, and the administrators decide.
+func (r Request) Decider() string {
+	first := map[string]*Person{ApproverManager: r.Manager, ApproverOwner: r.Owner, ApproverPerson: r.Chosen}[r.ApproverKind]
+	for _, person := range []*Person{first, r.Owner} {
+		if person != nil && person.Active && !r.concerns(person.ID) {
+			return person.ID
+		}
+	}
+	return ""
+}
+
+// MayDecide says whether somebody may approve or reject the request. An administrator may do so in place of the person who
+// has to decide. The log has to say that, and inPlaceOf is the ID of that person. The errors are ErrSelfApproval and
+// ErrNotApprover.
+func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err error) {
+	decider := r.Decider()
+	switch {
+	case r.concerns(id):
+		return "", ErrSelfApproval
+	case id != "" && id == decider:
+		return "", nil
+	case administrator:
+		return decider, nil
+	}
+	return "", ErrNotApprover
+}
+
+// Wish is a new request, before it is accepted.
+type Wish struct {
+	Request
+	// Requestable says whether people can ask for the role now.
+	Requestable bool
+	// MaxDays is the longest time for the role. It is nil if there is no limit.
+	MaxDays *int32
+	// Today and LastDay are days, see Today.
+	Today, LastDay time.Time
+	// OtherAdministrator says whether there is an administrator whose own access this is not.
+	OtherAdministrator bool
+}
+
+// Check says whether the request is accepted. The errors are ErrNotRequestable, ErrOver, ErrTooLong and ErrNobodyDecides.
+func (w Wish) Check() error {
+	switch {
+	case !w.Requestable:
+		return ErrNotRequestable
+	case w.LastDay.Before(w.Today):
+		return ErrOver
+	case w.LastDay.After(LatestDay(w.Today, w.MaxDays)):
+		return ErrTooLong
+	case w.Decider() == "" && !w.OtherAdministrator:
+		return ErrNobodyDecides
+	}
+	return nil
+}
+
+// LatestDay is the latest day that somebody can ask for today.
+func LatestDay(today time.Time, maxDays *int32) time.Time {
+	days := LongestDays
+	if maxDays != nil {
+		days = int(*maxDays)
+	}
+	return today.AddDate(0, 0, days)
+}
+
+// Today returns the day that it is in a time zone. A day has no time and no zone: it is the midnight of that day in UTC.
+func Today(now time.Time, zone *time.Location) time.Time {
+	year, month, day := now.In(zone).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}

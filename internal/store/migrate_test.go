@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/store/storetest"
 	"github.com/aafeher/gopura/migrations"
@@ -120,7 +121,7 @@ func TestRolesFromBeforeGetTheManagerAsApprover(t *testing.T) {
 		t.Fatalf("applications = %+v, %v", all, err)
 	}
 	roles := applicationOf(t, s, all[0].ID).Roles
-	if len(roles) != 1 || roles[0].ApproverKind != ApproverManager || !roles[0].Requestable || roles[0].MaxDays != nil {
+	if len(roles) != 1 || roles[0].ApproverKind != access.ApproverManager || !roles[0].Requestable || roles[0].MaxDays != nil {
 		t.Errorf("roles = %+v", roles)
 	}
 }

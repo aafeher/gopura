@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
@@ -223,7 +224,7 @@ func TestWhatWasThereBeforeStays(t *testing.T) {
 		if _, err := d.db.AddApplication(t.Context(), store.NewApplication{
 			Key: key, ApplicationSettings: store.ApplicationSettings{
 				Name: store.Texts{"en": "Own"}, URL: "https://own.test/", RedirectURIs: []string{"https://own.test/in"}, PKCE: true, SignatureAlgorithm: "ES256",
-			}, Roles: []store.NewRole{{Key: "reader", RoleSettings: store.RoleSettings{Name: store.Texts{"en": "Own"}, ApproverKind: store.ApproverManager}}},
+			}, Roles: []store.NewRole{{Key: "reader", RoleSettings: store.RoleSettings{Name: store.Texts{"en": "Own"}, ApproverKind: access.ApproverManager}}},
 		}, jane, time.Now()); err != nil {
 			t.Fatal(err)
 		}
