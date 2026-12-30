@@ -59,6 +59,11 @@ func (w *accountWorker) Work(ctx context.Context, job *river.Job[store.AccountJo
 		account, enabled := person.KeycloakUserID, person.Status != store.StatusLeft
 		err = w.engine.SetEnabled(ctx, account, enabled)
 		if errors.Is(err, keycloak.ErrNoAccount) {
+			if person.Status == store.StatusInvited {
+				// The invitation is being sent again, or that stopped halfway. A new account is enabled from the start, and
+				// whoever sends the invitation notes it. If this job were faster, no mail would go out.
+				return nil
+			}
 			err = w.findAccount(ctx, person)
 		}
 		if err != nil {
