@@ -1,5 +1,5 @@
-// The whole path of an application: added in the portal, connected with what its page shows, and used by people with and
-// without a role. The application is examples/app.
+// The whole path of an application: added in the portal, connected with what its page shows, and used by people who have
+// no role, get one by a request, and lose it again. The application is examples/app.
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -7,12 +7,17 @@ import { writeFile } from "node:fs/promises";
 
 import type { Browser, Page } from "@playwright/test";
 
+import type { components } from "../src/api/generated/schema";
 import { administer } from "./engine";
 import { administratorSession, fillIn, person } from "./people";
 import { expect, test } from "./test";
 
 // The five ports before it belong to scripts/serve-for-e2e.sh.
 const address = `http://localhost:${String(Number(process.env["E2E_PORT"] ?? "28481") + 5)}`;
+
+const portal = `http://localhost:${process.env["E2E_PORT"] ?? "28481"}`;
+
+type Schemas = components["schemas"];
 
 /** How long the application believes the roles that it has seen. */
 const session = 8_000;
@@ -69,7 +74,7 @@ async function add(page: Page, key: string, url: string, role: string) {
   };
 }
 
-/** Puts somebody into the group of a role, or takes them out. Requests for access do not exist yet. */
+/** Puts somebody into the group of a role, or takes them out, around the portal. */
 async function change(method: "PUT" | "DELETE", user: string, role: string) {
   const groups = (await administer(
     "GET",
@@ -77,6 +82,39 @@ async function change(method: "PUT" | "DELETE", user: string, role: string) {
   )) as { id: string }[];
   expect(groups).toHaveLength(1);
   await administer(method, `/users/${user}/groups/${groups[0]?.id ?? ""}`);
+}
+
+/** Asks in the portal for the role with this name, lets the administrator approve it, and waits until it counts. */
+async function request(
+  { request: asks }: Page,
+  { request: decides }: Page,
+  application: string,
+) {
+  // Whoever is signed in at the engine is signed in here without a password.
+  await asks.get("/api/v1/sign-in");
+  const catalog = (await (
+    await asks.get("/api/v1/requestable-roles")
+  ).json()) as Schemas["Catalog"];
+  const headers = { Origin: new URL(portal).origin };
+  const asked = await asks.post("/api/v1/access-requests", {
+    headers,
+    data: {
+      roleId: catalog.applications.find(({ key }) => key === application)
+        ?.roles[0]?.id,
+      reason: "To look things up",
+      lastDay: catalog.today,
+    },
+  });
+  expect(asked.status()).toBe(201);
+  const { id } = (await asked.json()) as Schemas["AccessRequest"];
+  const decided = await decides.post(`/api/v1/access-requests/${id}/decision`, {
+    headers,
+    data: { result: "approve" },
+  });
+  expect(decided.ok()).toBe(true);
+  await expect
+    .poll(async () => (await asks.get("/api/v1/assignments")).text())
+    .toContain('"status":"active"');
 }
 
 /** Opens the application in a browser where nobody is signed in. */
@@ -130,7 +168,7 @@ test("an application lets in only who has a role there, and notices when it is g
   await expect(refused).toBeVisible();
 
   // The engine still knows the person, so no password is needed.
-  await change("PUT", bela.id, `${wiki}:viewer`);
+  await request(visit, page, wiki);
   await visit.getByRole("link", { name: "Try again" }).click();
   await expect(welcome).toBeVisible();
   await expect(visit.getByRole("listitem")).toHaveText(["viewer"]);

@@ -15,6 +15,9 @@ setup() {
 #!/bin/sh
 case "\$1 \$2" in
   "volume inspect") [ -e "$BATS_TEST_TMPDIR/volume-\$3" ] ;;
+  "compose build") [ ! -e "$BATS_TEST_TMPDIR/broken" ] || { echo "no such base image"; exit 1; } ;;
+  # Otherwise Docker writes the private key into its own logs.
+  "run --rm") case "\$*" in *"--log-driver none"*) ;; *) exit 1 ;; esac; echo AGE-SECRET-KEY-PQ-1TEST; echo age1pq1test ;;
   "compose config") [ ! -e "$BATS_TEST_TMPDIR/refuse" ] ;;
   *) [ ! -e "$BATS_TEST_TMPDIR/down" ] ;;
 esac
@@ -125,7 +128,7 @@ EOF
   touch "$BATS_TEST_TMPDIR/volume-gopura_database"
   run prepare
   [ "$status" -eq 0 ]
-  [[ $output != *"Warning: "*key* && $output != *"Warning: the certificate"* ]]
+  [[ $output != *"Warning: secrets/portal-key"* && $output != *"Warning: the certificate"* ]]
   rm "$top/secrets/portal-key"
   run prepare
   [ "$status" -eq 0 ]
@@ -178,7 +181,7 @@ EOF
   cd "$BATS_TEST_TMPDIR"
   run prepare --host gopura.test --certificate own --certificate-file certificate.pem --key-file key.pem
   [ "$status" -eq 0 ]
-  [[ $output != *"Warning: "*key* && $output != *"Warning: the certificate"* ]]
+  [[ $output != *"Warning: secrets/portal-key"* && $output != *"Warning: the certificate"* ]]
   cmp certificate.pem "$top/secrets/certificate/certificate.pem"
   cmp key.pem "$top/secrets/certificate/key.pem"
   rights secrets/certificate/key.pem 600
@@ -342,7 +345,7 @@ EOF
 @test "a person is asked for the mail server and its password" {
   [[ $(uname) == Linux ]] || skip "only on Linux"
   # Slowly, because the password is read after the terminal has forgotten what was typed before.
-  { printf 'gopura.test\n\nhu\nEurope/Vienna\njane\nJane\nDoe\njane@gopura.test\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n'; } |
+  { printf 'gopura.test\n\nhu\nEurope/Vienna\njane\nJane\nDoe\njane@gopura.test\nmail.test\n\n\nme\nme@gopura.test\n' && sleep 2 && printf ' secret \n\n'; } |
     script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen"
   [ "$(setting GOPURA_MAIL_PORT)" = 587 ]
   [ "$(setting GOPURA_MAIL_USER)" = me ]
@@ -360,7 +363,7 @@ EOF
 @test "a person is asked again after a wrong answer" {
   # "script" makes a terminal. The one of macOS works differently.
   [[ $(uname) == Linux ]] || skip "only on Linux"
-  printf 'https://x\ngopura.test\n\n\nNowhere/Else\nEurope/Vienna\nJane\njane\nJane\nDoe\njane\njane@gopura.test\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
+  printf 'https://x\ngopura.test\n\n\nNowhere/Else\nEurope/Vienna\nJane\njane\nJane\nDoe\njane\njane@gopura.test\n\n\n' | script --quiet --return --command "$top/setup.sh" /dev/null
   [ "$(setting GOPURA_HOST)" = gopura.test ]
   [ "$(setting GOPURA_CERTIFICATE)" = automatic ]
   [ "$(setting GOPURA_LANGUAGE)" = en ]
@@ -565,9 +568,53 @@ with_administrator() {
   [ "$status" -eq 0 ]
   [[ $output == *"in secrets/administrator-password"* && $output != *"$(<"$top/secrets/administrator-password")"* ]]
   rm -rf "$top/.env" "$top/secrets" "$top/data"
-  printf 'gopura.test\n\n\n\njane\nJane\nDoe\njane@gopura.test\n\n' |
+  printf 'gopura.test\n\n\n\njane\nJane\nDoe\njane@gopura.test\n\n\n' |
     script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen" >/dev/null
   grep -qF "$(<"$top/secrets/administrator-password")" "$BATS_TEST_TMPDIR/screen"
+}
+
+@test "the private key for backups is shown once, and only the public one stays" {
+  [[ $(uname) == Linux ]] || skip "only on Linux"
+  prepare --host gopura.test --certificate automatic
+  # Nobody has confirmed it, so the next run makes another one.
+  run script --quiet --return --command "$top/setup.sh --mail-host none --administrator-username jane \
+    --administrator-given-name Jane --administrator-family-name Doe --administrator-email jane@gopura.test" \
+    "$BATS_TEST_TMPDIR/screen" <<<$'\x04'
+  [ "$status" -ne 0 ]
+  [ ! -e "$top/secrets/backup-public-key" ]
+  printf 'none\n\n' | script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen" >/dev/null
+  grep -q AGE-SECRET-KEY-PQ-1TEST "$BATS_TEST_TMPDIR/screen"
+  [ "$(<"$top/secrets/backup-public-key")" = age1pq1test ]
+  run ! grep -rq AGE-SECRET-KEY "$top/.env" "$top/secrets"
+  printf 'none\n' | script --quiet --return --command "$top/setup.sh" "$BATS_TEST_TMPDIR/screen" >/dev/null
+  run ! grep -q AGE-SECRET-KEY "$BATS_TEST_TMPDIR/screen"
+}
+
+@test "without a person the private key for backups goes into the file that was asked for" {
+  local key=$BATS_TEST_TMPDIR/backup-key
+  run prepare --host gopura.test --certificate automatic
+  [[ $status == 0 && $output == *"no key for backups"* && $output != *AGE-SECRET-KEY* ]]
+  touch "$key"
+  run prepare --backup-key-file "$key"
+  [[ $status == 1 && $output == *"exists already"* ]]
+  run prepare --backup-key-file "$BATS_TEST_TMPDIR/nowhere/key"
+  [[ $status == 1 && $output == *"cannot be written"* ]]
+  key=$BATS_TEST_TMPDIR/new-key
+  run prepare --backup-key-file "$key"
+  [[ $status == 0 && $output != *AGE-SECRET-KEY* && $output != *"no key for backups"* ]]
+  [ "$(<"$key")" = AGE-SECRET-KEY-PQ-1TEST ]
+  find "$key" -perm 600 | grep -q .
+  # The same command again changes nothing, and says so.
+  run prepare --backup-key-file "$key"
+  [[ $status == 0 && $output == *"There is a key for backups already"* ]]
+  [ "$(<"$top/secrets/backup-public-key")" = age1pq1test ]
+}
+
+@test "if the key for backups cannot be made, everything else is ready" {
+  touch "$BATS_TEST_TMPDIR/broken"
+  run prepare --host gopura.test --certificate automatic --backup-key-file "$BATS_TEST_TMPDIR/key"
+  [[ $status == 0 && $output == *"no such base image"* && $output == *"no key for backups"* && $output == *"Ready. Next"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/key" ]
 }
 
 @test "wrong answers about the language and the administrator are refused before anything is made" {

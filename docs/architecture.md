@@ -86,28 +86,29 @@ An application may keep its own session a little longer, so every application gu
 
 ## Code layout
 
-| Path                                                    | Content                                                                                |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `cmd/gopura/`                                           | Entry point and subcommands                                                            |
-| `internal/access/`                                      | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
-| `internal/api/`                                         | Routes, input and output types, sessions, permissions                                  |
-| `internal/audit/`                                       | Check and signature of the log                                                         |
-| `internal/config/`                                      | Settings from environment and files                                                    |
-| `internal/jobs/`                                        | Background jobs                                                                        |
-| `internal/keycloak/`                                    | The **only** package that talks to Keycloak                                            |
-| `internal/mail/`                                        | E-mail                                                                                 |
-| `internal/secret/`                                      | Encryption at rest                                                                     |
-| `internal/ui/`                                          | Serves the built interface, security headers                                           |
-| `internal/store/`                                       | Queries and generated database code                                                    |
-| `api/`                                                  | OpenAPI description, generated from `internal/api`                                     |
-| `migrations/`                                           | Database migrations, embedded in the binary                                            |
-| `locales/`                                              | Texts of the portal and the e-mails, one folder per language                           |
-| `web/`                                                  | Vue interface, embedded in the binary                                                  |
-| `keycloak/`                                             | Image definition and theme                                                             |
-| `deploy/`                                               | Proxy and database configuration, image of the portal, backup and restore scripts      |
-| `examples/app/`                                         | Small OIDC application for tests, and a starting point for in-house applications       |
-| `scripts/`                                              | Checks and helpers for development, not needed by operators                            |
-| `compose.yaml`, `setup.sh`, `update.sh`, `emergency.sh` | All an operator needs at the top level                                                 |
+| Path                                                                               | Content                                                                                |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `cmd/gopura/`                                                                      | Entry point and subcommands                                                            |
+| `internal/access/`                                                                 | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
+| `internal/api/`                                                                    | Routes, input and output types, sessions, permissions                                  |
+| `internal/backup/`                                                                 | Encryption of backups                                                                  |
+| `internal/audit/`                                                                  | Check and signature of the log                                                         |
+| `internal/config/`                                                                 | Settings from environment and files                                                    |
+| `internal/jobs/`                                                                   | Background jobs                                                                        |
+| `internal/keycloak/`                                                               | The **only** package that talks to Keycloak                                            |
+| `internal/mail/`                                                                   | E-mail                                                                                 |
+| `internal/secret/`                                                                 | Encryption at rest                                                                     |
+| `internal/ui/`                                                                     | Serves the built interface, security headers                                           |
+| `internal/store/`                                                                  | Queries and generated database code                                                    |
+| `api/`                                                                             | OpenAPI description, generated from `internal/api`                                     |
+| `migrations/`                                                                      | Database migrations, embedded in the binary                                            |
+| `locales/`                                                                         | Texts of the portal and the e-mails, one folder per language                           |
+| `web/`                                                                             | Vue interface, embedded in the binary                                                  |
+| `keycloak/`                                                                        | Image definition and theme                                                             |
+| `deploy/`                                                                          | Proxy and database configuration, image of the portal                                  |
+| `examples/app/`                                                                    | Small OIDC application for tests, and a starting point for in-house applications       |
+| `scripts/`                                                                         | Checks and helpers for development, not needed by operators                            |
+| `compose.yaml`, `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `emergency.sh` | All an operator needs at the top level                                                 |
 
 Dependencies point inward: `api`, `jobs`, `store` and `keycloak` may import `access`, never the other way round. A linter enforces it.
 

@@ -159,3 +159,8 @@ The engine needs the secret to check it, so a copy in the portal would only be a
 
 The chain must have the order in which the transactions end, and only the database knows that. If the portal added the links, every change of access would have to wait for the one before it from its first step on.
 **Consequence:** the database adds the link as the last step of the transaction, with rights that the running portal does not have. Both know how an entry becomes text, and a test compares them. The check never asks the database for that text, because whoever owns it could change the answer. The owner can still make a whole new chain, so the signatures count only together with [lines that are kept elsewhere](operations.md#check-the-log).
+
+### D-33 The program of the portal encrypts the backups
+
+Encryption needs a program that is not on every server. Another tool or image would be one more thing to install, to pin and to trust, on a day on which everything else is broken.
+**Consequence:** `backup.sh` and `restore.sh` need only Docker and what every Linux has. The library of age is part of the portal, and its container has no network while it works. `setup.sh` builds the image for the key, so that takes a few minutes already. The content is collected in `backups/` before it is encrypted, readable only for the owner, on the server that has it all anyway. Sessions stay out: otherwise a restore would bring back one that has ended since. A restore removes nothing by itself, not even what an interrupted one has made: it goes on instead, because a script cannot be sure that nobody uses the installation by now.

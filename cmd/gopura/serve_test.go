@@ -232,7 +232,7 @@ func TestServersHaveTimeouts(t *testing.T) {
 
 func TestServeRefusesWrongSettings(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run(t.Context(), []string{"serve"}, []string{"GOPURA_LOG_LEVEL=loud"}, &stdout, &stderr); code != 1 {
+	if code := run(t.Context(), []string{"serve"}, []string{"GOPURA_LOG_LEVEL=loud"}, nil, &stdout, &stderr); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "GOPURA_LOG_LEVEL") {
@@ -246,7 +246,7 @@ func TestServeUsesTheLogLevel(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	_, environ := installed(t)
 	environ = append(environ, "GOPURA_LOG_LEVEL=error")
-	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
+	if code := run(ctx, []string{"serve"}, environ, nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
 	}
 	if stdout.Len() != 0 {
@@ -259,7 +259,7 @@ func TestServeLogsJSON(t *testing.T) {
 	cancel()
 	var stdout, stderr bytes.Buffer
 	_, environ := installed(t)
-	if code := run(ctx, []string{"serve"}, environ, &stdout, &stderr); code != 0 {
+	if code := run(ctx, []string{"serve"}, environ, nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit code = %d, want 0, standard error: %s", code, stderr.String())
 	}
 	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
@@ -325,7 +325,7 @@ func TestTheSignInEngineIsNotWaitedForAtTheEnd(t *testing.T) {
 func TestServeRefusesTheOwnerOfTheDatabase(t *testing.T) {
 	db, _ := installed(t)
 	var stdout, stderr bytes.Buffer
-	if code := run(t.Context(), []string{"serve"}, settings(t, db.Owner), &stdout, &stderr); code != 1 {
+	if code := run(t.Context(), []string{"serve"}, settings(t, db.Owner), nil, &stdout, &stderr); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
 	if !strings.Contains(stdout.String(), "it owns tables") {

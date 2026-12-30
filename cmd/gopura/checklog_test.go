@@ -16,7 +16,7 @@ func TestTheWholeLogIsChecked(t *testing.T) {
 	owner := storetest.Connect(t, db.Owner)
 	check := func(args ...string) (code int, said string) {
 		var stdout, stderr bytes.Buffer
-		code = run(t.Context(), append([]string{"check-log"}, args...), environ, &stdout, &stderr)
+		code = run(t.Context(), append([]string{"check-log"}, args...), environ, nil, &stdout, &stderr)
 		return code, stdout.String() + stderr.String()
 	}
 	execute := func(statement string, args ...any) {
@@ -59,7 +59,7 @@ func TestTheWholeLogIsChecked(t *testing.T) {
 		expect(strings.Join(args, " "), 2, "gopura: ", args...)
 	}
 	var stderr bytes.Buffer
-	if code := run(t.Context(), []string{"check-log"}, nil, &stderr, &stderr); code != 1 || !strings.Contains(stderr.String(), "GOPURA_KEY") {
+	if code := run(t.Context(), []string{"check-log"}, nil, nil, &stderr, &stderr); code != 1 || !strings.Contains(stderr.String(), "GOPURA_KEY") {
 		t.Errorf("without settings: %d, %s", code, stderr.String())
 	}
 }

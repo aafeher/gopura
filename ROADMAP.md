@@ -37,7 +37,7 @@ A colleague asks for a role in an application, their manager approves, they sign
 - [x] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry. Setup asks for the time zone.
 - [x] **M1.7 Expiry.** A job every quarter of an hour removes expired access and closes the person's sessions.
 - [x] **M1.8 Audit log.** Append-only, hash-chained, searchable.
-- [ ] **M1.9 Backup and restore.** One encrypted archive, one command each way. Setup shows the private key once.
+- [x] **M1.9 Backup and restore.** One encrypted archive, one command each way. Setup shows the private key once.
 
 **Done when**
 

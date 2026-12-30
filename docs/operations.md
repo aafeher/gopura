@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> The parts up to "E-mail" and "Emergencies" work. "Update", "Backup and restore" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. There is no release either.
+> "Update" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. The rest works. There is no release either.
 
 ## Requirements
 
@@ -15,8 +15,8 @@
 ## Install
 
 1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
-2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). At the end it shows the start password of the administrator.
-3. Run `docker compose up --detach --wait`. The first time it builds the images of the portal and of the sign-in engine, which takes a few minutes and needs the internet. It ends when every service is healthy.
+2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). Then it builds the image of the portal, which takes a few minutes and needs the internet, and shows the [private key for backups](#backup-and-restore) once. At the end it shows the start password of the administrator.
+3. Run `docker compose up --detach --wait`. The first time it also builds the image of the sign-in engine, which takes a few minutes. It ends when every service is healthy.
 4. Open `https://` and the host name, and sign in with the start password.
 
 `setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
@@ -25,7 +25,7 @@
 ./setup.sh --host gopura.example.org --certificate own --certificate-file full-chain.pem --key-file key.pem
 ```
 
-Later it also shows the key for backups (M1.9). From the first release on, the images are downloaded instead of built (M2.2).
+Nobody is asked then, so the private key for backups needs a file: `--backup-key-file FILE`. Move that file away from the server. From the first release on, the images are downloaded instead of built (M2.2).
 
 After an interruption run the same command again. If the very first start is killed in the seconds in which the database is created, the next one can fail. `docker compose logs postgres databases` then says why. As long as the installation has never worked, nothing is lost: run `docker compose down --volumes` and start again.
 
@@ -50,6 +50,7 @@ An installation that is older than these settings needs one run of `./setup.sh` 
 | `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                  |
 | `docker compose up --detach --wait --build` | The same after a change of the checkout: builds both images again |
 | `docker compose restart proxy`              | Reads new certificate files                                       |
+| `./backup.sh`                               | Makes a [backup](#backup-and-restore) in `backups/`               |
 | `docker compose down`                       | Stops everything and keeps the data                               |
 | `docker compose down --volumes`             | **Deletes the database for good**                                 |
 
@@ -63,11 +64,11 @@ After a restart of the server the services start by themselves. `migrate` and `d
 | `secrets/`              | Keys and passwords. Only the owner may enter.     | `setup.sh`                   |
 | `compose.override.yaml` | Your own additions to the services                | You                          |
 | `data/`                 | Certificates and state of the scripts             | Services                     |
-| `backups/`              | Encrypted archives                                | Backup script                |
+| `backups/`              | Encrypted archives                                | `backup.sh`                  |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
 
-The database is in the Docker volume `gopura_database`. It opens only with the passwords in `secrets/`, so keep a copy of that folder and of `.env` in a safe place.
+The database is in the Docker volume `gopura_database`. It opens only with the passwords in `secrets/`. A [backup](#backup-and-restore) contains both.
 
 The files in `secrets/` are readable for every user, but the folder is not: each service runs as a user of its own and gets only its files. Do not loosen the rights of the folder. `portal-key` is the key of the installation. The portal encrypts its stored sessions with a key made from it, so keep it apart from copies of the database. With it the portal also proves itself to the sign-in engine. `keycloak-setup` opens the temporary access of the very first start and is useless afterwards. `administrator-password` is the start password of the [first administrator](#the-first-administrator), useless after their first sign-in. The file must stay as it is, because Docker and the portal look for it at every start. `mail-password` is the password for the mail server, or empty. `keycloak.conf` is generated: `setup.sh` writes it again if it was changed.
 
@@ -266,12 +267,40 @@ Target: sign-in is interrupted for less than two minutes. Applications with open
 
 ## Backup and restore
 
-A backup contains both databases, `.env`, `secrets/` and `compose.override.yaml`, as one file encrypted with a public key. The matching private key is shown once by `setup.sh`. **Without it no backup can be restored. Keep it away from the server.**
+`./backup.sh` makes one encrypted file in `backups/`, while everything keeps running. It contains both databases, `.env`, `secrets/` and `compose.override.yaml`. **Copy it to another place:** in that folder it is lost together with the server. Scheduled backups come with M2.5: one a day, of which 7 daily, 4 weekly and 12 monthly ones are kept. Until then a timer of the server can run the command.
 
-- Scheduled daily by default. Keeps 7 daily, 4 weekly and 12 monthly files.
-- The two databases are dumped seconds apart. After a restore the drift check finds and lists any difference.
-- Restoring works on an empty server with the same or a newer release. It ends with a check of the log chain.
-- Test a restore regularly. A backup that was never restored is only a hope.
+The file is encrypted with a public key, which is in `secrets/backup-public-key`. The private key is shown once by `setup.sh`, and it is nowhere on the server. **Without it no backup can be restored. Keep it away from the server,** where more than one person can find it.
+
+Not in a backup:
+
+- Certificates that the proxy has got by itself. It gets new ones.
+- Files that your `compose.override.yaml` names outside of `secrets/`. Links in `.env` and `secrets/` are followed.
+- Who is signed in. After a restore everybody signs in again, also in applications that ask the sign-in engine.
+
+### Restore
+
+1. If the old server still runs, stop it there: `docker compose down`. Two installations with the same data would both grant and end access, and send every message twice.
+2. Clone the repository on a server that has no installation, and check out the same or a newer release.
+3. Run `./restore.sh FILE`. It asks for the private key, brings everything back, starts the services, and ends with a [check of the log](#check-the-log).
+4. Let the host name point to the new server.
+
+A restore never replaces an installation. If it fails or is interrupted, correct the problem, also in `.env`, and run the same command again: it goes on where it was. Until it is complete, `backups/.restore` holds the content of the backup unencrypted.
+
+`GOPURA_PROXY_USER` is worked out again for the new server. Everything else in `.env` stays as it was, also ports and addresses. If they do not fit, the message says so.
+
+The two databases are read at the same moment, except for a fraction of a second. A change of access in exactly that moment can be in only one of them. Until the comparison of M3.5 exists, look at the last entries of the log after a restore.
+
+**Restore only files from a place that nobody else can write to.** The encryption keeps the content secret, but it does not prove who has made the file: the public key is enough for that.
+
+The file has the format of [age](https://github.com/FiloSottile/age). With the private key, version 1.3 or newer of that program opens it too, and what comes out is a `tar` archive.
+
+**Try a restore regularly.** A backup that was never restored is only a hope.
+
+### A new key for backups
+
+If the private key is lost or somebody else has seen it, delete `secrets/backup-public-key` and run `./setup.sh` again. It shows a new one. Earlier backups still need the earlier key, so keep it if you have it. Then make a backup at once.
+
+An installation that is older than this key gets one in the same way, from the next run of `./setup.sh`.
 
 ## Check the log
 
