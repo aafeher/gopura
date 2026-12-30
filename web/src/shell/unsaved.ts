@@ -44,6 +44,9 @@ export function closeQuestion(): void {
   open.value = false;
 }
 export function answerQuestion(leave: boolean): void {
+  // The page is being loaded again for somebody else. An answer would make the router take back a step in the history, and
+  // that can cancel the loading.
+  if (session.value.state === "unknown") return;
   open.value = false;
   question = undefined;
   resolve?.(leave);
