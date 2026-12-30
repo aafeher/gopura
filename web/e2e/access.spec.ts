@@ -34,12 +34,14 @@ const catalog: Schemas["Catalog"] = {
           id: id(1),
           name: { en: "Reader", hu: "Olvasó" },
           description: { en: "Reads all pages." },
+          firstDay: today,
           latestDay: "2027-06-08",
         },
         {
           id: id(2),
           name: { en: "Writer", hu: "Szerkesztő" },
           description: {},
+          firstDay: today,
           latestDay: "2027-06-08",
           pendingId: id(30),
         },
@@ -55,6 +57,7 @@ const catalog: Schemas["Catalog"] = {
           id: id(3),
           name: { en: "Administrator" },
           description: {},
+          firstDay: "2027-03-21",
           latestDay: "2037-03-07",
           heldUntil: "2027-03-20",
         },
@@ -94,10 +97,14 @@ const access = (number: number, since: string, lastDay: string) => ({
   since,
   lastDay,
   status: "active" as const,
+  extendable: false,
 });
 const assignments: Schemas["Assignment"][] = [
   access(20, "2027-01-01T10:00:00Z", "2027-08-10"),
-  access(21, "2027-01-01T10:00:00Z", "2027-03-20"),
+  {
+    ...access(21, "2027-01-01T10:00:00Z", "2027-03-20"),
+    extendable: true,
+  },
   { ...access(22, "2027-03-10T10:00:00Z", "2027-06-01"), status: "settingUp" },
   { ...access(23, "2027-03-01T10:00:00Z", "2027-06-01"), status: "retired" },
 ];
@@ -217,7 +224,6 @@ test("the catalog is searched in every language, and says what somebody has", as
   await expect(page.getByText("You have this role")).toContainText(
     "Mar 20, 2027",
   );
-  await expect(page.locator("form")).toHaveCount(0);
   await search.fill("tudastar olvaso");
   await expect(rows(page)).toHaveText([/Reader/]);
   await expect(page).toHaveURL(/search=tudastar/);
@@ -236,7 +242,17 @@ test("the form says what is missing, and asks before it is lost", async ({
   await expect(field(page, "Reason")).toBeFocused();
 
   await field(page, "Reason").fill("I look things up.");
-  await field(page, "Last day").fill("2027-07-01");
+  const wrongDay = page.getByText(
+    "Choose a day from this period: Mar 10, 2027 – Jun 8, 2027",
+  );
+  for (const day of ["2027-07-01", "2027-03-09"]) {
+    await field(page, "Last day").fill(day);
+    await send(page).click();
+    await expect(field(page, "Last day")).toBeFocused();
+    await expect(wrongDay).toBeVisible();
+  }
+  // The rules may have changed since the page was loaded.
+  await field(page, "Last day").fill("2027-06-01");
   problems.allow(/422|409/);
   await page.route("**/api/v1/access-requests", (route) =>
     route.fulfill({
@@ -252,9 +268,7 @@ test("the form says what is missing, and asks before it is lost", async ({
   );
   await send(page).click();
   await expect(field(page, "Last day")).toBeFocused();
-  await expect(page.locator("form")).toContainText(
-    "Choose a day from this period: Mar 10, 2027 – Jun 8, 2027",
-  );
+  await expect(wrongDay).toBeVisible();
   await expect(field(page, "Reason")).toHaveValue("I look things up.");
 
   await page.route("**/api/v1/access-requests", (route) =>
@@ -414,6 +428,53 @@ test("the access says how long it lasts", async ({ page }) => {
   ]);
   // The other two let nobody in.
   await expect(page.getByRole("link", { name: "Open" })).toHaveCount(2);
+});
+
+test("whoever has a role can ask for more time", async ({ page }) => {
+  const role = {
+    ...reader,
+    description: {},
+    firstDay: "2027-03-21",
+    latestDay: "2027-06-08",
+    heldUntil: "2027-03-20",
+  };
+  const show = async (now: Schemas["RequestableRole"]) => {
+    await page.unrouteAll({ behavior: "wait" });
+    await pretend(page, {
+      catalog: {
+        today,
+        applications: [{ ...wiki, key: "wiki", description: {}, roles: [now] }],
+      },
+    });
+  };
+  await show(role);
+  await page.goto("/access");
+  await page.getByRole("link", { name: "Extend Wiki: Reader" }).click();
+  await expect(page.getByText("You have this role")).toContainText(
+    "request that here",
+  );
+  const day = page.getByLabel("Last day");
+  await expect(day).toHaveAttribute("min", "2027-03-21");
+  await field(page, "Reason").fill("The report is not finished.");
+  // The last day that they have already.
+  await day.fill("2027-03-20");
+  await send(page).click();
+  await expect(page.getByText("Choose a day from this period")).toContainText(
+    "Mar 21, 2027",
+  );
+  await expect(day).toBeFocused();
+
+  await show({ ...role, latestDay: "2027-03-20" });
+  await page.goto(`/request/${id(1)}`);
+  await expect(page.getByText("cannot last any longer")).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+
+  await show({ ...role, pendingId: id(30) });
+  await page.goto(`/request/${id(1)}`);
+  await expect(page.getByText("You have this role")).toBeVisible();
+  await expect(page.getByText("You have requested this role")).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+  await expect(rows(page)).toHaveText([/Waiting/]);
 });
 
 test("without anything the pages say what to do", async ({ page }) => {

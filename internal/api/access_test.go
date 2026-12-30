@@ -229,21 +229,21 @@ func TestDecide(t *testing.T) {
 		returning id, subject_id, role_id, valid_until
 	) insert into assignment (person_id, role_id, request_id, valid_from, valid_until) select subject_id, role_id, id, now(), valid_until from asked`)
 	mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200)
-	if len(mine.Assignments) != 1 || mine.Today != "2027-01-04" || mine.Assignments[0].Status != "settingUp" || mine.Assignments[0].LastDay != "2027-01-04" || mine.Assignments[0].URL != "https://wiki.test/" {
+	if len(mine.Assignments) != 1 || mine.Today != "2027-01-04" || mine.Assignments[0].Status != "settingUp" || mine.Assignments[0].LastDay != "2027-01-04" || mine.Assignments[0].URL != "https://wiki.test/" || !mine.Assignments[0].Extendable {
 		t.Errorf("assignments = %+v", mine)
 	}
 	p.execute("insert into work_item (assignment_id, kind, status, done_at, created_at) select id, 'keycloak_add', 'done', now(), now() from assignment on conflict (assignment_id, kind) do update set status = 'done', done_at = now()")
 	for status, want := range map[string]string{"retired": "retired", "active": "active"} {
 		p.execute("update application set status = '" + status + "'")
-		if mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200); mine.Assignments[0].Status != want {
+		if mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200); mine.Assignments[0].Status != want || mine.Assignments[0].Extendable != (status == "active") {
 			t.Errorf("%s application: %+v", status, mine)
 		}
 	}
 	p.execute("update application set status = 'active'")
-	if catalog := answered[Catalog](p, http.MethodGet, "/requestable-roles", "", 200); catalog.Applications[0].Roles[0].HeldUntil != "2027-01-04" {
+	if catalog := answered[Catalog](p, http.MethodGet, "/requestable-roles", "", 200); catalog.Applications[0].Roles[0].HeldUntil != "2027-01-04" || catalog.Applications[0].Roles[0].FirstDay != "2027-01-05" {
 		t.Errorf("catalog = %+v", catalog)
 	}
-	wantProblem(t, p.send(http.MethodPost, "/access-requests", wish(roles[0], "Again", "2027-01-05"), "Content-Type", "application/json"), 409, codeAlreadyHeld)
+	wantProblem(t, p.send(http.MethodPost, "/access-requests", wish(roles[0], "Again", "2027-01-04"), "Content-Type", "application/json"), 409, codeAlreadyHeld)
 }
 
 func TestTheRequesterReadsTheDecision(t *testing.T) {

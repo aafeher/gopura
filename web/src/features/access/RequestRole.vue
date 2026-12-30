@@ -29,6 +29,11 @@ const chosen = computed(() => {
   }
   return undefined;
 });
+/** Whether there is a day left to ask for. Days of the calendar are in order as texts too. */
+const longer = computed(
+  () =>
+    !!chosen.value && chosen.value.role.firstDay <= chosen.value.role.latestDay,
+);
 const title = computed(() =>
   chosen.value
     ? t("request.roleTitle", {
@@ -53,11 +58,11 @@ watch(form, (now) => {
   if (!now && document.activeElement === document.body) focusTitle();
 });
 
-const empty = ref<string[]>([]);
+const mistakes = ref<string[]>([]);
 const wrong = computed(
   () =>
     new Set([
-      ...empty.value,
+      ...mistakes.value,
       ...(error.value instanceof RequestFailed
         ? (error.value.problem.errors ?? [])
         : []
@@ -72,11 +77,13 @@ async function submit(): Promise<void> {
   if (sending.value || !chosen.value) return;
   reset();
   const { reason, lastDay } = body();
-  empty.value = [
+  const { firstDay, latestDay } = chosen.value.role;
+  mistakes.value = [
     ...(reason ? [] : ["reason"]),
-    ...(lastDay ? [] : ["lastDay"]),
+    // No day is before every other one.
+    ...(lastDay >= firstDay && lastDay <= latestDay ? [] : ["lastDay"]),
   ];
-  if (empty.value.length > 0) {
+  if (mistakes.value.length > 0) {
     await nextTick();
     focusMistake(form.value);
     return;
@@ -136,28 +143,29 @@ useShortcuts([
       >
         {{ textOf(chosen.application.description) }}
       </p>
-      <div v-if="chosen.role.heldUntil || chosen.role.pendingId" class="mt-4">
-        <p v-if="chosen.role.heldUntil" class="flex items-start gap-2">
-          <UIcon
-            name="i-lucide-circle-check"
-            class="mt-0.5 size-4 shrink-0 text-success"
-          />
+      <p v-if="chosen.role.heldUntil" class="mt-4 flex items-start gap-2">
+        <UIcon
+          name="i-lucide-circle-check"
+          class="mt-0.5 size-4 shrink-0 text-success"
+        />
+        <span>
           {{ t("request.held", { day: formatDay(chosen.role.heldUntil) }) }}
-        </p>
-        <p v-else class="flex items-start gap-2">
+          <template v-if="!chosen.role.pendingId">{{
+            longer ? t("request.longer") : t("request.longest")
+          }}</template>
+        </span>
+      </p>
+      <div v-if="chosen.role.pendingId || !longer" class="mt-4">
+        <p v-if="chosen.role.pendingId" class="mb-4 flex items-start gap-2">
           <UIcon
             name="i-lucide-clock"
             class="mt-0.5 size-4 shrink-0 text-warning"
           />
           {{ t("request.pending") }}
         </p>
-        <UButton
-          :to="{ name: 'access' }"
-          color="neutral"
-          variant="outline"
-          class="mt-4"
-          >{{ t("access.title") }}</UButton
-        >
+        <UButton :to="{ name: 'access' }" color="neutral" variant="outline">{{
+          t("access.title")
+        }}</UButton>
       </div>
       <form
         v-else
@@ -191,7 +199,7 @@ useShortcuts([
           :error="
             wrong.has('lastDay') &&
             t('request.lastDayInvalid', {
-              first: formatDay(catalog.today),
+              first: formatDay(chosen.role.firstDay),
               last: formatDay(chosen.role.latestDay),
             })
           "
@@ -199,7 +207,7 @@ useShortcuts([
           <UInput
             v-model="wanted.lastDay"
             type="date"
-            :min="catalog.today"
+            :min="chosen.role.firstDay"
             :max="chosen.role.latestDay"
             class="w-44"
             :ui="{ base: 'font-mono' }"

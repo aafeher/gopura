@@ -133,6 +133,12 @@ function closed(decided: boolean): void {
         >
           {{ approval.reason }}
         </dd>
+        <template v-if="approval.heldUntil">
+          <dt class="text-muted">{{ t("approvals.held") }}</dt>
+          <dd class="rail:col-span-2 max-rail:mb-3">
+            {{ formatDay(approval.heldUntil) }}
+          </dd>
+        </template>
         <dt class="text-muted">{{ t("approvals.duration") }}</dt>
         <dd class="rail:col-span-2 max-rail:mb-3">
           <template v-if="approval.lastDay < data.today">{{

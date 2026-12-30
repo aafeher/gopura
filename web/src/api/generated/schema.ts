@@ -533,6 +533,11 @@ export interface components {
             application: components["schemas"]["Named"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date
+             * @description The last day, if the person has the role now and asks for more time
+             */
+            heldUntil?: string;
             id: string;
             /** @description Who has to decide. Only there if an administrator would decide in the place of that person. */
             inPlaceOf?: components["schemas"]["PersonName"];
@@ -573,6 +578,8 @@ export interface components {
         };
         Assignment: {
             application: components["schemas"]["Named"];
+            /** @description The person can ask for more time today */
+            extendable: boolean;
             id: string;
             /** Format: date */
             lastDay: string;
@@ -826,6 +833,11 @@ export interface components {
             description: {
                 [key: string]: string;
             };
+            /**
+             * Format: date
+             * @description The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today.
+             */
+            firstDay: string;
             /**
              * Format: date
              * @description The last day, if the person has the role now

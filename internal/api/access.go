@@ -38,6 +38,7 @@ type Named struct {
 type RequestableRole struct {
 	Named
 	Description Texts  `json:"description" doc:"Empty if there is none"`
+	FirstDay    string `json:"firstDay" format:"date" doc:"The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today."`
 	LatestDay   string `json:"latestDay" format:"date" doc:"The latest last day that somebody can ask for today"`
 	PendingID   string `json:"pendingId,omitempty" doc:"The request of the person that waits for a decision, if there is one"`
 	HeldUntil   string `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now"`
@@ -94,6 +95,7 @@ type Approval struct {
 	Reason      string      `json:"reason"`
 	LastDay     string      `json:"lastDay" format:"date"`
 	CreatedAt   time.Time   `json:"createdAt"`
+	HeldUntil   string      `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
 	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
 	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if an administrator would decide in the place of that person."`
 }
@@ -119,6 +121,7 @@ type Assignment struct {
 	Since       time.Time `json:"since"`
 	LastDay     string    `json:"lastDay" format:"date"`
 	Status      string    `json:"status" enum:"active,settingUp,retired" doc:"Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application."`
+	Extendable  bool      `json:"extendable" doc:"The person can ask for more time today"`
 }
 
 // AssignmentList is exported for the same reason.
@@ -209,6 +212,9 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
 			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf),
 		}
+		if request.HeldUntil != nil {
+			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)
+		}
 	}
 	return &approvalsOutput{Body: list}, nil
 }
@@ -231,11 +237,13 @@ func (a *Access) assignments(ctx context.Context, personID string) (*assignments
 	if err != nil {
 		return nil, err
 	}
-	list := AssignmentList{Today: access.Today(a.now(), a.zone).Format(time.DateOnly), Assignments: make([]Assignment, len(held))}
+	today := access.Today(a.now(), a.zone)
+	list := AssignmentList{Today: today.Format(time.DateOnly), Assignments: make([]Assignment, len(held))}
 	for i, one := range held {
 		list.Assignments[i] = Assignment{
 			ID: one.ID, Application: Named{ID: one.ApplicationID, Name: one.ApplicationName}, URL: one.URL,
 			Role: Named{ID: one.RoleID, Name: one.RoleName}, Since: one.Since, LastDay: one.LastDay.Format(time.DateOnly), Status: assignmentStatus(one),
+			Extendable: one.Requestable && !one.Retired && !one.Pending && !access.FirstDay(today, &one.LastDay).After(access.LatestDay(today, one.MaxDays)),
 		}
 	}
 	return &assignmentsOutput{Body: list}, nil
@@ -283,6 +291,7 @@ func (a *Access) catalog(ctx context.Context, personID string) (*catalogOutput, 
 		}
 		requestable := RequestableRole{
 			Named: Named{ID: role.ID, Name: role.Name}, Description: role.Description,
+			FirstDay:  access.FirstDay(today, role.HeldUntil).Format(time.DateOnly),
 			LatestDay: access.LatestDay(today, role.MaxDays).Format(time.DateOnly), PendingID: role.PendingID,
 		}
 		if role.HeldUntil != nil {

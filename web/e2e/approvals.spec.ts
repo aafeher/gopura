@@ -45,6 +45,7 @@ const approvals: Schemas["Approval"][] = [
     ...usual,
     id: id(2),
     person: person(41, "max", "Max Other"),
+    heldUntil: "2027-03-12",
     lastDay: "2027-03-09",
     inPlaceOf: person(42, "jane", "Jane Doe"),
   },
@@ -64,6 +65,7 @@ const access = (number: number, name: string, lastDay: string) => ({
   since: "2027-01-01T10:00:00Z",
   lastDay,
   status: "active" as const,
+  extendable: false,
 });
 
 interface Answers {
@@ -338,6 +340,8 @@ test("what can only be rejected says why", async ({ page }) => {
     await expect(button(page, "Reject")).toBeVisible();
   }
   await page.goto(`/approvals/${id(2)}`);
+  await expect(page.getByText("Has it until")).toBeVisible();
+  await expect(page.getByText("Mar 12, 2027")).toBeVisible();
   await expect(
     page.getByText("Jane Doe has to decide about it."),
   ).toBeVisible();
