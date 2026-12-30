@@ -17,7 +17,7 @@ Besides `openid`, an application may ask for the scopes `basic`, `profile` and `
 
 None yet. The first ones arrive with [M4](../../ROADMAP.md#m4-applications). [Ask for an application](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
 
-Until then the general steps above work with any application that supports OIDC.
+Until then the general steps above work with any application that supports OIDC. The [example application](../../examples/app/README.md) shows them in code, for applications of your own.
 
 ## Points to settle for each application
 

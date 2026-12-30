@@ -76,6 +76,11 @@ depends = ["deps"]
 dir = "web"
 run = "node_modules/.bin/vite build --logLevel warn"
 
+[tasks."build:example"]
+description = "Build the example application into bin/"
+env = { CGO_ENABLED = "0" }
+run = "go build -trimpath -o bin/example-app ./examples/app"
+
 [tasks."build:image"]
 description = "Build the images gopura:local and gopura-keycloak:local. Needs Docker."
 depends = ["build:image:portal", "build:image:keycloak"]
@@ -101,7 +106,7 @@ run = "bats scripts/install"
 description = "Test the built program and the sign-in pages in a browser"
 # By default the installation deletes browsers of other projects.
 env = { PLAYWRIGHT_SKIP_BROWSER_GC = "1" }
-depends = ["build", "build:image:keycloak"]
+depends = ["build", "build:example", "build:image:keycloak"]
 dir = "web"
 run = ["node_modules/.bin/playwright install --only-shell chromium", "node_modules/.bin/playwright test"]
 
