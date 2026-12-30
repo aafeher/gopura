@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aafeher/gopura/internal/api"
+	"github.com/aafeher/gopura/internal/audit"
 	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/jobs"
 	"github.com/aafeher/gopura/internal/keycloak"
@@ -60,6 +61,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	signer, err := audit.NewSigner(cfg.Keycloak.Key.Reveal())
+	if err != nil {
+		return err
+	}
 	sender, err := mail.New(cfg.Mail, cfg.URL, cfg.Language)
 	if err != nil {
 		return err
@@ -97,7 +102,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		cancel()
 		background.Wait()
 	}()
-	wait, err := jobs.Start(working, logger, db, engine, sender, cfg.TimeZone)
+	wait, err := jobs.Start(working, logger, db, engine, sender, signer, cfg.TimeZone)
 	if err != nil {
 		s.close()
 		return err

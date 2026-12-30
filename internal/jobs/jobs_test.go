@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/aafeher/gopura/internal/access"
+	"github.com/aafeher/gopura/internal/audit"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
 	"github.com/aafeher/gopura/internal/store/storetest"
@@ -205,7 +206,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	engine := &fakeEngine{failures: []error{errors.New("engine is down"), errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, time.UTC)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, signer(t), time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +271,7 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	sender := &fakeMail{failures: []error{errors.New("mail server is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, sender, time.UTC)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, sender, signer(t), time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	engine.failures = []error{down}
 	ctx, cancel = context.WithCancel(t.Context())
 	defer cancel()
-	if wait, err = Start(ctx, slog.New(slog.DiscardHandler), db, engine, sender, time.UTC); err != nil {
+	if wait, err = Start(ctx, slog.New(slog.DiscardHandler), db, engine, sender, signer(t), time.UTC); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the role is taken away", func() bool {
@@ -382,7 +383,7 @@ func TestAJobWaitsForTheEngine(t *testing.T) {
 	engine := &fakeEngine{enabled: map[string]bool{}, failures: []error{errors.New("engine is down")}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, time.UTC)
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine, &fakeMail{}, signer(t), time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,5 +579,68 @@ func TestTheNewestVersionOfAnApplicationWins(t *testing.T) {
 	engine.failures = []error{context.Canceled}
 	if err := w.setUp(ctx, "one"); !errors.Is(err, context.Canceled) || !applications.uncertain {
 		t.Errorf("%v, uncertain: %v", err, applications.uncertain)
+	}
+}
+
+func signer(t *testing.T) *audit.Signer {
+	t.Helper()
+	s, err := audit.NewSigner(strings.Repeat("5e", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// fakeLog has entries up to an end.
+type fakeLog struct {
+	end    audit.End
+	broken error
+	last   audit.Checkpoint
+}
+
+func (f *fakeLog) CheckLog(_ context.Context, checkpoint func(audit.Checkpoint) error, _ func(audit.End) error) (audit.End, error) {
+	if f.last.Position > 0 {
+		if err := checkpoint(f.last); err != nil {
+			return audit.End{}, err
+		}
+	}
+	return f.end, f.broken
+}
+
+func (f *fakeLog) AddCheckpoint(_ context.Context, c audit.Checkpoint) error {
+	f.last = c
+	return nil
+}
+
+func TestOnlyALogThatIsIntactIsSigned(t *testing.T) {
+	end := func(position int64) audit.End { return audit.End{Position: position, Hash: make([]byte, 32)} }
+	own := signer(t)
+	forged := own.Sign(end(3), time.Now())
+	forged.Position = 2
+	other, err := audit.NewSigner(strings.Repeat("77", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		log    fakeLog
+		signed int64
+		says   string
+	}{
+		"nothing yet":         {},
+		"the first entries":   {log: fakeLog{end: end(3)}, signed: 3, says: "previous=0"},
+		"new entries":         {log: fakeLog{last: own.Sign(end(3), time.Now()), end: end(5)}, signed: 5, says: "position=5"},
+		"nothing new":         {log: fakeLog{last: own.Sign(end(3), time.Now()), end: end(3)}, signed: 3},
+		"a changed entry":     {log: fakeLog{last: own.Sign(end(3), time.Now()), broken: audit.ErrBroken}, signed: 3, says: "was changed"},
+		"another key":         {log: fakeLog{last: other.Sign(end(3), time.Now()), end: end(3)}, signed: 3, says: "with another key"},
+		"a forged checkpoint": {log: fakeLog{last: forged, end: end(5)}, signed: 2, says: "was changed"},
+	} {
+		var said strings.Builder
+		w := &checkpointWorker{logger: slog.New(slog.NewTextHandler(&said, nil)), log: &test.log, signer: own}
+		if err := w.Work(t.Context(), &river.Job[store.CheckpointJob]{JobRow: &rivertype.JobRow{Attempt: 1}}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if test.log.last.Position != test.signed || (test.says == "") != (said.Len() == 0) || !strings.Contains(said.String(), test.says) {
+			t.Errorf("%s: signed up to %d, log = %q", name, test.log.last.Position, said.String())
+		}
 	}
 }

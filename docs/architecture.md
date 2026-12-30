@@ -91,7 +91,7 @@ An application may keep its own session a little longer, so every application gu
 | `cmd/gopura/`                                           | Entry point and subcommands                                                            |
 | `internal/access/`                                      | Domain rules: requests, approvals, assignments, reviews. No HTTP, no SQL, no Keycloak. |
 | `internal/api/`                                         | Routes, input and output types, sessions, permissions                                  |
-| `internal/audit/`                                       | Log and hash chain                                                                     |
+| `internal/audit/`                                       | Check and signature of the log                                                         |
 | `internal/config/`                                      | Settings from environment and files                                                    |
 | `internal/jobs/`                                        | Background jobs                                                                        |
 | `internal/keycloak/`                                    | The **only** package that talks to Keycloak                                            |

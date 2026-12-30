@@ -522,6 +522,20 @@ EOF
   answers / 200
 }
 
+@test "the log of what happened shows whether somebody has changed it" {
+  check_log() { docker compose exec -T gopura /usr/local/bin/gopura check-log; }
+  run check_log
+  [[ $status == 0 && $output == *"The log is intact"* && $output == *"Signed up to position"* ]]
+  local first action
+  first=$(sql "select sequence from audit_link where position = 1")
+  action=$(sql "select action from audit_event where sequence = $first")
+  sql "update audit_event set action = 'nothing' where sequence = $first"
+  run check_log
+  [[ $status == 1 && $output == *"the entry is not what it was at position 1"* ]]
+  sql "update audit_event set action = '$action' where sequence = $first"
+  check_log
+}
+
 @test "the data survives when the containers are deleted" {
   sql "create table marker as select 42 as answer"
   docker compose down --timeout 10

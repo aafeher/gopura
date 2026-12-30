@@ -70,10 +70,11 @@ The `reason` and the `comment` are what people wrote, so they are in these table
 | `drift`            | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
 | `review`           | `name`, `starts_on`, `due_on`, `closed_at`                                                                        |
 | `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                            |
-| `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`, `previous_hash`, `hash`    |
-| `audit_checkpoint` | `sequence`, `hash`, `signature`, `key_id`, `at`                                                                   |
+| `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`                             |
+| `audit_link`       | `position`, `sequence`, `previous_hash`, `hash`                                                                   |
+| `audit_checkpoint` | `position`, `hash`, `signature`, `key_id`, `at`                                                                   |
 
-The columns `previous_hash` and `hash` of `audit_event` come with [M1.8](../ROADMAP.md#m1-one-application-end-to-end).
+**The chain over the log.** Each entry has a link. Its `hash` is SHA-256 over the hash of the link before it and the entry as `audit_content` writes it. The first one begins with 32 zero bytes. The database adds the link at the very end of the transaction, so the links are in the order in which the transactions ended, and the `position` has no gaps. The running portal cannot write links. Once an hour it signs the newest one: that is a row in `audit_checkpoint`.
 
 ### Technical
 
@@ -94,7 +95,7 @@ The job queue and the migration tool add their own tables. The names of the ones
 4. **Approval is one transaction.** Assignment, work item, log entry and job are written together or not at all. Keycloak is called only afterwards, by the job.
 5. **Calls to Keycloak can be repeated.** "Already a member" is success.
 6. **Nothing is deleted.** Things end: they get an end time and a reason.
-7. **The log only grows.** The database role of the running application may read and insert in `audit_event`, nothing else.
+7. **The log only grows.** The database role of the running application may read and insert in `audit_event`, nothing else. The database adds the link to the chain itself.
 8. **The log holds no secrets and no personal data.** It refers to people by ID. A person who left can be anonymized after the retention period without breaking the chain.
 9. **Nobody is above themselves.** The manager of a person never reports to that person, directly or through others.
 10. **There always is an administrator** once there has been one, because nobody can end their own role or deactivate themselves.

@@ -273,6 +273,29 @@ A backup contains both databases, `.env`, `secrets/` and `compose.override.yaml`
 - Restoring works on an empty server with the same or a newer release. It ends with a check of the log chain.
 - Test a restore regularly. A backup that was never restored is only a hope.
 
+## Check the log
+
+`docker compose exec gopura /usr/local/bin/gopura check-log` goes through the whole log of what happened, and says whether somebody has changed it. The portal does the same once an hour. If something is wrong, it writes `the log of what happened was changed in the database` into its own log.
+
+| Answer                             | Meaning                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The log is intact`                | Every entry is what it was when it was signed. The next line says up to where that is.                                                                                                                      |
+| `Nothing in it is signed`          | Normal in the first hour. Later it means that somebody has removed the signatures.                                                                                                                          |
+| `the log was changed`              | Somebody has changed the database around the portal. The text says where. The exit code is 1.                                                                                                               |
+| `signatures come from another key` | If the key of the installation was replaced, repeat the command with `--earlier-key` and the public key from before. Without a replaced key it means that somebody has changed the log. The exit code is 1. |
+
+**Send the logs of the portal to another server,** and keep the lines with `the log of what happened is signed` there. The portal writes one every hour in which something has happened. Only they prove what the log looked like against somebody who owns this database. To compare, give the position and the hash of a line:
+
+```sh
+docker compose exec gopura /usr/local/bin/gopura check-log --kept 120:5f0c…
+```
+
+The kept lines alone say something too: `previous` is the position of the line before. If it is lower than that, for example 0 again, somebody has removed signatures.
+
+Keep the public key that the command prints together with the lines. You need it after the key of the installation was replaced.
+
+If the log was changed, do not repair it. Keep a copy of the database, look for who had access to it, and compare with the last backup in which the log is intact.
+
 ## Monitoring
 
 - `gopura doctor` checks configuration, connections, certificates, jobs, log chain and backup age, and says how to fix what it finds.

@@ -21,6 +21,9 @@ const usage = `Usage: gopura COMMAND
 Commands:
   serve     Run the portal
   migrate   Create or update the database
+  check-log Check that nobody has changed the log of what happened
+            --earlier-key KEY        A public key from before the key was replaced
+            --kept POSITION:HASH     What a line of the log of the portal says
   health    Ask the running portal whether it is ready
   version   Print the version
   help      Print this text
@@ -46,7 +49,7 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 		return exitUsage
 	}
 	command, rest := args[0], args[1:]
-	if len(rest) > 0 {
+	if len(rest) > 0 && command != "check-log" {
 		_, _ = fmt.Fprintf(stderr, "gopura: %q takes no arguments\n", command)
 		return exitUsage
 	}
@@ -55,6 +58,8 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 		return runServe(ctx, environ, stdout, stderr)
 	case "migrate":
 		return runMigrate(ctx, environ, stdout, stderr)
+	case "check-log":
+		return runCheckLog(ctx, rest, environ, stdout, stderr)
 	case "health":
 		return runHealth(ctx, environ, stdout, stderr)
 	case "version":
@@ -84,6 +89,23 @@ func runMigrate(ctx context.Context, environ []string, stdout, stderr io.Writer)
 	}
 	logger := newLogger(stdout, cfg.LogLevel)
 	return finish(logger, store.Migrate(ctx, cfg.Database, logger))
+}
+
+func runCheckLog(ctx context.Context, args, environ []string, stdout, stderr io.Writer) int {
+	k, err := parseKnown(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gopura: %v\n", err)
+		return exitUsage
+	}
+	cfg, err := config.LoadCheckLog(environ)
+	if err != nil {
+		return refuseSettings(stderr, err)
+	}
+	if err := checkLog(ctx, cfg, k, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "gopura: %v\n", err)
+		return exitFailure
+	}
+	return 0
 }
 
 func runHealth(ctx context.Context, environ []string, stdout, stderr io.Writer) int {

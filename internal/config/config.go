@@ -121,6 +121,23 @@ func LoadMigrate(environ []string) (Migrate, error) {
 	return c, nil
 }
 
+// CheckLog holds the settings of the command check-log.
+type CheckLog struct {
+	Database Database
+	// Key is the key of the installation.
+	Key Secret
+}
+
+// LoadCheckLog reads the settings of the command check-log, in the same way as Load.
+func LoadCheckLog(environ []string) (CheckLog, error) {
+	r := newReader(environ)
+	c := CheckLog{Database: r.database(), Key: r.key()}
+	if err := r.err(); err != nil {
+		return CheckLog{}, err
+	}
+	return c, nil
+}
+
 // Health holds the settings of the command health.
 type Health struct {
 	// InternalListen is the address on which the running portal answers health checks.
@@ -335,12 +352,19 @@ func checkDatabaseURL(value string) error {
 // A random value of 32 bytes, as setup.sh writes it.
 var installationKey = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-func (r *reader) keycloak() Keycloak {
-	const name, key = "GOPURA_KEYCLOAK_URL", "GOPURA_KEY"
-	k := Keycloak{Key: r.secret(key), SetupSecret: r.secret("GOPURA_KEYCLOAK_SETUP_SECRET")}
-	if value := k.Key.Reveal(); value != "" && !installationKey.MatchString(value) {
-		r.fail("%s: the file does not contain 64 hexadecimal digits", key+fileSuffix)
+// key reads the key of the installation.
+func (r *reader) key() Secret {
+	const name = "GOPURA_KEY"
+	key := r.secret(name)
+	if value := key.Reveal(); value != "" && !installationKey.MatchString(value) {
+		r.fail("%s: the file does not contain 64 hexadecimal digits", name+fileSuffix)
 	}
+	return key
+}
+
+func (r *reader) keycloak() Keycloak {
+	const name = "GOPURA_KEYCLOAK_URL"
+	k := Keycloak{Key: r.key(), SetupSecret: r.secret("GOPURA_KEYCLOAK_SETUP_SECRET")}
 	if value, ok := r.text("GOPURA_KEYCLOAK_NOTIFY_URL"); ok {
 		k.NotifyURL = r.serviceURL("GOPURA_KEYCLOAK_NOTIFY_URL", value, "http://gopura:8080")
 	}
