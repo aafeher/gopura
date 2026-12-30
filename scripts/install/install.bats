@@ -451,6 +451,27 @@ EOF
   [ "$after" = "$before" ]
 }
 
+@test "a start of the portal corrects the applications in the sign-in engine" {
+  # Added without a job, so only the start can bring it there.
+  sql "insert into application (key, name, url, connection, redirect_uris)
+    values ('wiki', '{\"en\": \"Wiki\"}', 'https://wiki.test/', 'oidc', '{https://wiki.test/callback}');
+    insert into role (application_id, key, name) select id, 'viewer', '{\"en\": \"Viewer\"}' from application"
+  redirect_is() {
+    [ "$(sql_keycloak "select value from redirect_uris join client on client.id = redirect_uris.client_id
+      where client.client_id = 'wiki'")" = "$1" ]
+  }
+  run ! redirect_is https://wiki.test/callback
+  docker compose restart gopura
+  wait_until 60 redirect_is https://wiki.test/callback
+  # Somebody changed it in the engine. The engine starts first, because it remembers what it has read.
+  sql_keycloak "update redirect_uris set value = 'https://evil.test/' where value = 'https://wiki.test/callback'"
+  redirect_is https://evil.test/
+  docker compose stop gopura
+  docker compose restart keycloak
+  docker compose up --detach --wait
+  wait_until 90 redirect_is https://wiki.test/callback
+}
+
 @test "a database that stops does not stop the rest" {
   docker compose stop postgres
   answers / 200

@@ -1,0 +1,35 @@
+{{define "top"}}<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Example application</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main>{{end}} {{define "bottom"}}</main>
+  </body>
+</html>
+{{end}} {{define "home"}}{{template "top"}}
+<h1>Example application</h1>
+<p>You are signed in as <strong>{{or .Name .Username}}</strong>.</p>
+<h2>Your roles here</h2>
+<ul>
+  {{range .Roles}}
+  <li><code>{{.}}</code></li>
+  {{end}}
+</ul>
+<form method="post" action="/sign-out"><button>Sign out</button></form>
+{{template "bottom"}}{{end}} {{define "no-access"}}{{template "top"}}
+<h1>You have no access</h1>
+<p>
+  You have an account, but no role in this application. Ask for one, then try
+  again.
+</p>
+<p><a href="/">Try again</a></p>
+<form method="post" action="/sign-out"><button>Sign out</button></form>
+{{template "bottom"}}{{end}} {{define "failed"}}{{template "top"}}
+<h1>The sign-in did not work</h1>
+<p>It may have taken too long, or was finished in another tab.</p>
+<p><a href="/">Try again</a></p>
+{{template "bottom"}}{{end}}
