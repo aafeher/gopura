@@ -9,9 +9,15 @@ components:
           description: Missing as long as it waits for a decision
           format: date-time
           type: string
+        comment:
+          description: What that person wrote
+          type: string
         createdAt:
           format: date-time
           type: string
+        decidedBy:
+          $ref: "#/components/schemas/PersonName"
+          description: Missing if nobody has decided
         id:
           type: string
         lastDay:
@@ -233,6 +239,57 @@ components:
       required:
         - applications
       type: object
+    Approval:
+      additionalProperties: false
+      properties:
+        application:
+          $ref: "#/components/schemas/Named"
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        inPlaceOf:
+          $ref: "#/components/schemas/PersonName"
+          description: Who has to decide. Only there if an administrator would decide in the place of that person.
+        lastDay:
+          format: date
+          type: string
+        person:
+          $ref: "#/components/schemas/PersonName"
+          description: Who would get the role
+        reason:
+          type: string
+        retired:
+          description: The application is retired by now, so the request can only be rejected
+          type: boolean
+        role:
+          $ref: "#/components/schemas/Named"
+      required:
+        - id
+        - person
+        - application
+        - role
+        - reason
+        - lastDay
+        - createdAt
+        - retired
+      type: object
+    ApprovalList:
+      additionalProperties: false
+      properties:
+        approvals:
+          items:
+            $ref: "#/components/schemas/Approval"
+          type: array
+        today:
+          description: The day that it is for the organization. A request whose last day is over can only be rejected.
+          format: date
+          type: string
+      required:
+        - today
+        - approvals
+      type: object
     Approver:
       additionalProperties: false
       properties:
@@ -265,6 +322,55 @@ components:
           type: string
       required:
         - kind
+      type: object
+    Assignment:
+      additionalProperties: false
+      properties:
+        application:
+          $ref: "#/components/schemas/Named"
+        id:
+          type: string
+        lastDay:
+          format: date
+          type: string
+        role:
+          $ref: "#/components/schemas/Named"
+        since:
+          format: date-time
+          type: string
+        status:
+          description: Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application.
+          enum:
+            - active
+            - settingUp
+            - retired
+          type: string
+        url:
+          description: Where to open the application
+          type: string
+      required:
+        - id
+        - application
+        - url
+        - role
+        - since
+        - lastDay
+        - status
+      type: object
+    AssignmentList:
+      additionalProperties: false
+      properties:
+        assignments:
+          items:
+            $ref: "#/components/schemas/Assignment"
+          type: array
+        today:
+          description: The day that it is for the organization
+          format: date
+          type: string
+      required:
+        - today
+        - assignments
       type: object
     Catalog:
       additionalProperties: false
@@ -319,6 +425,21 @@ components:
         - personId
         - displayName
         - administrator
+      type: object
+    Decision:
+      additionalProperties: false
+      properties:
+        comment:
+          description: For whoever has asked. Required for a rejection.
+          maxLength: 1000
+          type: string
+        result:
+          enum:
+            - approve
+            - reject
+          type: string
+      required:
+        - result
       type: object
     InputError:
       additionalProperties: false
@@ -665,10 +786,13 @@ components:
         code:
           description: What went wrong. Stable, for programs.
           enum:
+            - access.already_held
             - access.already_requested
             - access.nobody_decides
             - access.not_requestable
+            - access.over
             - access.request_closed
+            - access.self_approval
             - application.changed
             - application.key_taken
             - application.not_ready
@@ -751,6 +875,10 @@ components:
             type: string
           description: Empty if there is none
           type: object
+        heldUntil:
+          description: The last day, if the person has the role now
+          format: date
+          type: string
         id:
           type: string
         latestDay:
@@ -1063,6 +1191,86 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Take an own request back, as long as nobody has decided about it
+  /api/v1/access-requests/{id}/decision:
+    post:
+      operationId: decide-access-request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Approve or reject a request
   /api/v1/applications:
     get:
       operationId: list-applications
@@ -1695,6 +1903,76 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Change everything about a role but the key
+  /api/v1/approvals:
+    get:
+      operationId: list-approvals
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovalList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The open requests that the person may decide about, oldest first
+  /api/v1/assignments:
+    get:
+      operationId: list-own-access
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: The roles that the person has now, by application
   /api/v1/people:
     get:
       operationId: list-people

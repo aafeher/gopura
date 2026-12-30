@@ -4,8 +4,10 @@ select r.id, r.name, r.description, r.max_days, a.id as application_id, a.name a
   a.description as application_description, a.url as application_url, a.key as application_key,
   coalesce((
     select q.id::text from access_request q where q.role_id = r.id and q.subject_id = @person_id and q.status = 'pending'
-  ), '')::text as pending_id
+  ), '')::text as pending_id,
+  g.valid_until as held_until
 from role r join application a on a.id = r.application_id
+  left join assignment g on g.role_id = r.id and g.person_id = @person_id and g.ended_at is null
 where r.requestable and a.status = 'active'
 order by a.key, r.id;
 
@@ -19,7 +21,8 @@ select (r.requestable and a.status = 'active')::boolean as requestable, r.max_da
   exists (
     select from portal_role t join person x on x.id = t.person_id
     where t.role = 'administrator' and t.ended_at is null and x.status = 'active' and x.id not in (@subject_id, @requester_id)
-  )::boolean as other_administrator
+  )::boolean as other_administrator,
+  exists (select from assignment g where g.role_id = r.id and g.person_id = p.id and g.ended_at is null)::boolean as held
 from role r
   join application a on a.id = r.application_id
   join approval_step s on s.role_id = r.id and s.position = 1
@@ -35,13 +38,15 @@ insert into access_request (requester_id, subject_id, role_id, reason, valid_unt
 values (@requester_id, @subject_id, @role_id, @reason, @valid_until, @now)
 returning id;
 
--- name: AccessRequestsOf :many
--- Newest first, one more than a page. Or only one of them.
+-- name: AccessRequests :many
+-- Newest first, one more than a page. The person has made them, or they are about them. Without a person it is everybody.
 select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.requester_id, q.subject_id,
-  r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, s.approver_kind,
+  p.display_name as subject_name, p.username as subject_username,
+  r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind,
   m.id as manager_id, m.display_name as manager_name, m.username as manager_username, coalesce(m.status = 'active', false)::boolean as manager_active,
   o.id as owner_id, o.display_name as owner_name, o.username as owner_username, coalesce(o.status = 'active', false)::boolean as owner_active,
-  c.id as chosen_id, c.display_name as chosen_name, c.username as chosen_username, coalesce(c.status = 'active', false)::boolean as chosen_active
+  c.id as chosen_id, c.display_name as chosen_name, c.username as chosen_username, coalesce(c.status = 'active', false)::boolean as chosen_active,
+  d.comment, x.id as decided_by_id, x.display_name as decided_by_name, x.username as decided_by_username
 from access_request q
   join person p on p.id = q.subject_id
   join role r on r.id = q.role_id
@@ -50,10 +55,14 @@ from access_request q
   left join person m on m.id = p.manager_id
   left join person o on o.id = a.owner_id
   left join person c on c.id = s.approver_id
-where @person_id in (q.requester_id, q.subject_id) and (sqlc.narg(only_id)::uuid is null or q.id = sqlc.narg(only_id)::uuid)
+  left join decision d on d.request_id = q.id
+  left join person x on x.id = d.approver_id
+where (sqlc.narg(person_id)::uuid is null or sqlc.narg(person_id)::uuid in (q.requester_id, q.subject_id))
+  and (sqlc.narg(only_id)::uuid is null or q.id = sqlc.narg(only_id)::uuid)
   and (sqlc.narg(before_id)::uuid is null or q.id < sqlc.narg(before_id)::uuid)
+  and (not @only_pending::boolean or q.status = 'pending')
 order by q.id desc
-limit @most;
+limit sqlc.narg(most)::bigint;
 
 -- name: LockAccessRequest :one
 select requester_id, subject_id, role_id, valid_until, status from access_request where id = @id for update;
@@ -65,3 +74,35 @@ update access_request set status = @status, closed_at = @now::timestamptz where 
 update access_request set status = 'cancelled', closed_at = @now::timestamptz
 where status = 'pending' and @person_id in (subject_id, requester_id)
 returning id, subject_id, role_id;
+
+-- name: AddDecision :exec
+insert into decision (request_id, approver_id, result, comment, decided_at)
+values (@request_id, @approver_id, @result, @comment, @now);
+
+-- name: AddAssignment :one
+insert into assignment (person_id, role_id, request_id, valid_from, valid_until)
+values (@person_id, @role_id, @request_id, @now, @valid_until)
+returning id;
+
+-- name: AddWorkItem :exec
+insert into work_item (assignment_id, kind, created_at) values (@assignment_id, @kind, @now);
+
+-- name: FinishWorkItem :exec
+update work_item set status = 'done', done_at = @now::timestamptz
+where assignment_id = @assignment_id and kind = @kind and status = 'open';
+
+-- name: AssignmentsOf :many
+-- What somebody has now.
+select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
+  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
+  exists (select from work_item w where w.assignment_id = g.id and w.kind = 'keycloak_add' and w.status = 'done')::boolean as ready
+from assignment g join role r on r.id = g.role_id join application a on a.id = r.application_id
+where g.person_id = @person_id and g.ended_at is null
+order by a.key, r.id;
+
+-- name: Membership :one
+-- What the sign-in engine should know about a person and a role.
+select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id
+from person p join role r on r.id = @role_id join application a on a.id = r.application_id
+  left join assignment g on g.person_id = p.id and g.role_id = r.id and g.ended_at is null
+where p.id = @person_id;

@@ -156,3 +156,103 @@ func TestARequestOfSomebodyElseIsNotThere(t *testing.T) {
 	p.execute("update access_request set status = 'rejected', closed_at = now()")
 	wantProblem(t, p.send(http.MethodPost, path, ""), 409, codeRequestClosed)
 }
+
+const nobodysRequest = "/access-requests/0194d3a0-0000-7000-8000-000000000000/decision"
+
+func TestNobodyDecidesWithoutASession(t *testing.T) {
+	p := newPortal(t)
+	for _, call := range [][3]string{{http.MethodGet, "/approvals", ""}, {http.MethodGet, "/assignments", ""}, {http.MethodPost, nobodysRequest, `{"result":"approve"}`}} {
+		wantProblem(t, p.send(call[0], call[1], call[2], "Content-Type", "application/json"), 401, codeSessionMissing)
+	}
+}
+
+func TestDecide(t *testing.T) {
+	p, roles := employed(t)
+	made := answered[AccessRequest](p, http.MethodPost, "/access-requests", wish(roles[0], "Work", "2027-01-31"), 201)
+	path := "/access-requests/" + made.ID + "/decision"
+	decide := func(body string) int {
+		return p.send(http.MethodPost, path, body, "Content-Type", "application/json").Code
+	}
+	approvals := func() ApprovalList { return answered[ApprovalList](p, http.MethodGet, "/approvals", "", 200) }
+	wantProblem(t, p.send(http.MethodPost, path, `{"result":"approve"}`, "Content-Type", "application/json"), 403, codeSelfApproval)
+	if own := approvals(); len(own.Approvals) != 0 {
+		t.Errorf("the own request is offered: %+v", own)
+	}
+
+	// From now on Jane is the manager, and it is the request of Max.
+	p.execute("update person set manager_id = null")
+	p.execute("update person set manager_id = jane.id from person jane where person.username = 'max' and jane.username = 'jane'")
+	p.execute("update access_request set requester_id = p.id, subject_id = p.id from person p where p.username = 'max'")
+	waiting := approvals()
+	if len(waiting.Approvals) != 1 || waiting.Today != "2027-01-04" {
+		t.Fatalf("approvals = %+v", waiting)
+	}
+	if one := waiting.Approvals[0]; one.ID != made.ID || one.Person.DisplayName != "Max Boss" || one.Reason != "Work" || one.LastDay != "2027-01-31" ||
+		one.InPlaceOf != nil || one.Role.ID != roles[0] {
+		t.Errorf("approval = %+v", one)
+	}
+	for _, body := range []string{
+		`{"result":"reject"}`, `{"result":"reject","comment":" \n"}`, `{"result":"maybe"}`, `{}`, `{"result":"approve","comment":"a\u0007"}`,
+		`{"result":"approve","comment":"` + strings.Repeat("x", 1001) + `"}`,
+	} {
+		if status := decide(body); status != 422 {
+			t.Errorf("%.40s: %d", body, status)
+		}
+	}
+	wantProblem(t, p.send(http.MethodPost, nobodysRequest, `{"result":"approve"}`, "Content-Type", "application/json"), 404, codeNotFound)
+	p.execute("update application set status = 'retired'")
+	if again := approvals(); waiting.Approvals[0].Retired || len(again.Approvals) != 1 || !again.Approvals[0].Retired {
+		t.Errorf("a retired application: %+v", again)
+	}
+	wantProblem(t, p.send(http.MethodPost, path, `{"result":"approve"}`, "Content-Type", "application/json"), 409, codeNotRequestable)
+	p.execute("update application set status = 'active'")
+	p.execute("update person set manager_id = null")
+	wantProblem(t, p.send(http.MethodPost, path, `{"result":"approve"}`, "Content-Type", "application/json"), 404, codeNotFound)
+	p.execute("update person set manager_id = jane.id from person jane where person.username = 'max' and jane.username = 'jane'")
+	p.execute("update access_request set valid_until = '2027-01-03'")
+	wantProblem(t, p.send(http.MethodPost, path, `{"result":"approve"}`, "Content-Type", "application/json"), 409, codeOver)
+	p.execute("update access_request set valid_until = '2027-01-04'")
+	if status := decide(`{"result":"approve","comment":" Fine "}`); status != 204 {
+		t.Fatalf("approve: %d", status)
+	}
+	wantProblem(t, p.send(http.MethodPost, path, `{"result":"approve"}`, "Content-Type", "application/json"), 409, codeRequestClosed)
+	if rest := approvals(); len(rest.Approvals) != 0 {
+		t.Errorf("approvals = %+v", rest)
+	}
+	if mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200); len(mine.Assignments) != 0 {
+		t.Errorf("the approver has it: %+v", mine)
+	}
+
+	p.execute(`with asked as (
+		insert into access_request (requester_id, subject_id, role_id, reason, valid_until, status, closed_at)
+		select jane.id, jane.id, role_id, 'Work', '2027-01-04', 'approved', now() from access_request, person jane where jane.username = 'jane' limit 1
+		returning id, subject_id, role_id, valid_until
+	) insert into assignment (person_id, role_id, request_id, valid_from, valid_until) select subject_id, role_id, id, now(), valid_until from asked`)
+	mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200)
+	if len(mine.Assignments) != 1 || mine.Today != "2027-01-04" || mine.Assignments[0].Status != "settingUp" || mine.Assignments[0].LastDay != "2027-01-04" || mine.Assignments[0].URL != "https://wiki.test/" {
+		t.Errorf("assignments = %+v", mine)
+	}
+	p.execute("insert into work_item (assignment_id, kind, status, done_at, created_at) select id, 'keycloak_add', 'done', now(), now() from assignment on conflict (assignment_id, kind) do update set status = 'done', done_at = now()")
+	for status, want := range map[string]string{"retired": "retired", "active": "active"} {
+		p.execute("update application set status = '" + status + "'")
+		if mine := answered[AssignmentList](p, http.MethodGet, "/assignments", "", 200); mine.Assignments[0].Status != want {
+			t.Errorf("%s application: %+v", status, mine)
+		}
+	}
+	p.execute("update application set status = 'active'")
+	if catalog := answered[Catalog](p, http.MethodGet, "/requestable-roles", "", 200); catalog.Applications[0].Roles[0].HeldUntil != "2027-01-04" {
+		t.Errorf("catalog = %+v", catalog)
+	}
+	wantProblem(t, p.send(http.MethodPost, "/access-requests", wish(roles[0], "Again", "2027-01-05"), "Content-Type", "application/json"), 409, codeAlreadyHeld)
+}
+
+func TestTheRequesterReadsTheDecision(t *testing.T) {
+	p, roles := employed(t)
+	made := answered[AccessRequest](p, http.MethodPost, "/access-requests", wish(roles[0], "Work", "2027-01-31"), 201)
+	p.execute(`insert into decision (request_id, approver_id, result, comment, decided_at) select '` + made.ID + `', id, 'reject', 'Not now', now() from person where username = 'max'`)
+	p.execute("update access_request set status = 'rejected', closed_at = now()")
+	page := answered[AccessRequestPage](p, http.MethodGet, "/access-requests", "", 200)
+	if one := page.Requests[0]; one.Status != "rejected" || one.Comment != "Not now" || one.DecidedBy == nil || one.DecidedBy.DisplayName != "Max Boss" || one.WaitsFor != nil {
+		t.Errorf("request = %+v", one)
+	}
+}

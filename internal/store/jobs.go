@@ -42,6 +42,18 @@ func (ApplicationJob) Kind() string { return "application" }
 // InsertOpts makes the job last until it succeeds.
 func (ApplicationJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
 
+// MembershipJob brings a role of a person in the sign-in engine to what the portal says. It holds no wish of its own either.
+type MembershipJob struct {
+	PersonID string `json:"person_id"`
+	RoleID   string `json:"role_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (MembershipJob) Kind() string { return "membership" }
+
+// InsertOpts makes the job last until it succeeds.
+func (MembershipJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
+
 // With a pause of 5 minutes this is more than 3 months.
 var untilItSucceeds = river.InsertOpts{MaxAttempts: math.MaxInt16}
 

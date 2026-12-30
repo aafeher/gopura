@@ -8,12 +8,14 @@ import (
 	"time"
 )
 
-const accessRequestsOf = `-- name: AccessRequestsOf :many
+const accessRequests = `-- name: AccessRequests :many
 select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.requester_id, q.subject_id,
-  r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, s.approver_kind,
+  p.display_name as subject_name, p.username as subject_username,
+  r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind,
   m.id as manager_id, m.display_name as manager_name, m.username as manager_username, coalesce(m.status = 'active', false)::boolean as manager_active,
   o.id as owner_id, o.display_name as owner_name, o.username as owner_username, coalesce(o.status = 'active', false)::boolean as owner_active,
-  c.id as chosen_id, c.display_name as chosen_name, c.username as chosen_username, coalesce(c.status = 'active', false)::boolean as chosen_active
+  c.id as chosen_id, c.display_name as chosen_name, c.username as chosen_username, coalesce(c.status = 'active', false)::boolean as chosen_active,
+  d.comment, x.id as decided_by_id, x.display_name as decided_by_name, x.username as decided_by_username
 from access_request q
   join person p on p.id = q.subject_id
   join role r on r.id = q.role_id
@@ -22,62 +24,75 @@ from access_request q
   left join person m on m.id = p.manager_id
   left join person o on o.id = a.owner_id
   left join person c on c.id = s.approver_id
-where $1 in (q.requester_id, q.subject_id) and ($2::uuid is null or q.id = $2::uuid)
+  left join decision d on d.request_id = q.id
+  left join person x on x.id = d.approver_id
+where ($1::uuid is null or $1::uuid in (q.requester_id, q.subject_id))
+  and ($2::uuid is null or q.id = $2::uuid)
   and ($3::uuid is null or q.id < $3::uuid)
+  and (not $4::boolean or q.status = 'pending')
 order by q.id desc
-limit $4
+limit $5::bigint
 `
 
-type AccessRequestsOfParams struct {
-	PersonID string
-	OnlyID   *string
-	BeforeID *string
-	Most     int32
+type AccessRequestsParams struct {
+	PersonID    *string
+	OnlyID      *string
+	BeforeID    *string
+	OnlyPending bool
+	Most        *int64
 }
 
-type AccessRequestsOfRow struct {
-	ID              string
-	Reason          string
-	ValidUntil      time.Time
-	Status          string
-	CreatedAt       time.Time
-	ClosedAt        *time.Time
-	RequesterID     string
-	SubjectID       string
-	RoleID          string
-	RoleName        map[string]string
-	ApplicationID   string
-	ApplicationName map[string]string
-	ApproverKind    string
-	ManagerID       *string
-	ManagerName     *string
-	ManagerUsername *string
-	ManagerActive   bool
-	OwnerID         *string
-	OwnerName       *string
-	OwnerUsername   *string
-	OwnerActive     bool
-	ChosenID        *string
-	ChosenName      *string
-	ChosenUsername  *string
-	ChosenActive    bool
+type AccessRequestsRow struct {
+	ID                string
+	Reason            string
+	ValidUntil        time.Time
+	Status            string
+	CreatedAt         time.Time
+	ClosedAt          *time.Time
+	RequesterID       string
+	SubjectID         string
+	SubjectName       string
+	SubjectUsername   string
+	RoleID            string
+	RoleName          map[string]string
+	ApplicationID     string
+	ApplicationName   map[string]string
+	ApplicationStatus string
+	ApproverKind      string
+	ManagerID         *string
+	ManagerName       *string
+	ManagerUsername   *string
+	ManagerActive     bool
+	OwnerID           *string
+	OwnerName         *string
+	OwnerUsername     *string
+	OwnerActive       bool
+	ChosenID          *string
+	ChosenName        *string
+	ChosenUsername    *string
+	ChosenActive      bool
+	Comment           *string
+	DecidedByID       *string
+	DecidedByName     *string
+	DecidedByUsername *string
 }
 
-// Newest first, one more than a page. Or only one of them.
-func (q *Queries) AccessRequestsOf(ctx context.Context, arg AccessRequestsOfParams) ([]AccessRequestsOfRow, error) {
-	rows, err := q.db.Query(ctx, accessRequestsOf,
+// Newest first, one more than a page. The person has made them, or they are about them. Without a person it is everybody.
+func (q *Queries) AccessRequests(ctx context.Context, arg AccessRequestsParams) ([]AccessRequestsRow, error) {
+	rows, err := q.db.Query(ctx, accessRequests,
 		arg.PersonID,
 		arg.OnlyID,
 		arg.BeforeID,
+		arg.OnlyPending,
 		arg.Most,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AccessRequestsOfRow
+	var items []AccessRequestsRow
 	for rows.Next() {
-		var i AccessRequestsOfRow
+		var i AccessRequestsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Reason,
@@ -87,10 +102,13 @@ func (q *Queries) AccessRequestsOf(ctx context.Context, arg AccessRequestsOfPara
 			&i.ClosedAt,
 			&i.RequesterID,
 			&i.SubjectID,
+			&i.SubjectName,
+			&i.SubjectUsername,
 			&i.RoleID,
 			&i.RoleName,
 			&i.ApplicationID,
 			&i.ApplicationName,
+			&i.ApplicationStatus,
 			&i.ApproverKind,
 			&i.ManagerID,
 			&i.ManagerName,
@@ -104,6 +122,10 @@ func (q *Queries) AccessRequestsOf(ctx context.Context, arg AccessRequestsOfPara
 			&i.ChosenName,
 			&i.ChosenUsername,
 			&i.ChosenActive,
+			&i.Comment,
+			&i.DecidedByID,
+			&i.DecidedByName,
+			&i.DecidedByUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -142,6 +164,126 @@ func (q *Queries) AddAccessRequest(ctx context.Context, arg AddAccessRequestPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const addAssignment = `-- name: AddAssignment :one
+insert into assignment (person_id, role_id, request_id, valid_from, valid_until)
+values ($1, $2, $3, $4, $5)
+returning id
+`
+
+type AddAssignmentParams struct {
+	PersonID   string
+	RoleID     string
+	RequestID  string
+	Now        time.Time
+	ValidUntil time.Time
+}
+
+func (q *Queries) AddAssignment(ctx context.Context, arg AddAssignmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, addAssignment,
+		arg.PersonID,
+		arg.RoleID,
+		arg.RequestID,
+		arg.Now,
+		arg.ValidUntil,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const addDecision = `-- name: AddDecision :exec
+insert into decision (request_id, approver_id, result, comment, decided_at)
+values ($1, $2, $3, $4, $5)
+`
+
+type AddDecisionParams struct {
+	RequestID  string
+	ApproverID string
+	Result     string
+	Comment    string
+	Now        time.Time
+}
+
+func (q *Queries) AddDecision(ctx context.Context, arg AddDecisionParams) error {
+	_, err := q.db.Exec(ctx, addDecision,
+		arg.RequestID,
+		arg.ApproverID,
+		arg.Result,
+		arg.Comment,
+		arg.Now,
+	)
+	return err
+}
+
+const addWorkItem = `-- name: AddWorkItem :exec
+insert into work_item (assignment_id, kind, created_at) values ($1, $2, $3)
+`
+
+type AddWorkItemParams struct {
+	AssignmentID string
+	Kind         string
+	Now          time.Time
+}
+
+func (q *Queries) AddWorkItem(ctx context.Context, arg AddWorkItemParams) error {
+	_, err := q.db.Exec(ctx, addWorkItem, arg.AssignmentID, arg.Kind, arg.Now)
+	return err
+}
+
+const assignmentsOf = `-- name: AssignmentsOf :many
+select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
+  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
+  exists (select from work_item w where w.assignment_id = g.id and w.kind = 'keycloak_add' and w.status = 'done')::boolean as ready
+from assignment g join role r on r.id = g.role_id join application a on a.id = r.application_id
+where g.person_id = $1 and g.ended_at is null
+order by a.key, r.id
+`
+
+type AssignmentsOfRow struct {
+	ID                string
+	ValidFrom         time.Time
+	ValidUntil        time.Time
+	RoleID            string
+	RoleName          map[string]string
+	ApplicationID     string
+	ApplicationName   map[string]string
+	ApplicationUrl    string
+	ApplicationStatus string
+	Ready             bool
+}
+
+// What somebody has now.
+func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]AssignmentsOfRow, error) {
+	rows, err := q.db.Query(ctx, assignmentsOf, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AssignmentsOfRow
+	for rows.Next() {
+		var i AssignmentsOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.RoleID,
+			&i.RoleName,
+			&i.ApplicationID,
+			&i.ApplicationName,
+			&i.ApplicationUrl,
+			&i.ApplicationStatus,
+			&i.Ready,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const cancelRequestsAbout = `-- name: CancelRequestsAbout :many
@@ -196,6 +338,22 @@ func (q *Queries) CloseAccessRequest(ctx context.Context, arg CloseAccessRequest
 	return err
 }
 
+const finishWorkItem = `-- name: FinishWorkItem :exec
+update work_item set status = 'done', done_at = $1::timestamptz
+where assignment_id = $2 and kind = $3 and status = 'open'
+`
+
+type FinishWorkItemParams struct {
+	Now          time.Time
+	AssignmentID string
+	Kind         string
+}
+
+func (q *Queries) FinishWorkItem(ctx context.Context, arg FinishWorkItemParams) error {
+	_, err := q.db.Exec(ctx, finishWorkItem, arg.Now, arg.AssignmentID, arg.Kind)
+	return err
+}
+
 const lockAccessRequest = `-- name: LockAccessRequest :one
 select requester_id, subject_id, role_id, valid_until, status from access_request where id = $1 for update
 `
@@ -221,13 +379,47 @@ func (q *Queries) LockAccessRequest(ctx context.Context, id string) (LockAccessR
 	return i, err
 }
 
+const membership = `-- name: Membership :one
+select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id
+from person p join role r on r.id = $1 join application a on a.id = r.application_id
+  left join assignment g on g.person_id = p.id and g.role_id = r.id and g.ended_at is null
+where p.id = $2
+`
+
+type MembershipParams struct {
+	RoleID   string
+	PersonID string
+}
+
+type MembershipRow struct {
+	KeycloakUserID string
+	RoleKey        string
+	ApplicationKey string
+	AssignmentID   *string
+}
+
+// What the sign-in engine should know about a person and a role.
+func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (MembershipRow, error) {
+	row := q.db.QueryRow(ctx, membership, arg.RoleID, arg.PersonID)
+	var i MembershipRow
+	err := row.Scan(
+		&i.KeycloakUserID,
+		&i.RoleKey,
+		&i.ApplicationKey,
+		&i.AssignmentID,
+	)
+	return i, err
+}
+
 const requestableRoles = `-- name: RequestableRoles :many
 select r.id, r.name, r.description, r.max_days, a.id as application_id, a.name as application_name,
   a.description as application_description, a.url as application_url, a.key as application_key,
   coalesce((
     select q.id::text from access_request q where q.role_id = r.id and q.subject_id = $1 and q.status = 'pending'
-  ), '')::text as pending_id
+  ), '')::text as pending_id,
+  g.valid_until as held_until
 from role r join application a on a.id = r.application_id
+  left join assignment g on g.role_id = r.id and g.person_id = $1 and g.ended_at is null
 where r.requestable and a.status = 'active'
 order by a.key, r.id
 `
@@ -243,6 +435,7 @@ type RequestableRolesRow struct {
 	ApplicationUrl         string
 	ApplicationKey         string
 	PendingID              string
+	HeldUntil              *time.Time
 }
 
 // In the order in which an administrator made them. The application of a role comes with each of them.
@@ -266,6 +459,7 @@ func (q *Queries) RequestableRoles(ctx context.Context, personID string) ([]Requ
 			&i.ApplicationUrl,
 			&i.ApplicationKey,
 			&i.PendingID,
+			&i.HeldUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -285,7 +479,8 @@ select (r.requestable and a.status = 'active')::boolean as requestable, r.max_da
   exists (
     select from portal_role t join person x on x.id = t.person_id
     where t.role = 'administrator' and t.ended_at is null and x.status = 'active' and x.id not in ($1, $2)
-  )::boolean as other_administrator
+  )::boolean as other_administrator,
+  exists (select from assignment g where g.role_id = r.id and g.person_id = p.id and g.ended_at is null)::boolean as held
 from role r
   join application a on a.id = r.application_id
   join approval_step s on s.role_id = r.id and s.position = 1
@@ -315,6 +510,7 @@ type RoleToRequestRow struct {
 	ChosenID           *string
 	ChosenActive       bool
 	OtherAdministrator bool
+	Held               bool
 }
 
 // Everything that the rules need to know about a new request. Somebody who is deactivated at the same moment gets none:
@@ -334,6 +530,7 @@ func (q *Queries) RoleToRequest(ctx context.Context, arg RoleToRequestParams) (R
 		&i.ChosenID,
 		&i.ChosenActive,
 		&i.OtherAdministrator,
+		&i.Held,
 	)
 	return i, err
 }

@@ -35,7 +35,6 @@ Empty fields have a meaning:
 - `locale`, `theme`: the person has not chosen. `browser` and `system` are choices too, so that another device follows them.
 - `invited_at`: no invitation is on its way, because none was needed or sending failed.
 - `approver_id`: filled only if `approver_kind` is `person`.
-- `on_behalf_of_id`: filled only if a deputy decided.
 
 A person is added by an invitation, or at the first sign-in if the account was made in the sign-in engine. Whoever is invited becomes `active` with the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The portal is the source of the names and the address. For an account that was made in the sign-in engine the first sign-in fills them in, and as long as the portal knows no given name, every later one does. A change in the portal is passed on to the engine. The `username` never changes in the portal, and a sign-in copies it. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. An [invitation that is sent again](security.md#sign-in-and-sessions) changes it, and the table refuses that as soon as somebody has signed in.
 
@@ -49,16 +48,20 @@ Every role has at least one `approval_step`, so that nobody gets it without a de
 
 ### Process
 
-| Table            | Main columns                                                                                                                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `access_request` | `requester_id`, `subject_id`, `role_id`, `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at`                                                          |
-| `decision`       | `request_id`, `position`, `approver_id`, `on_behalf_of_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                                                               |
-| `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`)                                                              |
-| `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`, `manual_add`, `manual_remove`), `status` (`open`, `done`, `failed`), `attempts`, `last_error`, `assignee_id`, `done_by_id`, `done_at` |
+| Table            | Main columns                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `access_request` | `requester_id`, `subject_id`, `role_id`, `reason`, `valid_until`, `status` (`pending`, `approved`, `rejected`, `cancelled`), `closed_at` |
+| `decision`       | `request_id`, `position`, `approver_id`, `result` (`approve`, `reject`), `comment`, `decided_at`                                         |
+| `assignment`     | `person_id`, `role_id`, `request_id`, `valid_from`, `valid_until`, `ended_at`, `end_reason` (`expired`, `revoked`, `review`, `left`)     |
+| `work_item`      | `assignment_id`, `kind` (`keycloak_add`, `keycloak_remove`), `status` (`open`, `done`), `done_at`                                        |
 
 `valid_until` is the last day, in the time zone of the organization: the access ends when that day ends. It is always there. If a role has no `max_days`, the last day is at most ten years away. People ask only for themselves, and only one request for the same person and role waits at a time. Who has to decide is not written down but worked out anew each time, so a change of the manager or the owner counts for open requests too. A request is refused if nobody but the person themselves could decide about it. A closed request never changes again. Whoever is deactivated has their open requests cancelled.
 
-The `reason` is what a person wrote, so it is in this table only and never in the log.
+Only whoever has to decide, or an administrator in their place, sees a request of somebody else. If an administrator decides in the place of another person, the entry in the log names that person as `in_place_of`. A rejection needs a `comment`. An approval is refused if the last day has passed or the application is retired by then. Whoever has a role cannot ask for it once more. Decisions and assignments are never changed, an assignment only ends.
+
+A `work_item` says whether the sign-in engine knows an assignment already. The job that passes it on names the person and the role, and reads the rest when it runs. The number of attempts and the last error are in the job. Tasks for people come with [M3.6](../ROADMAP.md#m3-governance), and deputies with M3.1.
+
+The `reason` and the `comment` are what people wrote, so they are in these tables only and never in the log.
 
 ### Control
 
@@ -81,7 +84,7 @@ The columns `previous_hash` and `hash` of `audit_event` come with [M1.8](../ROAD
 
 `signed_in_at` is when the person proved who they are, which can be before the session began. An ended session has `ended_at` and no tokens. The only token is the one with which the portal renews the session in the sign-in engine.
 
-The job queue and the migration tool add their own tables. The names of the ones of the queue begin with `river_`. A job names only the ID of a person or an application, and reads the rest when it runs.
+The job queue and the migration tool add their own tables. The names of the ones of the queue begin with `river_`. A job names only IDs, such as those of a person and a role, and reads the rest when it runs.
 
 ## Rules the code must keep
 
