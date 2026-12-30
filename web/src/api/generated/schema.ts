@@ -116,7 +116,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change the texts of a role */
+        /** Change everything about a role but the key */
         put: operations["edit-role"];
         post?: never;
         delete?: never;
@@ -373,7 +373,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @description Missing if the application has none */
-            owner?: components["schemas"]["Owner"];
+            owner?: components["schemas"]["PersonName"];
             pkce: boolean;
             /** @description False until everything is set up in the background, after every change, usually for a second */
             ready: boolean;
@@ -397,6 +397,24 @@ export interface components {
         };
         ApplicationList: {
             applications: components["schemas"]["Application"][];
+        };
+        Approver: {
+            /**
+             * @description Who decides about a request: the manager of whoever would get the role, the owner of the application, or one person
+             * @enum {string}
+             */
+            kind: "manager" | "application_owner" | "person";
+            /** @description Only for the kind person */
+            person?: components["schemas"]["PersonName"];
+        };
+        ApproverChoice: {
+            /**
+             * @description Who decides about a request: the manager of whoever would get the role, the owner of the application, or one person
+             * @enum {string}
+             */
+            kind: "manager" | "application_owner" | "person";
+            /** @description For the kind person, and only for that */
+            personId?: string;
         };
         ClientSecret: {
             /** @description With it the application proves itself to the service for signing in */
@@ -473,21 +491,24 @@ export interface components {
             username: string;
         };
         NewRole: {
+            approver: components["schemas"]["ApproverChoice"];
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
             };
             /** @description What the application finds in the claim roles. It cannot be changed later. */
             key: string;
+            /**
+             * Format: int32
+             * @description The longest time that somebody can ask for. Missing if there is no limit.
+             */
+            maxDays?: number;
             /** @description The default language is required */
             name: {
                 [key: string]: string;
             };
-        };
-        Owner: {
-            displayName: string;
-            id: string;
-            username: string;
+            /** @description Whether people can ask for it themselves */
+            requestable: boolean;
         };
         PeoplePage: {
             /** @description False without a mail server */
@@ -554,6 +575,11 @@ export interface components {
              */
             version: string;
         };
+        PersonName: {
+            displayName: string;
+            id: string;
+            username: string;
+        };
         Problem: {
             /**
              * @description What went wrong. Stable, for programs.
@@ -571,6 +597,7 @@ export interface components {
             title: string;
         };
         Role: {
+            approver: components["schemas"]["Approver"];
             /** @description Empty if there is none */
             description: {
                 [key: string]: string;
@@ -578,20 +605,35 @@ export interface components {
             id: string;
             /** @description What the application finds in the claim roles */
             key: string;
+            /**
+             * Format: int32
+             * @description The longest time that somebody can ask for. Missing if there is no limit.
+             */
+            maxDays?: number;
             /** @description One text in several languages, by language tag */
             name: {
                 [key: string]: string;
             };
+            /** @description Whether people can ask for it themselves */
+            requestable: boolean;
         };
         RoleChange: {
+            approver: components["schemas"]["ApproverChoice"];
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
             };
+            /**
+             * Format: int32
+             * @description The longest time that somebody can ask for. Missing if there is no limit.
+             */
+            maxDays?: number;
             /** @description The default language is required */
             name: {
                 [key: string]: string;
             };
+            /** @description Whether people can ask for it themselves */
+            requestable: boolean;
             /**
              * Format: date-time
              * @description The one of the application that was shown. If the application has changed since, the change is refused.

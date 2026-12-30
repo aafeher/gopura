@@ -41,6 +41,8 @@ const wiki = {
       key: "reader",
       name: { en: "Reader" },
       description: {},
+      requestable: true,
+      approver: { kind: "manager" },
     },
   ],
 };

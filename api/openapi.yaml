@@ -121,7 +121,7 @@ components:
           description: One text in several languages, by language tag
           type: object
         owner:
-          $ref: "#/components/schemas/Owner"
+          $ref: "#/components/schemas/PersonName"
           description: Missing if the application has none
         pkce:
           type: boolean
@@ -179,6 +179,39 @@ components:
           type: array
       required:
         - applications
+      type: object
+    Approver:
+      additionalProperties: false
+      properties:
+        kind:
+          description: "Who decides about a request: the manager of whoever would get the role, the owner of the application, or one person"
+          enum:
+            - manager
+            - application_owner
+            - person
+          type: string
+        person:
+          $ref: "#/components/schemas/PersonName"
+          description: Only for the kind person
+      required:
+        - kind
+      type: object
+    ApproverChoice:
+      additionalProperties: false
+      properties:
+        kind:
+          description: "Who decides about a request: the manager of whoever would get the role, the owner of the application, or one person"
+          enum:
+            - manager
+            - application_owner
+            - person
+          type: string
+        personId:
+          description: For the kind person, and only for that
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+      required:
+        - kind
       type: object
     ClientSecret:
       additionalProperties: false
@@ -346,6 +379,8 @@ components:
     NewRole:
       additionalProperties: false
       properties:
+        approver:
+          $ref: "#/components/schemas/ApproverChoice"
         description:
           additionalProperties:
             type: string
@@ -357,28 +392,25 @@ components:
           minLength: 1
           pattern: ^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$
           type: string
+        maxDays:
+          description: The longest time that somebody can ask for. Missing if there is no limit.
+          format: int32
+          maximum: 3650
+          minimum: 1
+          type: integer
         name:
           additionalProperties:
             type: string
           description: The default language is required
           type: object
+        requestable:
+          description: Whether people can ask for it themselves
+          type: boolean
       required:
         - key
         - name
-      type: object
-    Owner:
-      additionalProperties: false
-      properties:
-        displayName:
-          type: string
-        id:
-          type: string
-        username:
-          type: string
-      required:
-        - id
-        - displayName
-        - username
+        - requestable
+        - approver
       type: object
     PeoplePage:
       additionalProperties: false
@@ -510,6 +542,20 @@ components:
         - status
         - administrator
       type: object
+    PersonName:
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - displayName
+        - username
+      type: object
     Problem:
       additionalProperties: false
       properties:
@@ -564,6 +610,8 @@ components:
     Role:
       additionalProperties: false
       properties:
+        approver:
+          $ref: "#/components/schemas/Approver"
         description:
           additionalProperties:
             type: string
@@ -574,37 +622,59 @@ components:
         key:
           description: What the application finds in the claim roles
           type: string
+        maxDays:
+          description: The longest time that somebody can ask for. Missing if there is no limit.
+          format: int32
+          type: integer
         name:
           additionalProperties:
             type: string
           description: One text in several languages, by language tag
           type: object
+        requestable:
+          description: Whether people can ask for it themselves
+          type: boolean
       required:
         - id
         - key
         - name
         - description
+        - requestable
+        - approver
       type: object
     RoleChange:
       additionalProperties: false
       properties:
+        approver:
+          $ref: "#/components/schemas/ApproverChoice"
         description:
           additionalProperties:
             type: string
           description: If there is one, the default language is required
           type: object
+        maxDays:
+          description: The longest time that somebody can ask for. Missing if there is no limit.
+          format: int32
+          maximum: 3650
+          minimum: 1
+          type: integer
         name:
           additionalProperties:
             type: string
           description: The default language is required
           type: object
+        requestable:
+          description: Whether people can ask for it themselves
+          type: boolean
         version:
           description: The one of the application that was shown. If the application has changed since, the change is refused.
           format: date-time
           type: string
       required:
-        - name
         - version
+        - name
+        - requestable
+        - approver
       type: object
     SettingsChange:
       additionalProperties: false
@@ -1273,7 +1343,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
-      summary: Change the texts of a role
+      summary: Change everything about a role but the key
   /api/v1/people:
     get:
       operationId: list-people

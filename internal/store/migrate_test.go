@@ -97,6 +97,34 @@ func TestTheRunningRoleMustNotChangeTheSchema(t *testing.T) {
 	}
 }
 
+func TestRolesFromBeforeGetTheManagerAsApprover(t *testing.T) {
+	db := storetest.New(t)
+	before := with(t, nil).(fstest.MapFS)
+	for name := range before {
+		if name >= "00012" {
+			delete(before, name)
+		}
+	}
+	if err := migrate(t.Context(), db.Owner, before, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	execute(t, db.Owner, `with a as (insert into application (key, name, url, connection, redirect_uris)
+			values ('wiki', '{"en":"Wiki"}', 'https://wiki.test/', 'oidc', '{https://wiki.test/in}') returning id)
+		insert into role (application_id, key, name) select id, 'viewer', '{"en":"Reader"}' from a`)
+	if err := Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	s := opened(t, db)
+	all, err := s.Applications(t.Context())
+	if err != nil || len(all) != 1 {
+		t.Fatalf("applications = %+v, %v", all, err)
+	}
+	roles := applicationOf(t, s, all[0].ID).Roles
+	if len(roles) != 1 || roles[0].ApproverKind != ApproverManager || !roles[0].Requestable || roles[0].MaxDays != nil {
+		t.Errorf("roles = %+v", roles)
+	}
+}
+
 func TestTheRunningRoleCannotMigrate(t *testing.T) {
 	db := storetest.New(t)
 	if err := Migrate(t.Context(), db.App, quiet()); err == nil {

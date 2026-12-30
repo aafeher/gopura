@@ -8,9 +8,18 @@ values (
 returning id;
 
 -- name: AddRole :one
-insert into role (application_id, key, name, description, created_at, updated_at)
-values (@application_id, @key, @name, @description, @now, @now)
+insert into role (application_id, key, name, description, requestable, max_days, created_at, updated_at)
+values (@application_id, @key, @name, @description, @requestable, sqlc.narg(max_days), @now, @now)
 returning id;
+
+-- name: AddApprovalStep :exec
+insert into approval_step (role_id, position, approver_kind, approver_id, created_at, updated_at)
+values (@role_id, 1, @approver_kind, sqlc.narg(approver_id), @now, @now);
+
+-- name: EditApprovalStep :exec
+update approval_step
+set approver_kind = @approver_kind, approver_id = sqlc.narg(approver_id), updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where role_id = @role_id and position = 1;
 
 -- name: Applications :many
 select id, key, name, url, status, coalesce(keycloak_version = updated_at, false)::boolean as ready
@@ -25,7 +34,11 @@ where a.id = @id;
 
 -- name: RolesOfApplication :many
 -- In the order in which they were added.
-select id, key, name, description from role where application_id = @application_id order by id;
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id,
+  p.display_name as approver_name, p.username as approver_username
+from role r join approval_step s on s.role_id = r.id and s.position = 1 left join person p on p.id = s.approver_id
+where r.application_id = @application_id
+order by r.id;
 
 -- name: LockApplication :one
 -- Its roles too: whoever changes one locks the application first.
@@ -47,10 +60,13 @@ update application set status = @status, updated_at = greatest(@now, updated_at 
 update application set updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
 
 -- name: RoleOfApplication :one
-select name, description from role where id = @id and application_id = @application_id;
+select r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id
+from role r join approval_step s on s.role_id = r.id and s.position = 1
+where r.id = @id and r.application_id = @application_id;
 
 -- name: EditRole :exec
-update role set name = @name, description = @description, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+update role set name = @name, description = @description, requestable = @requestable, max_days = sqlc.narg(max_days),
+  updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id;
 
 -- name: NoteClient :exec

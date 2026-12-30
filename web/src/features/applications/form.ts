@@ -25,11 +25,19 @@ export interface Settings {
   signatureAlgorithm: Algorithm;
 }
 
+type Role = Details["roles"][number];
+
 /** What the form of a role holds. */
-export interface RoleTexts {
+export interface RoleValues {
   key: string;
   name: Texts;
   description: Texts;
+  approverKind: Role["approver"]["kind"];
+  /** Only for the kind "person". */
+  approver: Manager | undefined;
+  /** As it was typed. Empty means no limit. */
+  maxDays: string;
+  requestable: boolean;
 }
 
 export const newSettings = (): Settings => ({
@@ -41,10 +49,23 @@ export const newSettings = (): Settings => ({
   pkce: true,
   signatureAlgorithm: "ES256",
 });
-export const newRole = (): RoleTexts => ({
+export const newRole = (): RoleValues => ({
   key: "",
   name: {},
   description: {},
+  approverKind: "manager",
+  approver: undefined,
+  maxDays: "",
+  requestable: true,
+});
+export const roleValuesOf = (role: Role): RoleValues => ({
+  key: role.key,
+  name: { ...role.name },
+  description: { ...role.description },
+  approverKind: role.approver.kind,
+  approver: role.approver.person,
+  maxDays: role.maxDays === undefined ? "" : String(role.maxDays),
+  requestable: role.requestable,
 });
 
 export const settingsOf = (application: Details): Settings => ({
@@ -91,9 +112,19 @@ export const settingsBody = (settings: Settings) => ({
   signatureAlgorithm: settings.signatureAlgorithm,
 });
 
-export const roleBody = (role: RoleTexts) => ({
-  key: role.key.trim(),
+export const roleSettingsBody = (role: RoleValues) => ({
   ...textsBody(role),
+  approver: {
+    kind: role.approverKind,
+    ...(role.approverKind === "person" &&
+      role.approver && { personId: role.approver.id }),
+  },
+  ...(role.maxDays.trim() && { maxDays: Number(role.maxDays) }),
+  requestable: role.requestable,
+});
+export const roleBody = (role: RoleValues) => ({
+  key: role.key.trim(),
+  ...roleSettingsBody(role),
 });
 
 /** The names of the fields that must not stay empty, but are. */
@@ -107,6 +138,17 @@ export function emptyTexts(body: ReturnType<typeof textsBody>): string[] {
       : []),
   ];
 }
+/** The same for a role, with what cannot be sent at all. */
+export const wrongRole = (body: ReturnType<typeof roleBody>): string[] => [
+  ...(body.key ? [] : ["key"]),
+  ...emptyTexts(body),
+  ...(body.approver.kind === "person" && !body.approver.personId
+    ? ["approver.personId"]
+    : []),
+  ...(body.maxDays === undefined || Number.isSafeInteger(body.maxDays)
+    ? []
+    : ["maxDays"]),
+];
 export const emptySettings = (
   body: ReturnType<typeof settingsBody>,
 ): string[] => [

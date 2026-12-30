@@ -29,6 +29,9 @@ const failure = (status: number, code: string) => ({
   body: JSON.stringify({ status, title: "", code }),
 });
 
+/** What a role has as long as nobody says something else. */
+const usual = { requestable: true, approver: { kind: "manager" } };
+
 /** Adds an application through the API, and waits until its page is there. */
 async function added(page: Page, baseURL: string | undefined) {
   const key = `wiki-${randomUUID().slice(0, 8)}`;
@@ -40,8 +43,8 @@ async function added(page: Page, baseURL: string | undefined) {
       url: "https://wiki.test/",
       redirectUris: ["https://wiki.test/callback"],
       roles: [
-        { key: "viewer", name: { en: "Reader" } },
-        { key: "editor", name: { en: "Writer" } },
+        { key: "viewer", name: { en: "Reader" }, ...usual },
+        { key: "editor", name: { en: "Writer" }, ...usual },
       ],
     },
   });
@@ -209,12 +212,25 @@ const applications: Details[] = [
         key: "viewer",
         name: texts("Reader", "Olvasó"),
         description: texts("Reads every page.", "Minden oldalt olvashat."),
+        requestable: true,
+        maxDays: 365,
+        approver: { kind: "application_owner" },
       },
       {
         id: id(3),
         key: "Regional_Administrator-of-the-whole-wiki",
         name: texts("Administrator", "Adminisztrátor"),
         description: {},
+        requestable: false,
+        maxDays: 30,
+        approver: {
+          kind: "person",
+          person: {
+            id: id(9),
+            displayName: "Maximiliana Featherstonehaugh-Cholmondeley",
+            username: "m.featherstonehaugh",
+          },
+        },
       },
     ],
     version: "2026-12-30T10:00:00Z",
@@ -555,8 +571,13 @@ test("an application is added with its roles, and the engine has it", async ({
     pkce: true,
     signatureAlgorithm: "ES256",
     roles: [
-      { key: "Viewer", name: { en: "Reader", hu: "Olvasó" }, description: {} },
-      { key: "editor", name: { en: "Writer" }, description: {} },
+      {
+        key: "Viewer",
+        name: { en: "Reader", hu: "Olvasó" },
+        description: {},
+        ...usual,
+      },
+      { key: "editor", name: { en: "Writer" }, description: {}, ...usual },
     ],
   });
   await expect(
@@ -653,6 +674,69 @@ test("the form says at once what is missing, and then what is wrong", async ({
   await button(page, "Remove role 1").click();
   await expect(wrong).toHaveCount(0);
   await expect(page).toHaveURL(/\/applications\/add$/);
+});
+
+test("an administrator says who decides about a role, and for how long it lasts", async ({
+  page,
+  baseURL,
+}) => {
+  const { id } = await added(page, baseURL);
+  const role = page.getByRole("listitem").filter({ hasText: "viewer" });
+  await expect(role).toContainText("The manager decides about requests");
+  await role.getByRole("link").click();
+  await expect(page.getByRole("radio", { name: /^The manager/ })).toBeChecked();
+  await expect(field(page, "Longest time in days")).toHaveValue("");
+  await expect(
+    page.getByRole("switch", { name: "People can request this role" }),
+  ).toBeChecked();
+
+  // Both mistakes are said at once, and the first one has the focus.
+  await page.getByRole("radio", { name: "Always the same person" }).click();
+  await field(page, "Longest time in days").fill("a month");
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PUT") asked++;
+  });
+  await button(page, "Save").click();
+  await expect(
+    page.getByText("Choose somebody who has not left."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Enter a whole number/)).toBeVisible();
+  const person = page.getByRole("button", { name: /^Decides:/ });
+  await expect(person).toBeFocused();
+  expect(asked).toBe(0);
+
+  await person.click();
+  await page.getByRole("option", { name: "Béla Kiss" }).first().click();
+  await field(page, "Longest time in days").fill(" 90 ");
+  await page.getByRole("switch", { name: /People can request/ }).click();
+  await button(page, "Save").click();
+  await expect(role).toContainText("Béla Kiss decides about requests");
+  await expect(role).toContainText("For at most 90 days");
+  await expect(role).toContainText("Cannot be requested");
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "editor" }),
+  ).not.toContainText("90");
+
+  // Back to the usual. The person who was chosen is not sent along.
+  await role.getByRole("link").click();
+  await expect(person).toHaveAccessibleName(/Béla Kiss/);
+  await page
+    .getByRole("radio", { name: "The owner of the application" })
+    .click();
+  await field(page, "Longest time in days").fill("");
+  const sent = page.waitForRequest((request) => request.method() === "PUT");
+  await button(page, "Save").click();
+  expect((await sent).postDataJSON()).toEqual({
+    name: { en: "Reader" },
+    description: {},
+    requestable: false,
+    approver: { kind: "application_owner" },
+    version: expect.any(String) as unknown,
+  });
+  await expect(role).toContainText("The owner of the application decides");
+  await expect(role).not.toContainText("days");
+  await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 });
 
 test("an application and its roles are changed", async ({
