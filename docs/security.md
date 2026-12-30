@@ -63,7 +63,7 @@ Only the Go standard library and Keycloak, and go-oidc to check the tokens of Ke
 | Tokens for applications         | The strongest algorithm the application supports. RS256 with at least 3072-bit keys as fallback.                                                                                |
 | SAML                            | Signed assertions, RSA-SHA-256 or better, never SHA-1                                                                                                                           |
 | Log chain                       | SHA-256, checkpoint every hour signed with Ed25519                                                                                                                              |
-| Backups                         | [age](https://github.com/FiloSottile/age), with post-quantum recipient keys. The private key is not kept on the server.                                                         |
+| Backups                         | [age](https://github.com/FiloSottile/age), with post-quantum keys: ML-KEM-768 and X25519 together. The private key is not kept on the server.                                   |
 | Random values                   | `crypto/rand`                                                                                                                                                                   |
 
 Algorithms are chosen in one place per purpose, so that they can be replaced. AES-256-GCM is preferred over ChaCha20 because it also works in FIPS mode.

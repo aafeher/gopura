@@ -27,6 +27,8 @@ Prepares an installation. Asks for every answer that is not given as an option.
   --mail-user NAME          user name at the mail server, or "none"
   --mail-password-file FILE file that contains the password of that user
   --mail-from ADDRESS       address of the sender
+  --backup-key-file FILE    new file for the private key of the backups, for an installation without a person. Otherwise the
+                            key is shown once. It belongs to another place than this server.
   --help                    print this text
 EOF
 }
@@ -38,7 +40,7 @@ fail() {
 
 host="" certificate="" certificate_file="" key_file="" trusted_proxy="" language="" time_zone=""
 administrator_username="" administrator_given_name="" administrator_family_name="" administrator_email=""
-mail_host="" mail_encryption="" mail_port="" mail_user="" mail_password_file="" mail_from=""
+mail_host="" mail_encryption="" mail_port="" mail_user="" mail_password_file="" mail_from="" backup_key_file=""
 while (($# > 0)); do
   case $1 in
   --help | -h)
@@ -47,7 +49,7 @@ while (($# > 0)); do
     ;;
   --host | --certificate | --certificate-file | --key-file | --trusted-proxy | --mail-host | --mail-encryption | \
     --mail-port | --mail-user | --mail-password-file | --mail-from | --language | --time-zone | --administrator-username | \
-    --administrator-given-name | --administrator-family-name | --administrator-email)
+    --administrator-given-name | --administrator-family-name | --administrator-email | --backup-key-file)
     [[ -n ${2:-} ]] || fail "$1 needs a value." "./setup.sh --help lists the options."
     name=${1#--}
     printf -v "${name//-/_}" '%s' "$2"
@@ -435,6 +437,14 @@ EOF
   fi
 fi
 
+backup_key=secrets/backup-public-key
+if [[ -n $backup_key_file && ! -s $backup_key ]]; then
+  backup_key_file=$(absolute "$backup_key_file")
+  [[ ! -e $backup_key_file ]] || fail "--backup-key-file: \"$backup_key_file\" exists already."
+  [[ -d $(dirname "$backup_key_file") && -w $(dirname "$backup_key_file") ]] ||
+    fail "--backup-key-file: \"$backup_key_file\" cannot be written."
+fi
+
 # A new password would not open the old database.
 project=${COMPOSE_PROJECT_NAME:-$(setting COMPOSE_PROJECT_NAME)}
 volume=${project:-gopura}_database
@@ -560,6 +570,50 @@ fi
 
 docker compose config --quiet || fail "Docker Compose refuses the settings, see above. Correct .env, then run ./setup.sh again."
 
+# The program of the portal makes the key, so that nothing has to be installed on the server. Prints both keys.
+new_backup_key() {
+  local log
+  echo "Building the portal, which also makes the key for backups. The first time this takes a few minutes." >&2
+  # In a variable, because a person needs it only after a failure.
+  log=$(docker compose build gopura 2>&1) || {
+    tail -n 20 <<<"$log" >&2
+    return 1
+  }
+  # Without a log driver the private key does not get into the logs of Docker.
+  docker run --rm --pull never --log-driver none --network none --read-only --cap-drop ALL gopura:local new-backup-key
+}
+if [[ -s $backup_key && -n $backup_key_file ]]; then
+  echo "There is a key for backups already, so nothing was written to \"$backup_key_file\". For a new one delete $backup_key first."
+fi
+if [[ ! -s $backup_key && (-n $backup_key_file || (-t 0 && -t 1)) ]]; then
+  if keys=$(new_backup_key) && [[ $keys == AGE-SECRET-KEY-*$'\n'age1* ]]; then
+    if [[ -n $backup_key_file ]]; then
+      printf '%s\n' "${keys%%$'\n'*}" >"$backup_key_file"
+      echo "Made $backup_key_file. Move it to another place, and delete it here."
+    else
+      cat <<EOF
+
+The private key for backups. This is the only time that it is shown, and it is nowhere on this server:
+
+  ${keys%%$'\n'*}
+
+Without it no backup can be restored. Keep it in a safe place away from this server, for example in a password manager.
+EOF
+      # Until then there is no key, so whoever is interrupted here gets another one the next time.
+      read -r -p "Press Enter as soon as you have it: " || fail "" "Stopped. Nothing is lost, run ./setup.sh again."
+    fi
+    create "$backup_key" 644 <<<"${keys#*$'\n'}"
+  fi
+  unset keys
+fi
+if [[ ! -s $backup_key ]]; then
+  cat >&2 <<'EOF'
+
+Warning: there is no key for backups yet, so ./backup.sh does not work. Run ./setup.sh again in a terminal, or with
+--backup-key-file.
+EOF
+fi
+
 hint=""
 if [[ $certificate == behind-proxy ]]; then
   http_port=$(setting GOPURA_HTTP_PORT)
@@ -600,5 +654,5 @@ Ready. Next:
   docker compose up --detach --wait     start, the first time takes a few minutes
   https://$host
 $sign_in$hint
-Keep a copy of .env and secrets/ in a safe place. Without them the database cannot be opened.
+Make a backup with ./backup.sh as soon as it runs, and later regularly. See "Backup and restore" in docs/operations.md.
 EOF

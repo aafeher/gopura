@@ -44,7 +44,8 @@ EOF
   ./setup.sh --host gopura.test --certificate own --certificate-file "$BATS_FILE_TMPDIR/certificate.pem" \
     --key-file "$BATS_FILE_TMPDIR/key.pem" --mail-host mail.gopura.test --mail-port 1025 --mail-user gopura \
     --mail-password-file "$BATS_FILE_TMPDIR/mail-password" --mail-from gopura@gopura.test --language hu --time-zone Europe/Budapest --administrator-username jane --administrator-given-name Jane \
-    --administrator-family-name "Doe Smith" --administrator-email jane@gopura.test </dev/null
+    --administrator-family-name "Doe Smith" --administrator-email jane@gopura.test \
+    --backup-key-file "$BATS_FILE_TMPDIR/backup-key" </dev/null
   install -m 644 "$BATS_FILE_TMPDIR/authority.pem" secrets/authority.pem
   # On a server the image is missing and is built. Here an older one may exist.
   start --build
@@ -59,6 +60,9 @@ EOF
 
 teardown_file() {
   docker rm --force "$mail" >/dev/null 2>&1
+  if cd "$BATS_FILE_TMPDIR/other" 2>/dev/null; then
+    COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME-other docker compose down --volumes --timeout 5 >/dev/null 2>&1
+  fi
   cd "$top" && docker compose --profile emergency down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
 }
 
@@ -478,7 +482,7 @@ EOF
     docker compose ps --quiet proxy gopura keycloak postgres
     cksum .env secrets/database-*
   )
-  [ "$after" = "$before" ]
+  diff <(echo "$before") <(echo "$after")
 }
 
 @test "a start of the portal corrects the applications in the sign-in engine" {
@@ -536,7 +540,57 @@ EOF
   check_log
 }
 
+@test "a backup comes back on another server, with an intact log" {
+  local archive page before after
+  known() {
+    sql "select sequence, encode(hash, 'hex') from audit_link order by position"
+    sql "select username, status from person order by username"
+    sql_keycloak "select username, type from user_entity left join credential on user_id = user_entity.id order by 1, 2"
+  }
+  sessions() {
+    sql "select count(*) from session"
+    sql_keycloak "select count(*) from offline_user_session"
+  }
+  start_page() { submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=correct horse battery"; }
+  before=$(known)
+  run ! grep -qx 0 <<<"$(sessions)"
+  ./backup.sh
+  archive=$(echo "$PWD"/backups/gopura-*.tar.age)
+  [ -f "$archive" ]
+  run ! grep -qaF "$(<secrets/database-app)" "$archive"
+  # What comes later is not in it.
+  sql "create table later ()"
+  # Otherwise the network stays, and the other installation has the same addresses.
+  docker network disconnect "${COMPOSE_PROJECT_NAME}_outside" "$mail"
+  docker compose down --timeout 10
+
+  # The other server: the same checkout without an installation, and a project of its own.
+  export COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME-other
+  mkdir "$BATS_FILE_TMPDIR/other"
+  tar -c --exclude=./.env --exclude=./secrets --exclude=./data --exclude=./backups --exclude=./compose.override.yaml . |
+    tar -x -C "$BATS_FILE_TMPDIR/other"
+  cd "$BATS_FILE_TMPDIR/other"
+  cp "$archive" from-elsewhere.tar.age
+  run ./restore.sh from-elsewhere.tar.age --key-file "$BATS_FILE_TMPDIR/key.pem" </dev/null
+  [[ $status == 1 && $output == *"not a private key"* && ! -e .env ]]
+  run ./restore.sh from-elsewhere.tar.age --key-file "$BATS_FILE_TMPDIR/backup-key" </dev/null
+  echo "$output"
+  [[ $status == 0 && $output == *"The log is intact"* ]]
+  after=$(known)
+  [ "$after" = "$before" ]
+  [ -z "$(sql "select from pg_tables where tablename = 'later'")" ]
+  # Nobody is still signed in, but the password and the second factor are the same.
+  [ "$(sessions)" = $'0\n0' ]
+  page=$(start_page)
+  [[ $page == *'name="otp"'* ]]
+  run ./backup.sh
+  [ "$status" -eq 0 ]
+  docker compose down --volumes --timeout 5
+}
+
 @test "the data survives when the containers are deleted" {
+  # The test before has stopped everything.
+  start
   sql "create table marker as select 42 as answer"
   docker compose down --timeout 10
   start

@@ -16,7 +16,7 @@ import (
 func runHealthAt(t *testing.T, address string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, problems bytes.Buffer
-	code = run(t.Context(), []string{"health"}, []string{"GOPURA_INTERNAL_LISTEN=" + address}, &out, &problems)
+	code = run(t.Context(), []string{"health"}, []string{"GOPURA_INTERNAL_LISTEN=" + address}, nil, &out, &problems)
 	return code, out.String(), problems.String()
 }
 
