@@ -18,7 +18,7 @@
     },
     "status": {
       "approved": "Approved",
-      "cancelled": "Taken back",
+      "cancelled": "Closed",
       "held": "You have it",
       "pending": "Waiting",
       "rejected": "Rejected"

@@ -272,6 +272,31 @@ func (s *Service) JoinRole(ctx context.Context, userID, applicationKey string, r
 	return err
 }
 
+// LeaveRole takes a role from somebody, and signs them out everywhere, so that no session still has it. It can be repeated.
+// The error is ErrNoAccount if there is nobody who could have the role.
+func (s *Service) LeaveRole(ctx context.Context, userID, applicationKey string, role Role) error {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return err
+	}
+	group, err := own.groupOf(ctx, applicationKey+":"+role.Key, role.ID)
+	if err != nil {
+		return err
+	}
+	user := users + "/" + url.PathEscape(userID)
+	if group != "" {
+		err = own.call(ctx, http.MethodDelete, user+"/groups/"+group, nil, nil)
+	}
+	if err == nil {
+		// Afterwards, so that no session begins in between.
+		err = own.call(ctx, http.MethodPost, user+"/logout", nil, nil)
+	}
+	if isStatus(err, http.StatusNotFound) {
+		return ErrNoAccount
+	}
+	return err
+}
+
 // groupOf returns the ID of the group of a role, or "" if there is none. A group with the same name that is not ours is an
 // error: its members would get the role without a decision.
 func (s *session) groupOf(ctx context.Context, name, roleID string) (string, error) {

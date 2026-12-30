@@ -54,6 +54,26 @@ func (MembershipJob) Kind() string { return "membership" }
 // InsertOpts makes the job last until it succeeds.
 func (MembershipJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
 
+// ExpiryJob ends what has expired.
+type ExpiryJob struct{}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (ExpiryJob) Kind() string { return "expiry" }
+
+// InsertOpts makes the job last until it succeeds, and no second one is added meanwhile. What a running one misses waits for
+// the next quarter of an hour.
+func (ExpiryJob) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: untilItSucceeds.MaxAttempts, UniqueOpts: onlyOne.UniqueOpts}
+}
+
+// quarterly is at every quarter of an hour. In every time zone a day ends at one of them.
+type quarterly struct{}
+
+// Next is called by the queue.
+func (quarterly) Next(now time.Time) time.Time {
+	return now.Truncate(15 * time.Minute).Add(15 * time.Minute)
+}
+
 // With a pause of 5 minutes this is more than 3 months.
 var untilItSucceeds = river.InsertOpts{MaxAttempts: math.MaxInt16}
 
@@ -74,9 +94,13 @@ func (s *Store) addJob(ctx context.Context, tx pgx.Tx, job river.JobArgs) error 
 // briefly: if the database hangs, the queue would keep the process, and a job that is cut off starts again later.
 func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Workers) (wait func(), err error) {
 	client, err := river.NewClient(riverpgxv5.New(s.pool), &river.Config{
-		Logger:               slog.New(warnings{logger.Handler()}),
-		Queues:               map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}, mailQueue: {MaxWorkers: 2}},
-		Workers:              workers,
+		Logger:  slog.New(warnings{logger.Handler()}),
+		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 4}, mailQueue: {MaxWorkers: 2}},
+		Workers: workers,
+		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(quarterly{}, func() (river.JobArgs, *river.InsertOpts) {
+			return ExpiryJob{}, nil
+			// At the start too: the portal may have been down for days.
+		}, &river.PeriodicJobOpts{RunOnStart: true})},
 		JobTimeout:           jobTimeout,
 		RescueStuckJobsAfter: rescueAfter,
 		ErrorHandler:         panics{logger},

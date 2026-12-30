@@ -32,7 +32,10 @@ const (
 	RequestCancelled = "cancelled"
 )
 
-const joins = "keycloak_add"
+const (
+	joins  = "keycloak_add"
+	leaves = "keycloak_remove"
+)
 
 // RequestableRole is a role that people can ask for.
 type RequestableRole struct {
@@ -402,6 +405,8 @@ type Membership struct {
 	KeycloakUserID, ApplicationKey, RoleKey string
 	// AssignmentID is empty if the person does not have the role.
 	AssignmentID string
+	// OpenItems are the work items that are done as soon as the sign-in engine knows this.
+	OpenItems []string
 }
 
 // Membership returns whether somebody has a role now.
@@ -410,20 +415,75 @@ func (s *Store) Membership(ctx context.Context, personID, roleID string) (Member
 	if err != nil {
 		return Membership{}, fmt.Errorf("read whether somebody has a role: %w", err)
 	}
-	membership := Membership{KeycloakUserID: row.KeycloakUserID, ApplicationKey: row.ApplicationKey, RoleKey: row.RoleKey}
+	membership := Membership{KeycloakUserID: row.KeycloakUserID, ApplicationKey: row.ApplicationKey, RoleKey: row.RoleKey, OpenItems: row.OpenItems}
 	if row.AssignmentID != nil {
 		membership.AssignmentID = *row.AssignmentID
 	}
 	return membership, nil
 }
 
-// HasJoined notes that the sign-in engine knows an assignment.
-func (s *Store) HasJoined(ctx context.Context, assignmentID string, now time.Time) error {
-	err := s.queries.FinishWorkItem(ctx, generated.FinishWorkItemParams{AssignmentID: assignmentID, Kind: joins, Now: now})
-	if err != nil {
-		return fmt.Errorf("note that somebody has a role: %w", err)
+// ArePassedOn notes that the sign-in engine knows what these work items are about.
+func (s *Store) ArePassedOn(ctx context.Context, workItems []string, now time.Time) error {
+	if err := s.queries.FinishWorkItems(ctx, generated.FinishWorkItemsParams{Ids: workItems, Now: now}); err != nil {
+		return fmt.Errorf("note what the sign-in engine knows: %w", err)
 	}
 	return nil
+}
+
+// So many assignments end in one transaction.
+const expireAtOnce = 100
+
+// Expire ends every access whose last day has passed, and closes the requests that nobody can approve any more for the same
+// reason. The end, its entry in the log and the job that passes it on belong together.
+func (s *Store) Expire(ctx context.Context, today, now time.Time) error {
+	for ended := expireAtOnce; ended == expireAtOnce; {
+		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			queries := s.queries.WithTx(tx)
+			expired, err := queries.EndExpired(ctx, generated.EndExpiredParams{Today: today, Now: now, Most: expireAtOnce})
+			if err != nil {
+				return err
+			}
+			ended = len(expired)
+			for _, assignment := range expired {
+				if err := s.passOnEnd(ctx, tx, assignment, now); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return fmt.Errorf("end what has expired: %w", err)
+		}
+	}
+	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		queries := s.queries.WithTx(tx)
+		requests, err := queries.CancelRequestsThatAreOver(ctx, generated.CancelRequestsThatAreOverParams{Today: today, Now: now})
+		if err != nil {
+			return err
+		}
+		for _, request := range requests {
+			if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, nil, now)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("close the requests that are over: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, assignment generated.EndExpiredRow, now time.Time) error {
+	queries := s.queries.WithTx(tx)
+	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: assignment.ID, Kind: leaves, Now: now}); err != nil {
+		return err
+	}
+	if err := addEvent(ctx, queries, event{
+		at: now, action: "access.ended", objectType: "assignment", objectID: assignment.ID,
+		after: map[string]any{"person_id": assignment.PersonID, "role_id": assignment.RoleID, "reason": "expired"},
+	}); err != nil {
+		return err
+	}
+	return s.addJob(ctx, tx, MembershipJob{PersonID: assignment.PersonID, RoleID: assignment.RoleID})
 }
 
 // CancelAccessRequest takes a request back, as long as nobody has decided about it. Only whoever has made it can do that.
@@ -447,7 +507,7 @@ func (s *Store) CancelAccessRequest(ctx context.Context, id, actorID string, now
 		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: id, Status: RequestCancelled, Now: now}); err != nil {
 			return err
 		}
-		return addEvent(ctx, queries, cancelled(id, request.SubjectID, request.RoleID, actorID, now))
+		return addEvent(ctx, queries, cancelled(id, request.SubjectID, request.RoleID, &actorID, now))
 	})
 	if err != nil {
 		return fmt.Errorf("cancel a request: %w", err)
@@ -455,9 +515,9 @@ func (s *Store) CancelAccessRequest(ctx context.Context, id, actorID string, now
 	return nil
 }
 
-func cancelled(id, subjectID, roleID, actorID string, now time.Time) event {
+func cancelled(id, subjectID, roleID string, actorID *string, now time.Time) event {
 	return event{
-		at: now, actorID: &actorID, action: "request.cancelled", objectType: "access_request", objectID: id,
+		at: now, actorID: actorID, action: "request.cancelled", objectType: "access_request", objectID: id,
 		after: map[string]any{"subject_id": subjectID, "role_id": roleID},
 	}
 }

@@ -350,6 +350,44 @@ func (q *Queries) CancelRequestsAbout(ctx context.Context, arg CancelRequestsAbo
 	return items, nil
 }
 
+const cancelRequestsThatAreOver = `-- name: CancelRequestsThatAreOver :many
+update access_request set status = 'cancelled', closed_at = $1::timestamptz
+where status = 'pending' and valid_until < $2
+returning id, subject_id, role_id
+`
+
+type CancelRequestsThatAreOverParams struct {
+	Now   time.Time
+	Today time.Time
+}
+
+type CancelRequestsThatAreOverRow struct {
+	ID        string
+	SubjectID string
+	RoleID    string
+}
+
+// Nobody could approve them any more.
+func (q *Queries) CancelRequestsThatAreOver(ctx context.Context, arg CancelRequestsThatAreOverParams) ([]CancelRequestsThatAreOverRow, error) {
+	rows, err := q.db.Query(ctx, cancelRequestsThatAreOver, arg.Now, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelRequestsThatAreOverRow
+	for rows.Next() {
+		var i CancelRequestsThatAreOverRow
+		if err := rows.Scan(&i.ID, &i.SubjectID, &i.RoleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeAccessRequest = `-- name: CloseAccessRequest :exec
 update access_request set status = $1, closed_at = $2::timestamptz where id = $3
 `
@@ -365,19 +403,58 @@ func (q *Queries) CloseAccessRequest(ctx context.Context, arg CloseAccessRequest
 	return err
 }
 
-const finishWorkItem = `-- name: FinishWorkItem :exec
-update work_item set status = 'done', done_at = $1::timestamptz
-where assignment_id = $2 and kind = $3 and status = 'open'
+const endExpired = `-- name: EndExpired :many
+update assignment set ended_at = $1::timestamptz, end_reason = 'expired'
+where id in (
+  select g.id from assignment g where g.ended_at is null and g.valid_until < $2 order by g.valid_until, g.id limit $3 for update
+)
+returning id, person_id, role_id
 `
 
-type FinishWorkItemParams struct {
-	Now          time.Time
-	AssignmentID string
-	Kind         string
+type EndExpiredParams struct {
+	Now   time.Time
+	Today time.Time
+	Most  int32
 }
 
-func (q *Queries) FinishWorkItem(ctx context.Context, arg FinishWorkItemParams) error {
-	_, err := q.db.Exec(ctx, finishWorkItem, arg.Now, arg.AssignmentID, arg.Kind)
+type EndExpiredRow struct {
+	ID       string
+	PersonID string
+	RoleID   string
+}
+
+// The oldest first, and not all at once.
+func (q *Queries) EndExpired(ctx context.Context, arg EndExpiredParams) ([]EndExpiredRow, error) {
+	rows, err := q.db.Query(ctx, endExpired, arg.Now, arg.Today, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndExpiredRow
+	for rows.Next() {
+		var i EndExpiredRow
+		if err := rows.Scan(&i.ID, &i.PersonID, &i.RoleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const finishWorkItems = `-- name: FinishWorkItems :exec
+update work_item set status = 'done', done_at = $1::timestamptz where id = any($2::uuid[]) and status = 'open'
+`
+
+type FinishWorkItemsParams struct {
+	Now time.Time
+	Ids []string
+}
+
+func (q *Queries) FinishWorkItems(ctx context.Context, arg FinishWorkItemsParams) error {
+	_, err := q.db.Exec(ctx, finishWorkItems, arg.Now, arg.Ids)
 	return err
 }
 
@@ -407,7 +484,10 @@ func (q *Queries) LockAccessRequest(ctx context.Context, id string) (LockAccessR
 }
 
 const membership = `-- name: Membership :one
-select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id
+select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id, array(
+    select w.id from work_item w join assignment e on e.id = w.assignment_id
+    where e.person_id = p.id and e.role_id = r.id and w.status = 'open' order by w.id
+  )::uuid[] as open_items
 from person p join role r on r.id = $1 join application a on a.id = r.application_id
   left join assignment g on g.person_id = p.id and g.role_id = r.id and g.ended_at is null
 where p.id = $2
@@ -423,6 +503,7 @@ type MembershipRow struct {
 	RoleKey        string
 	ApplicationKey string
 	AssignmentID   *string
+	OpenItems      []string
 }
 
 // What the sign-in engine should know about a person and a role.
@@ -434,6 +515,7 @@ func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (Members
 		&i.RoleKey,
 		&i.ApplicationKey,
 		&i.AssignmentID,
+		&i.OpenItems,
 	)
 	return i, err
 }

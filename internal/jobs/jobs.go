@@ -10,6 +10,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/mail"
 	"github.com/aafeher/gopura/internal/store"
@@ -24,6 +25,7 @@ type Engine interface {
 	FindAccount(ctx context.Context, username, email string) (string, error)
 	SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error)
 	JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
+	LeaveRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
 }
 
 // People is what the jobs need from the database.
@@ -42,7 +44,12 @@ type Applications interface {
 // Memberships is what the jobs need from the database to pass on who has a role.
 type Memberships interface {
 	Membership(ctx context.Context, personID, roleID string) (store.Membership, error)
-	HasJoined(ctx context.Context, assignmentID string, now time.Time) error
+	ArePassedOn(ctx context.Context, workItems []string, now time.Time) error
+}
+
+// Expiry is what the jobs need from the database to end what has expired.
+type Expiry interface {
+	Expire(ctx context.Context, today, now time.Time) error
 }
 
 // Notices is what the jobs need from the database to write messages.
@@ -56,13 +63,15 @@ type Mail interface {
 	Language(chosen string) string
 }
 
-// Start does the jobs in the background until the context ends. Wait returns when the last one has stopped.
-func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine, sender Mail) (wait func(), err error) {
+// Start does the jobs in the background until the context ends. Wait returns when the last one has stopped. A day ends in the
+// time zone of the organization.
+func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine, sender Mail, zone *time.Location) (wait func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender})
+	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
 	return db.Work(ctx, logger, workers)
 }
 
@@ -189,7 +198,7 @@ func (w *applicationWorker) NextRetry(job *river.Job[store.ApplicationJob]) time
 	return time.Now().Add(pauseAfter(job.Attempt))
 }
 
-// membershipWorker puts people into the groups of the roles that they have.
+// membershipWorker puts people into the groups of the roles that they have, and takes them out when a role has ended.
 type membershipWorker struct {
 	river.WorkerDefaults[store.MembershipJob]
 	logger      *slog.Logger
@@ -199,28 +208,66 @@ type membershipWorker struct {
 
 // Work is called by the queue.
 func (w *membershipWorker) Work(ctx context.Context, job *river.Job[store.MembershipJob]) error {
-	err := w.join(ctx, job.Args)
+	err := w.passOn(ctx, job.Args)
 	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
-		w.logger.Warn("somebody could not get a role in the sign-in engine. Trying again.",
+		w.logger.Warn("whether somebody has a role could not be passed on to the sign-in engine. Trying again.",
 			"person", job.Args.PersonID, "role", job.Args.RoleID, "attempt", job.Attempt, "error", err)
 	}
 	return err
 }
 
-func (w *membershipWorker) join(ctx context.Context, wanted store.MembershipJob) error {
+func (w *membershipWorker) passOn(ctx context.Context, wanted store.MembershipJob) error {
 	membership, err := w.memberships.Membership(ctx, wanted.PersonID, wanted.RoleID)
-	if err != nil || membership.AssignmentID == "" {
-		return err
+	for err == nil {
+		role := keycloak.Role{ID: wanted.RoleID, Key: membership.RoleKey}
+		if membership.AssignmentID != "" {
+			// If the application is not set up yet, this fails and is repeated.
+			err = w.engine.JoinRole(ctx, membership.KeycloakUserID, membership.ApplicationKey, role)
+		} else {
+			// Always, even if another job has done it: an earlier attempt to join may have arrived only after that.
+			err = w.engine.LeaveRole(ctx, membership.KeycloakUserID, membership.ApplicationKey, role)
+			if errors.Is(err, keycloak.ErrNoAccount) {
+				err = nil // Nobody can sign in with it either.
+			}
+		}
+		if err != nil {
+			return err
+		}
+		// As for an account: whoever writes last looks once more, so the end is right.
+		before := membership
+		membership, err = w.memberships.Membership(ctx, wanted.PersonID, wanted.RoleID)
+		if err == nil && membership.AssignmentID == before.AssignmentID {
+			// Only what was known before the call. What ends meanwhile has a job of its own.
+			return w.memberships.ArePassedOn(ctx, before.OpenItems, time.Now())
+		}
 	}
-	// If the application is not set up yet, this fails and is repeated.
-	role := keycloak.Role{ID: wanted.RoleID, Key: membership.RoleKey}
-	if err := w.engine.JoinRole(ctx, membership.KeycloakUserID, membership.ApplicationKey, role); err != nil {
-		return err
-	}
-	return w.memberships.HasJoined(ctx, membership.AssignmentID, time.Now())
+	return err
 }
 
 // NextRetry is called by the queue.
 func (w *membershipWorker) NextRetry(job *river.Job[store.MembershipJob]) time.Time {
+	return time.Now().Add(pauseAfter(job.Attempt))
+}
+
+// expiryWorker ends what has expired.
+type expiryWorker struct {
+	river.WorkerDefaults[store.ExpiryJob]
+	logger *slog.Logger
+	access Expiry
+	zone   *time.Location
+}
+
+// Work is called by the queue.
+func (w *expiryWorker) Work(ctx context.Context, job *river.Job[store.ExpiryJob]) error {
+	now := time.Now()
+	err := w.access.Expire(ctx, access.Today(now, w.zone), now)
+	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
+		w.logger.Warn("what has expired could not be ended. Trying again.", "attempt", job.Attempt, "error", err)
+	}
+	return err
+}
+
+// NextRetry is called by the queue.
+func (w *expiryWorker) NextRetry(job *river.Job[store.ExpiryJob]) time.Time {
 	return time.Now().Add(pauseAfter(job.Attempt))
 }

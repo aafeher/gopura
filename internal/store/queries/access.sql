@@ -75,6 +75,12 @@ update access_request set status = 'cancelled', closed_at = @now::timestamptz
 where status = 'pending' and @person_id in (subject_id, requester_id)
 returning id, subject_id, role_id;
 
+-- name: CancelRequestsThatAreOver :many
+-- Nobody could approve them any more.
+update access_request set status = 'cancelled', closed_at = @now::timestamptz
+where status = 'pending' and valid_until < @today
+returning id, subject_id, role_id;
+
 -- name: AddDecision :exec
 insert into decision (request_id, approver_id, result, comment, decided_at)
 values (@request_id, @approver_id, @result, @comment, @now);
@@ -87,9 +93,16 @@ returning id;
 -- name: AddWorkItem :exec
 insert into work_item (assignment_id, kind, created_at) values (@assignment_id, @kind, @now);
 
--- name: FinishWorkItem :exec
-update work_item set status = 'done', done_at = @now::timestamptz
-where assignment_id = @assignment_id and kind = @kind and status = 'open';
+-- name: FinishWorkItems :exec
+update work_item set status = 'done', done_at = @now::timestamptz where id = any(@ids::uuid[]) and status = 'open';
+
+-- name: EndExpired :many
+-- The oldest first, and not all at once.
+update assignment set ended_at = @now::timestamptz, end_reason = 'expired'
+where id in (
+  select g.id from assignment g where g.ended_at is null and g.valid_until < @today order by g.valid_until, g.id limit @most for update
+)
+returning id, person_id, role_id;
 
 -- name: AssignmentsOf :many
 -- What somebody has now.
@@ -102,7 +115,10 @@ order by a.key, r.id;
 
 -- name: Membership :one
 -- What the sign-in engine should know about a person and a role.
-select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id
+select p.keycloak_user_id, r.key as role_key, a.key as application_key, g.id as assignment_id, array(
+    select w.id from work_item w join assignment e on e.id = w.assignment_id
+    where e.person_id = p.id and e.role_id = r.id and w.status = 'open' order by w.id
+  )::uuid[] as open_items
 from person p join role r on r.id = @role_id join application a on a.id = r.application_id
   left join assignment g on g.person_id = p.id and g.role_id = r.id and g.ended_at is null
 where p.id = @person_id;

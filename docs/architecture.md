@@ -71,16 +71,18 @@ Never reachable from outside: the admin console and admin API, the `master` real
 5. The job adds the person to the role's group. It is repeatable and retries until it succeeds.
 6. At the next sign-in the application finds the role in the token.
 
-**Expiry and leaving** use the same path in reverse, and also close the person's sessions. An application may keep its own session a little longer, so every application guide states how long.
+**Expiry.** Every quarter of an hour, and at the start of the portal, a job ends each assignment whose last day is over in the time zone of the organization. The end, the work item, the log entry and a job for the person are one transaction. That job takes the person out of the group, and then ends all their sessions in the sign-in engine, the one of the portal too. So the next token no longer has the role. If the person has the role again by then, they keep it.
+
+An application may keep its own session a little longer, so every application guide states how long.
 
 ## When something fails
 
-| Down        | Effect                                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                                                                             |
-| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals, deactivations and changes of applications are kept and carried out later. Client secrets cannot be shown. |
-| `postgres`  | Everything stops except sessions that applications hold themselves.                                                                                                       |
-| Mail server | Messages wait in the queue for about three days. Pending approvals are visible in the portal.                                                                             |
+| Down        | Effect                                                                                                                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gopura`    | Applications and sign-in work. No requests or approvals. Expiry catches up after the restart.                                                                                           |
+| `keycloak`  | Nobody can sign in anew. Open sessions keep working. Approvals, ended access, deactivations and changes of applications are kept and carried out later. Client secrets cannot be shown. |
+| `postgres`  | Everything stops except sessions that applications hold themselves.                                                                                                                     |
+| Mail server | Messages wait in the queue for about three days. Pending approvals are visible in the portal.                                                                                           |
 
 ## Code layout
 
