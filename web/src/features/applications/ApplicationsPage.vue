@@ -6,6 +6,7 @@ import { useRoute } from "vue-router";
 import ItemName from "../../components/ItemName.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { language, t, textOf } from "../../i18n";
+import { finds } from "../../i18n/find";
 import ListAndDetail from "../../shell/ListAndDetail.vue";
 import { useSearch } from "../../shell/search";
 import { type Application, useApplications } from "./queries";
@@ -14,18 +15,12 @@ const route = useRoute();
 const search = useSearch();
 const { data, error, isLoading, refetch } = useApplications();
 
-/** Without accents and capital letters, so that "arviz" finds "Árvíz". */
-const plain = (text: string) =>
-  text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
 const found = computed(() => {
-  const wanted = plain(search.value.trim());
   const { compare } = new Intl.Collator(language());
   return data.value?.applications
     .filter((one) =>
       // Somebody may know it by its name in another language.
-      [one.key, ...Object.values(one.name)].some((text) =>
-        plain(text).includes(wanted),
-      ),
+      finds(search.value, [one.key, ...Object.values(one.name)]),
     )
     .sort((a, b) => compare(textOf(a.name), textOf(b.name)));
 });

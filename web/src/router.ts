@@ -1,6 +1,9 @@
 import { watchEffect } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 
+import AccessPage from "./features/access/AccessPage.vue";
+import RequestPage from "./features/access/RequestPage.vue";
+import RequestRole from "./features/access/RequestRole.vue";
 import AddApplication from "./features/applications/AddApplication.vue";
 import ApplicationDetail from "./features/applications/ApplicationDetail.vue";
 import ApplicationsPage from "./features/applications/ApplicationsPage.vue";
@@ -44,6 +47,21 @@ export const router = createRouter({
       name: "home",
       component: HomePage,
       meta: { title: () => t("home.title") },
+    },
+    {
+      path: "/request",
+      component: RequestPage,
+      meta: { title: () => t("request.title") },
+      children: [
+        { path: "", name: "request", components: {} },
+        { path: ":id", name: "request-role", component: RequestRole },
+      ],
+    },
+    {
+      path: "/access",
+      name: "access",
+      component: AccessPage,
+      meta: { title: () => t("access.title") },
     },
     {
       path: "/people",

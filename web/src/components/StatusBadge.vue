@@ -8,9 +8,11 @@ import { t } from "../i18n";
 type Status =
   | components["schemas"]["Person"]["status"]
   | components["schemas"]["Application"]["status"]
-  | "settingUp";
+  | components["schemas"]["AccessRequest"]["status"]
+  | components["schemas"]["Assignment"]["status"]
+  | "held";
 
-/** Whether somebody can sign in, or people can sign in to an application, or not yet, or no longer. */
+/** Where a person, an application, a request or an access stands. */
 const { status } = defineProps<{ status: Status }>();
 
 const looks = {
@@ -19,6 +21,11 @@ const looks = {
   leaving: { color: "warning", icon: "i-lucide-clock" },
   left: { color: "neutral", icon: "i-lucide-circle-off" },
   retired: { color: "neutral", icon: "i-lucide-circle-off" },
+  pending: { color: "warning", icon: "i-lucide-clock" },
+  approved: { color: "success", icon: "i-lucide-circle-check" },
+  rejected: { color: "error", icon: "i-lucide-circle-x" },
+  cancelled: { color: "neutral", icon: "i-lucide-circle-off" },
+  held: { color: "success", icon: "i-lucide-circle-check" },
   settingUp: { color: "warning", icon: "i-lucide-clock" },
 } as const;
 const texts = computed<Record<Status, string>>(() => ({
@@ -27,6 +34,11 @@ const texts = computed<Record<Status, string>>(() => ({
   leaving: t("people.status.leaving"),
   left: t("people.status.left"),
   retired: t("applications.status.retired"),
+  pending: t("access.status.pending"),
+  approved: t("access.status.approved"),
+  rejected: t("access.status.rejected"),
+  cancelled: t("access.status.cancelled"),
+  held: t("access.status.held"),
   settingUp: t("applications.status.settingUp"),
 }));
 </script>

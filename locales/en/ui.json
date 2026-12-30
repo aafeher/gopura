@@ -1,4 +1,37 @@
 {
+  "access": {
+    "daysLeft": {
+      "one": "{count} day left",
+      "other": "{count} days left"
+    },
+    "empty": "You have no access yet. Request what you need for your work.",
+    "open": "Open",
+    "openLabel": "Open {name} (opens in a new tab)",
+    "over": "Ended",
+    "request": {
+      "approved": "Approved by {name}, {time}",
+      "cancelled": "Closed without a decision, {time}",
+      "rejected": "Rejected by {name}, {time}",
+      "title": "My requests",
+      "waitsFor": "{name} decides about it.",
+      "waitsForAdministrator": "An administrator decides about it."
+    },
+    "status": {
+      "approved": "Approved",
+      "cancelled": "Taken back",
+      "held": "You have it",
+      "pending": "Waiting",
+      "rejected": "Rejected"
+    },
+    "takeBack": {
+      "action": "Take back",
+      "description": "Nobody will decide about it any more. You can request the role again.",
+      "title": "Take back the request for {application}: {role}?"
+    },
+    "title": "My access",
+    "today": "Ends today",
+    "until": "Until {day}"
+  },
   "account": {
     "signOut": "Sign out",
     "signingOut": "Signing out…",
@@ -268,6 +301,27 @@
     "title": "People",
     "username": "Username"
   },
+  "request": {
+    "choose": "Choose a role from the list to request it here.",
+    "empty": "There is nothing to request yet. An administrator has to add an application with its roles first.",
+    "failed": "The request was not sent: {name}",
+    "gone": "This role cannot be requested now. Choose another one from the list.",
+    "held": "You have this role, with access until {day}.",
+    "lastDay": "Last day",
+    "lastDayHelp": "The access ends by itself after this day. The latest possible day: {day}",
+    "lastDayInvalid": "Choose a day from this period: {first} – {last}",
+    "next": "Next role in the list",
+    "notFound": "No application or role matches the search. Try a part of the name.",
+    "pending": "You have requested this role. In your access you see who decides about it.",
+    "previous": "Previous role in the list",
+    "reason": "Reason",
+    "reasonHelp": "What do you need it for? Whoever decides will read this.",
+    "reasonMissing": "Write in a few words what you need it for.",
+    "roleTitle": "{application}: {role}",
+    "search": "Search applications and roles",
+    "send": "Send request",
+    "title": "Request access"
+  },
   "sessionEnded": {
     "description": "Your session has ended, for example because you did not use the portal for a while or signed out somewhere else. Sign in, and you return to this page.",
     "title": "You are no longer signed in"
@@ -320,7 +374,9 @@
   },
   "shortcuts": {
     "description": "Those without Ctrl or ⌘ work while you are not typing.",
+    "goAccess": "Go to your access",
     "goHome": "Go to the home page",
+    "goRequest": "Go to requesting access",
     "show": "Show the keyboard shortcuts",
     "singleKeysOff": "Shortcuts without Ctrl or ⌘ are switched off in the settings.",
     "then": "then",

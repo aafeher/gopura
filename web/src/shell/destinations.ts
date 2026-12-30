@@ -8,6 +8,21 @@ const all = [
     title: () => t("home.title"),
     icon: "i-lucide-house",
     keys: ["G", "H"],
+    go: () => t("shortcuts.goHome"),
+  },
+  {
+    name: "request",
+    title: () => t("request.title"),
+    icon: "i-lucide-circle-plus",
+    keys: ["G", "R"],
+    go: () => t("shortcuts.goRequest"),
+  },
+  {
+    name: "access",
+    title: () => t("access.title"),
+    icon: "i-lucide-badge-check",
+    keys: ["G", "M"],
+    go: () => t("shortcuts.goAccess"),
   },
   {
     name: "people",

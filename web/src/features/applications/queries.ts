@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
-import { onScopeDispose, watch } from "vue";
+import { watch } from "vue";
 
+import { askAgain } from "../../api/again";
 import { api, contentOf } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 
@@ -21,10 +22,7 @@ export function useApplications() {
   });
 }
 
-/**
- * One application. It looks again until everything is set up, but not for longer than two minutes: every request counts as
- * use, and would keep the session alive.
- */
+/** One application. It looks again until everything is set up. */
 export function useApplication(id: string) {
   const cache = useQueryCache();
   const query = useQuery({
@@ -37,28 +35,11 @@ export function useApplication(id: string) {
         }),
       ),
   });
-  let left = 0;
-  watch(
-    () => query.data.value?.version,
-    () => (left = 60),
-    // After a change the answer is there before the page.
-    { immediate: true },
+  askAgain(
+    query,
+    ({ ready }) => !ready,
+    ({ version }) => version,
   );
-  const again = setInterval(() => {
-    // Another request would cancel the one that is under way.
-    if (
-      query.data.value?.ready !== false ||
-      query.asyncStatus.value !== "idle" ||
-      document.hidden ||
-      left <= 0
-    )
-      return;
-    left--;
-    void query.refetch();
-  }, 2000);
-  onScopeDispose(() => {
-    clearInterval(again);
-  });
   // The list beside it may be older.
   watch(query.data, (now) => {
     const listed = cache

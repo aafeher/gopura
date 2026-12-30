@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
+import { administratorSession } from "./people";
 import { expect, settled, test } from "./test";
 
 const nav = (page: Page) =>
@@ -47,7 +48,14 @@ test("the keyboard alone reaches the content and every entry", async ({
   await expect(
     page.getByRole("link", { name: "Skip to the content" }),
   ).toBeInViewport();
-  for (const name of ["Home", "Search and commands", /theme/, "Settings"]) {
+  for (const name of [
+    "Home",
+    "Request access",
+    "My access",
+    "Search and commands",
+    /theme/,
+    "Settings",
+  ]) {
     await page.keyboard.press("Tab");
     const entry = nav(page).locator(":focus");
     await expect(entry).toHaveAccessibleName(name);
@@ -566,4 +574,37 @@ test("on a phone the settings are in the menu of the account", async ({
   await page.setViewportSize({ width: 1024, height: 800 });
   await nav(page).getByRole("button", { name: "Your account" }).click();
   await expect(page.getByRole("menuitem")).toHaveCount(1);
+});
+
+test("the main pages have shortcuts", async ({ page }) => {
+  await page.goto("/");
+  for (const [key, name] of [
+    ["r", "Request access"],
+    ["m", "My access"],
+    ["h", "Home"],
+  ] as const) {
+    await page.keyboard.press("g");
+    await page.keyboard.press(key);
+    await expect(h1(page)).toHaveText(name);
+  }
+});
+
+test.describe("as an administrator on a phone", () => {
+  test.use({ storageState: administratorSession });
+  test("the menu of the account has the pages that the bar has no room for", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/");
+    await expect(nav(page).locator("a:visible, button:visible")).toHaveCount(5);
+    await nav(page).getByRole("button", { name: "Your account" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "People",
+      "Applications",
+      "Settings",
+      "Sign out",
+    ]);
+    await page.getByRole("menuitem", { name: "Applications" }).click();
+    await expect(h1(page)).toHaveText("Applications");
+  });
 });
