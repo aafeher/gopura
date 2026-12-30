@@ -8,6 +8,7 @@ import { useRouter } from "vue-router";
 import { failureText, t } from "../../i18n";
 import { useShortcuts } from "../../shell/shortcuts";
 import { useSubmission } from "../../shell/submission";
+import { useChanges } from "../../shell/unsaved";
 import { mistakesOf } from "./form";
 import { type Person, useInvite } from "./queries";
 
@@ -20,8 +21,6 @@ const router = useRouter();
 const form = ref<HTMLFormElement>();
 const { mutateAsync: invite, isLoading: sending, error } = useInvite();
 
-const submission = useSubmission(form);
-
 const person = reactive({
   givenName: "",
   familyName: "",
@@ -29,6 +28,13 @@ const person = reactive({
   email: "",
 });
 type Field = keyof typeof person;
+const body = () => ({
+  givenName: person.givenName.trim(),
+  familyName: person.familyName.trim(),
+  username: person.username.trim().toLowerCase(),
+  email: person.email.trim(),
+});
+const submission = useSubmission(form, useChanges(body).changed);
 
 const fields = computed<
   { name: Field; label: string; help?: string; type: string; mono?: true }[]
@@ -55,13 +61,7 @@ const general = computed(() =>
 async function submit(): Promise<void> {
   if (sending.value) return;
   await submission(
-    () =>
-      invite({
-        givenName: person.givenName.trim(),
-        familyName: person.familyName.trim(),
-        username: person.username.trim().toLowerCase(),
-        email: person.email.trim(),
-      }),
+    () => invite(body()),
     ({ id }) => router.replace({ name: "person", params: { id } }),
     () =>
       t("people.invite.failed", {

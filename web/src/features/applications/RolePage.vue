@@ -56,10 +56,9 @@ const adding = useAddRole(id);
 const editing = useEditRole(id, roleId);
 const used = roleId ? editing : adding;
 const { isLoading: saving, error, reset } = used;
-const { form, wrong, general, taken, submit: send } = useForm(error, reset);
 
 const role = ref(newRole());
-const version = useStored(
+const { version, changed } = useStored(
   role,
   () =>
     application.value &&
@@ -71,7 +70,15 @@ const version = useStored(
         description: { ...stored.value.description },
       },
     },
+  roleBody,
 );
+const {
+  form,
+  wrong,
+  general,
+  taken,
+  submit: send,
+} = useForm(error, reset, changed);
 const { added, languages } = useLanguages(() => [
   role.value.name,
   role.value.description,

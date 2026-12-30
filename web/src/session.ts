@@ -78,7 +78,8 @@ export function signInAndReturn(): void {
 
 function open(found: components["schemas"]["CurrentSession"]): void {
   if (person !== undefined && person !== found.personId) {
-    // Somebody else signed in, in another tab. Nothing of the first person may stay.
+    // Somebody else signed in, in another tab. Nothing of the first person may stay, not even an unsaved form.
+    current.value = { state: "unknown" };
     location.reload();
     return;
   }

@@ -323,5 +323,11 @@
       "title": "The portal could not be opened"
     },
     "loading": "The portal is loading"
+  },
+  "unsaved": {
+    "description": "What you entered is not saved. If you leave, it is lost.",
+    "discard": "Discard",
+    "stay": "Back to the form",
+    "title": "Discard what you entered?"
   }
 }

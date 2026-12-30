@@ -5,6 +5,7 @@ import { RequestFailed } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 import { defaultLanguage, failureText } from "../../i18n";
 import { focusMistake, useSubmission } from "../../shell/submission";
+import { useChanges } from "../../shell/unsaved";
 import type { Manager } from "../people/queries";
 import type { Details } from "./queries";
 
@@ -129,7 +130,11 @@ function refused(error: unknown): string[] {
  * Sends a form. What is empty is found here, so that everything that is missing is said at once. All other rules are known
  * to the portal alone.
  */
-export function useForm(error: Ref<unknown>, reset: () => void) {
+export function useForm(
+  error: Ref<unknown>,
+  reset: () => void,
+  changed: () => boolean,
+) {
   /** The form, or the component around it. */
   const form = ref<HTMLElement | ComponentPublicInstance>();
   const element = computed(() =>
@@ -137,7 +142,7 @@ export function useForm(error: Ref<unknown>, reset: () => void) {
       ? (form.value.$el as HTMLElement)
       : form.value,
   );
-  const submission = useSubmission(element);
+  const submission = useSubmission(element, changed);
   const empty = ref<string[]>([]);
   const wrong = computed(
     () => new Set([...empty.value, ...refused(error.value)]),
@@ -177,11 +182,14 @@ export function useForm(error: Ref<unknown>, reset: () => void) {
 /**
  * Fills a form with what is stored, also when something newer arrives, until somebody has typed something. Returns the
  * version that the form began with: if somebody else changes the application now, the portal refuses to overwrite that.
+ * "body" is what the form would send.
  */
 export function useStored<Values extends object>(
   wanted: Ref<Values>,
   stored: () => { version: string; values: Values } | undefined,
-): () => string {
+  body: (values: Values) => unknown,
+) {
+  const { changed, begin: beginChanges } = useChanges(() => body(wanted.value));
   let version = "";
   let begin = "";
   watch(
@@ -191,8 +199,9 @@ export function useStored<Values extends object>(
       version = now.version;
       wanted.value = now.values;
       begin = JSON.stringify(wanted.value);
+      beginChanges();
     },
     { immediate: true },
   );
-  return () => version;
+  return { version: () => version, changed };
 }

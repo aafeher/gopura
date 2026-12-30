@@ -25,17 +25,18 @@ const router = useRouter();
 const id = String(route.params["id"]);
 const { data: application, error: missing, refetch } = useApplication(id);
 const { mutateAsync: edit, isLoading: saving, error, reset } = useEdit(id);
-const { form, wrong, general, submit: send } = useForm(error, reset);
 
 const settings = ref(newSettings());
-const version = useStored(
+const { version, changed } = useStored(
   settings,
   () =>
     application.value && {
       version: application.value.version,
       values: settingsOf(application.value),
     },
+  settingsBody,
 );
+const { form, wrong, general, submit: send } = useForm(error, reset, changed);
 const { added, languages } = useLanguages(() => [
   settings.value.name,
   settings.value.description,
