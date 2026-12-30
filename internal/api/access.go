@@ -40,6 +40,7 @@ type RequestableRole struct {
 	Description Texts  `json:"description" doc:"Empty if there is none"`
 	LatestDay   string `json:"latestDay" format:"date" doc:"The latest last day that somebody can ask for today"`
 	PendingID   string `json:"pendingId,omitempty" doc:"The request of the person that waits for a decision, if there is one"`
+	HeldUntil   string `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now"`
 }
 
 // RequestableApplication is exported for the same reason.
@@ -74,6 +75,8 @@ type AccessRequest struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	ClosedAt    *time.Time  `json:"closedAt,omitempty" doc:"Missing as long as it waits for a decision"`
 	WaitsFor    *PersonName `json:"waitsFor,omitempty" doc:"Who has to decide. Missing if these are the administrators, or if it is closed."`
+	DecidedBy   *PersonName `json:"decidedBy,omitempty" doc:"Missing if nobody has decided"`
+	Comment     string      `json:"comment,omitempty" doc:"What that person wrote"`
 }
 
 // AccessRequestPage is exported for the same reason.
@@ -82,7 +85,55 @@ type AccessRequestPage struct {
 	Next     string          `json:"next,omitempty" doc:"The cursor of the next page. Missing on the last one."`
 }
 
+// Approval is exported for the same reason.
+type Approval struct {
+	ID          string      `json:"id"`
+	Person      PersonName  `json:"person" doc:"Who would get the role"`
+	Application Named       `json:"application"`
+	Role        Named       `json:"role"`
+	Reason      string      `json:"reason"`
+	LastDay     string      `json:"lastDay" format:"date"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
+	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if an administrator would decide in the place of that person."`
+}
+
+// ApprovalList is exported for the same reason.
+type ApprovalList struct {
+	Today     string     `json:"today" format:"date" doc:"The day that it is for the organization. A request whose last day is over can only be rejected."`
+	Approvals []Approval `json:"approvals" nullable:"false"`
+}
+
+// Decision is exported for the same reason.
+type Decision struct {
+	Result  string `json:"result" enum:"approve,reject"`
+	Comment string `json:"comment,omitempty" maxLength:"1000" doc:"For whoever has asked. Required for a rejection."`
+}
+
+// Assignment is exported for the same reason.
+type Assignment struct {
+	ID          string    `json:"id"`
+	Application Named     `json:"application"`
+	URL         string    `json:"url" doc:"Where to open the application"`
+	Role        Named     `json:"role"`
+	Since       time.Time `json:"since"`
+	LastDay     string    `json:"lastDay" format:"date"`
+	Status      string    `json:"status" enum:"active,settingUp,retired" doc:"Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application."`
+}
+
+// AssignmentList is exported for the same reason.
+type AssignmentList struct {
+	Today       string       `json:"today" format:"date" doc:"The day that it is for the organization"`
+	Assignments []Assignment `json:"assignments" nullable:"false"`
+}
+
 type (
+	approvalsOutput struct{ Body ApprovalList }
+	decisionInput   struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body Decision
+	}
+	assignmentsOutput   struct{ Body AssignmentList }
 	catalogOutput       struct{ Body Catalog }
 	newAccessRequest    struct{ Body NewAccessRequest }
 	accessRequestOutput struct{ Body AccessRequest }
@@ -124,6 +175,95 @@ func (s *server) registerAccess() {
 	})
 }
 
+func (s *server) registerDecisions() {
+	register(s, operation{
+		id: "list-approvals", method: http.MethodGet, path: "/approvals", summary: "The open requests that the person may decide about, oldest first",
+		permission: permissionSignedIn,
+	}, func(ctx context.Context, _ *struct{}) (*approvalsOutput, error) {
+		session := currentSession(ctx)
+		return s.access.approvals(ctx, session.personID, session.administrator)
+	})
+	register(s, operation{
+		id: "decide-access-request", method: http.MethodPost, path: "/access-requests/{id}/decision", summary: "Approve or reject a request",
+		permission: permissionSignedIn, status: http.StatusNoContent, errors: []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *decisionInput) (*struct{}, error) {
+		return nil, s.access.decide(ctx, currentSession(ctx).personID, input.ID, input.Body)
+	})
+	register(s, operation{
+		id: "list-own-access", method: http.MethodGet, path: "/assignments", summary: "The roles that the person has now, by application",
+		permission: permissionSignedIn,
+	}, func(ctx context.Context, _ *struct{}) (*assignmentsOutput, error) {
+		return s.access.assignments(ctx, currentSession(ctx).personID)
+	})
+}
+
+func (a *Access) approvals(ctx context.Context, personID string, administrator bool) (*approvalsOutput, error) {
+	waiting, err := a.store.Approvals(ctx, personID, administrator)
+	if err != nil {
+		return nil, err
+	}
+	list := ApprovalList{Today: access.Today(a.now(), a.zone).Format(time.DateOnly), Approvals: make([]Approval, len(waiting))}
+	for i, request := range waiting {
+		list.Approvals[i] = Approval{
+			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
+			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
+			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf),
+		}
+	}
+	return &approvalsOutput{Body: list}, nil
+}
+
+func (a *Access) decide(ctx context.Context, personID, id string, wanted Decision) error {
+	comment := strings.TrimSpace(wanted.Comment)
+	if !isLongText(comment) || comment == "" && wanted.Result == "reject" {
+		return invalid("body.comment")
+	}
+	now := a.now()
+	err := a.store.Decide(ctx, store.Decision{RequestID: id, Approve: wanted.Result == "approve", Comment: comment}, personID, access.Today(now, a.zone), now)
+	if errors.Is(err, access.ErrOver) {
+		return fail(codeOver)
+	}
+	return accessProblem(err)
+}
+
+func (a *Access) assignments(ctx context.Context, personID string) (*assignmentsOutput, error) {
+	held, err := a.store.AssignmentsOf(ctx, personID)
+	if err != nil {
+		return nil, err
+	}
+	list := AssignmentList{Today: access.Today(a.now(), a.zone).Format(time.DateOnly), Assignments: make([]Assignment, len(held))}
+	for i, one := range held {
+		list.Assignments[i] = Assignment{
+			ID: one.ID, Application: Named{ID: one.ApplicationID, Name: one.ApplicationName}, URL: one.URL,
+			Role: Named{ID: one.RoleID, Name: one.RoleName}, Since: one.Since, LastDay: one.LastDay.Format(time.DateOnly), Status: assignmentStatus(one),
+		}
+	}
+	return &assignmentsOutput{Body: list}, nil
+}
+
+func assignmentStatus(one store.Assignment) string {
+	switch {
+	case one.Retired:
+		return "retired"
+	case !one.Ready:
+		return "settingUp"
+	}
+	return "active"
+}
+
+// isLongText says whether somebody could have typed this in a field with several lines.
+func isLongText(text string) bool {
+	return utf8.RuneCountInString(text) <= maxReason &&
+		!strings.ContainsFunc(text, func(sign rune) bool { return unicode.IsControl(sign) && sign != '\n' && sign != '\t' })
+}
+
+func nameOf(person *store.PersonName) *PersonName {
+	if person == nil {
+		return nil
+	}
+	return new(PersonName(*person))
+}
+
 // catalog returns everything at once: like the applications these are few, and the interface sorts and searches them in the
 // language of the reader.
 func (a *Access) catalog(ctx context.Context, personID string) (*catalogOutput, error) {
@@ -141,10 +281,14 @@ func (a *Access) catalog(ctx context.Context, personID string) (*catalogOutput, 
 			})
 			last++
 		}
-		catalog.Applications[last].Roles = append(catalog.Applications[last].Roles, RequestableRole{
+		requestable := RequestableRole{
 			Named: Named{ID: role.ID, Name: role.Name}, Description: role.Description,
 			LatestDay: access.LatestDay(today, role.MaxDays).Format(time.DateOnly), PendingID: role.PendingID,
-		})
+		}
+		if role.HeldUntil != nil {
+			requestable.HeldUntil = role.HeldUntil.Format(time.DateOnly)
+		}
+		catalog.Applications[last].Roles = append(catalog.Applications[last].Roles, requestable)
 	}
 	return &catalogOutput{Body: catalog}, nil
 }
@@ -167,8 +311,7 @@ func (a *Access) list(ctx context.Context, personID string, input *accessRequest
 func (a *Access) add(ctx context.Context, personID string, wanted NewAccessRequest) (*accessRequestOutput, error) {
 	var wrong []string
 	reason := strings.TrimSpace(wanted.Reason)
-	if reason == "" || utf8.RuneCountInString(reason) > maxReason ||
-		strings.ContainsFunc(reason, func(sign rune) bool { return unicode.IsControl(sign) && sign != '\n' && sign != '\t' }) {
+	if reason == "" || !isLongText(reason) {
 		wrong = append(wrong, "body.reason")
 	}
 	lastDay, err := time.Parse(time.DateOnly, wanted.LastDay)
@@ -204,16 +347,12 @@ func (a *Access) cancel(ctx context.Context, personID, id string) (*accessReques
 }
 
 func describeRequest(request store.AccessRequest) AccessRequest {
-	described := AccessRequest{
+	return AccessRequest{
 		ID: request.ID, Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 		Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
 		Status: request.Status, CreatedAt: request.CreatedAt, ClosedAt: request.ClosedAt,
+		WaitsFor: nameOf(request.WaitsFor), DecidedBy: nameOf(request.DecidedBy), Comment: request.Comment,
 	}
-	if request.Decider != nil {
-		decider := PersonName(*request.Decider)
-		described.WaitsFor = &decider
-	}
-	return described
 }
 
 // accessProblem says what the rules refuse. Every other error stays as it is.
@@ -223,6 +362,10 @@ func accessProblem(err error) error {
 		return fail(codeNotFound)
 	case errors.Is(err, store.ErrAlreadyRequested):
 		return fail(codeAlreadyRequested)
+	case errors.Is(err, store.ErrAlreadyHeld):
+		return fail(codeAlreadyHeld)
+	case errors.Is(err, access.ErrSelfApproval):
+		return fail(codeSelfApproval)
 	case errors.Is(err, store.ErrRequestClosed):
 		return fail(codeRequestClosed)
 	case errors.Is(err, access.ErrNotRequestable):

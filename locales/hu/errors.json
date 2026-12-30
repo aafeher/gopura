@@ -1,9 +1,12 @@
 {
   "access": {
+    "already_held": "Ez a szerepkör már megvan. Töltsd be újra az oldalt, és látod, meddig.",
     "already_requested": "Ezt a szerepkört már igényelted. Várd meg a döntést, vagy vond vissza az igénylést.",
     "nobody_decides": "Erről az igénylésről most senki nem dönthetne, mert a saját hozzáféréséről senki nem dönt. Előbb szükség van egy másik adminisztrátorra.",
     "not_requestable": "Ez a szerepkör már nem igényelhető.",
-    "request_closed": "Ez az igénylés már lezárult. Töltsd be újra az oldalt, és látod az eredményt."
+    "over": "Ennek az igénylésnek az utolsó napja elmúlt, ezért csak elutasítani lehet.",
+    "request_closed": "Ez az igénylés már lezárult. Töltsd be újra az oldalt, és látod az eredményt.",
+    "self_approval": "A saját hozzáféréséről senki nem dönt. Ezt valaki másnak kell megtennie."
   },
   "application": {
     "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",

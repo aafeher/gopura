@@ -22,6 +22,7 @@ type Engine interface {
 	SetEnabled(ctx context.Context, id string, enabled bool) error
 	FindAccount(ctx context.Context, username, email string) (string, error)
 	SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error)
+	JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
 }
 
 // People is what the jobs need from the database.
@@ -37,11 +38,18 @@ type Applications interface {
 	ApplicationIsSetUp(ctx context.Context, id string, version time.Time, client string, groups map[string]string) error
 }
 
+// Memberships is what the jobs need from the database to pass on who has a role.
+type Memberships interface {
+	Membership(ctx context.Context, personID, roleID string) (store.Membership, error)
+	HasJoined(ctx context.Context, assignmentID string, now time.Time) error
+}
+
 // Start does the jobs in the background until the context ends. Wait returns when the last one has stopped.
 func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Engine) (wait func(), err error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
+	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	return db.Work(ctx, logger, workers)
 }
 
@@ -165,5 +173,41 @@ func (w *applicationWorker) setUp(ctx context.Context, id string) error {
 
 // NextRetry is called by the queue.
 func (w *applicationWorker) NextRetry(job *river.Job[store.ApplicationJob]) time.Time {
+	return time.Now().Add(pauseAfter(job.Attempt))
+}
+
+// membershipWorker puts people into the groups of the roles that they have.
+type membershipWorker struct {
+	river.WorkerDefaults[store.MembershipJob]
+	logger      *slog.Logger
+	memberships Memberships
+	engine      Engine
+}
+
+// Work is called by the queue.
+func (w *membershipWorker) Work(ctx context.Context, job *river.Job[store.MembershipJob]) error {
+	err := w.join(ctx, job.Args)
+	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
+		w.logger.Warn("somebody could not get a role in the sign-in engine. Trying again.",
+			"person", job.Args.PersonID, "role", job.Args.RoleID, "attempt", job.Attempt, "error", err)
+	}
+	return err
+}
+
+func (w *membershipWorker) join(ctx context.Context, wanted store.MembershipJob) error {
+	membership, err := w.memberships.Membership(ctx, wanted.PersonID, wanted.RoleID)
+	if err != nil || membership.AssignmentID == "" {
+		return err
+	}
+	// If the application is not set up yet, this fails and is repeated.
+	role := keycloak.Role{ID: wanted.RoleID, Key: membership.RoleKey}
+	if err := w.engine.JoinRole(ctx, membership.KeycloakUserID, membership.ApplicationKey, role); err != nil {
+		return err
+	}
+	return w.memberships.HasJoined(ctx, membership.AssignmentID, time.Now())
+}
+
+// NextRetry is called by the queue.
+func (w *membershipWorker) NextRetry(job *river.Job[store.MembershipJob]) time.Time {
 	return time.Now().Add(pauseAfter(job.Attempt))
 }

@@ -204,8 +204,8 @@ func TestARequestSaysWhomItWaitsFor(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := ""
-		if got.Decider != nil {
-			name = got.Decider.DisplayName
+		if got.WaitsFor != nil {
+			name = got.WaitsFor.DisplayName
 		}
 		if name != want {
 			t.Errorf("waits for %q, want %q", name, want)
@@ -262,5 +262,329 @@ func TestTheOwnRequestsComeInPagesNewestFirst(t *testing.T) {
 	change(t, db, "insert into access_request (requester_id, subject_id, role_id, reason, valid_until) select $1, $2, id, 'For John', '2027-02-01' from role where key = 'viewer'", admin, other)
 	if page, _, err := s.AccessRequestsOf(t.Context(), other, "", 1); err != nil || page[0].Reason != "For John" {
 		t.Errorf("page = %+v, %v", page, err)
+	}
+}
+
+// asked is a portal with an open request of John for the first role of the wiki. Jane, an administrator, is his manager, and
+// Max has nothing to do with it.
+func asked(t *testing.T) (db storetest.Database, s *Store, jane, john, max, request string) {
+	t.Helper()
+	db, s, jane, john, id := added(t)
+	start(t, s, "max", "engine-3", Person{KeycloakUserID: "engine-max", Username: "max", DisplayName: "Max Other"})
+	max = idOf(t, s, "max")
+	change(t, db, "update person set manager_id = $1 where id = $2", jane, john)
+	request, err := s.AddAccessRequest(t.Context(), reader(t, s, id, john), john, today, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db, s, jane, john, max, request
+}
+
+const state = `select concat_ws(' ', (select string_agg(status, ',' order by id) from access_request), (select count(*) from decision),
+	(select count(*) from assignment), (select count(*) from work_item), (select count(*) from river_job),
+	(select count(*) from audit_event where action in ('request.approved', 'request.rejected', 'access.granted')))`
+
+func TestDecisionsThatAreRefusedChangeNothing(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	decide := func(by string, day time.Time) error {
+		return s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, by, day, begin)
+	}
+	refused := func(name string, err, want error) {
+		t.Helper()
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", name, err, want)
+		}
+		if got := list(t, db, state); got != "pending 0 0 0 0 0" {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	refused("the own request", decide(john, today), access.ErrSelfApproval)
+	refused("somebody else", decide(max, today), ErrNoRequest)
+	refused("after the last day", decide(jane, today.AddDate(0, 0, 31)), access.ErrOver)
+	refused("another request", s.Decide(t.Context(), Decision{RequestID: jane, Approve: true}, jane, today, begin), ErrNoRequest)
+
+	// Not even as an administrator, or as the owner, or as the one who was chosen.
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", john)
+	change(t, db, "update application set owner_id = $1", john)
+	refused("the own request as an administrator and owner", decide(john, today), access.ErrSelfApproval)
+	change(t, db, "update approval_step set approver_kind = 'person', approver_id = $1", john)
+	refused("the own request as the chosen person", decide(john, today), access.ErrSelfApproval)
+	change(t, db, "update access_request set requester_id = $1", max)
+	refused("a request of somebody else for the own access", decide(john, today), access.ErrSelfApproval)
+	change(t, db, "update approval_step set approver_id = $1", max)
+	refused("a request for somebody else", decide(max, today), access.ErrSelfApproval)
+
+	change(t, db, "update application set status = 'retired'")
+	refused("a retired application", decide(jane, today), access.ErrNotRequestable)
+	change(t, db, "update application set status = 'active'")
+	for _, table := range []string{"audit_event", "work_item", "river_job"} {
+		change(t, db, "revoke insert on "+table+" from gopura_app")
+		if err := decide(jane, today); err == nil {
+			t.Errorf("approved without %s", table)
+		}
+		refused("without "+table, nil, nil)
+		change(t, db, "grant insert on "+table+" to gopura_app")
+	}
+	if err := decide(jane, today.AddDate(0, 0, 30)); err != nil {
+		t.Errorf("on the last day: %v", err)
+	}
+}
+
+func TestAnApprovalGivesTheRole(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true, Comment: "Fine for her"}, jane, today, begin); err != nil {
+		t.Fatal(err)
+	}
+	held, err := s.AssignmentsOf(t.Context(), john)
+	if err != nil || len(held) != 1 {
+		t.Fatalf("assignments = %+v, %v", held, err)
+	}
+	if one := held[0]; one.Ready || one.ApplicationName["en"] != "Wiki" || one.RoleName["en"] != "Reader" || one.URL != "https://wiki.test/" ||
+		!one.LastDay.Equal(today.AddDate(0, 0, 30)) || !one.Since.Equal(begin) {
+		t.Errorf("assignment = %+v", one)
+	}
+	entries := list(t, db, `select concat_ws(' ', action, object_id, actor_id, after::text) from audit_event
+		where action like 'request.approved' or action like 'access.%' order by sequence`)
+	for _, part := range []string{"request.approved " + request + " " + jane, ";access.granted " + held[0].ID + " " + jane, `"person_id": "` + john, `"valid_until": "2027-02-03"`} {
+		if !strings.Contains(entries, part) {
+			t.Errorf("log = %s, want %s", entries, part)
+		}
+	}
+	if strings.Contains(entries, "Fine") || strings.Contains(entries, "in_place_of") {
+		t.Errorf("log = %s", entries)
+	}
+	if jobs := list(t, db, "select concat_ws(' ', kind, args->>'person_id', args->>'role_id') from river_job"); jobs != "membership "+john+" "+held[0].RoleID {
+		t.Errorf("jobs = %s", jobs)
+	}
+
+	membership, err := s.Membership(t.Context(), john, held[0].RoleID)
+	if err != nil || membership.AssignmentID != held[0].ID || membership.ApplicationKey != "wiki" || membership.RoleKey != "viewer" || membership.KeycloakUserID == "" {
+		t.Errorf("membership = %+v, %v", membership, err)
+	}
+	if none, err := s.Membership(t.Context(), max, held[0].RoleID); err != nil || none.AssignmentID != "" {
+		t.Errorf("membership of somebody without the role = %+v, %v", none, err)
+	}
+	if err := s.HasJoined(t.Context(), held[0].ID, begin); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.AssignmentsOf(t.Context(), john); err != nil || !held[0].Ready {
+		t.Errorf("after joining: %+v, %v", held, err)
+	}
+	if others, err := s.AssignmentsOf(t.Context(), max); err != nil || len(others) != 0 {
+		t.Errorf("somebody else has %+v, %v", others, err)
+	}
+
+	got, err := s.AccessRequestOf(t.Context(), john, request)
+	if err != nil || got.Status != RequestApproved || got.DecidedBy == nil || got.DecidedBy.ID != jane || got.Comment != "Fine for her" || got.WaitsFor != nil {
+		t.Errorf("request = %+v, %v", got, err)
+	}
+	// Whoever has the role cannot ask for it once more.
+	again := NewAccessRequest{SubjectID: john, RoleID: held[0].RoleID, Reason: "Again", LastDay: today}
+	if _, err := s.AddAccessRequest(t.Context(), again, john, today, begin); !errors.Is(err, ErrAlreadyHeld) {
+		t.Errorf("again: %v", err)
+	}
+	if roles, err := s.RequestableRoles(t.Context(), john); err != nil || roles[0].HeldUntil == nil || !roles[0].HeldUntil.Equal(today.AddDate(0, 0, 30)) {
+		t.Errorf("roles = %+v, %v", roles, err)
+	}
+	// One that was accepted at the same moment does not give it a second time.
+	change(t, db, "insert into access_request (requester_id, subject_id, role_id, reason, valid_until) values ($1, $1, $2, 'Late', $3)", john, held[0].RoleID, today)
+	late := list(t, db, "select id::text from access_request where status = 'pending'")
+	before := list(t, db, state)
+	if err := s.Decide(t.Context(), Decision{RequestID: late, Approve: true}, jane, today, begin); !errors.Is(err, ErrAlreadyHeld) {
+		t.Errorf("a second time: %v", err)
+	}
+	if after := list(t, db, state); after != before {
+		t.Errorf("a second time: %s, before %s", after, before)
+	}
+}
+
+func TestARejectionGivesNothing(t *testing.T) {
+	db, s, jane, john, _, request := asked(t)
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Comment: "Ask Max instead"}, jane, today.AddDate(1, 0, 0), begin); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, state); got != "rejected 1 0 0 0 1" {
+		t.Errorf("state = %s", got)
+	}
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "request.rejected access_request "+request+" "+jane) || strings.Contains(entry, "Max") {
+		t.Errorf("log = %s", entry)
+	}
+	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || got.Comment != "Ask Max instead" || got.Status != RequestRejected {
+		t.Errorf("request = %+v, %v", got, err)
+	}
+	for _, approve := range []bool{true, false} {
+		if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: approve, Comment: "No"}, jane, today, begin); !errors.Is(err, ErrRequestClosed) {
+			t.Errorf("a second decision: %v", err)
+		}
+	}
+}
+
+func TestOnlyOneDecisionCounts(t *testing.T) {
+	db, s, jane, john, _, request := asked(t)
+	results := make([]error, 6)
+	var all sync.WaitGroup
+	for i := range results {
+		all.Go(func() {
+			if i == 0 {
+				results[i] = s.CancelAccessRequest(t.Context(), request, john, begin)
+				return
+			}
+			results[i] = s.Decide(t.Context(), Decision{RequestID: request, Approve: i%2 == 0, Comment: "x"}, jane, today, begin)
+		})
+	}
+	all.Wait()
+	good := 0
+	for _, err := range results {
+		if err == nil {
+			good++
+		} else if !errors.Is(err, ErrRequestClosed) {
+			t.Error(err)
+		}
+	}
+	got := list(t, db, state)
+	if good != 1 || got != "approved 1 1 1 1 2" && got != "rejected 1 0 0 0 1" && got != "cancelled 0 0 0 0 0" {
+		t.Errorf("%d accepted, state %s", good, got)
+	}
+}
+
+func TestWhoSeesWhatToDecide(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	sees := func(id string, administrator bool) string {
+		t.Helper()
+		approvals, err := s.Approvals(t.Context(), id, administrator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(approvals) == 0 {
+			return "nothing"
+		}
+		if approvals[0].InPlaceOf != nil {
+			return "in place of " + approvals[0].InPlaceOf.DisplayName
+		}
+		return approvals[0].Subject.Username
+	}
+	for name, test := range map[string]struct {
+		id            string
+		administrator bool
+		want          string
+	}{
+		"the manager":                            {jane, false, "john"},
+		"the own request":                        {john, true, "nothing"},
+		"somebody else":                          {max, false, "nothing"},
+		"another administrator":                  {max, true, "in place of Jane Doe"},
+		"a manager who is also an administrator": {jane, true, "john"},
+	} {
+		if got := sees(test.id, test.administrator); got != test.want {
+			t.Errorf("%s: %s, want %s", name, got, test.want)
+		}
+	}
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", max)
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, max, today, begin); err != nil {
+		t.Fatal(err)
+	}
+	if entry := list(t, db, "select after->>'in_place_of' from audit_event where action = 'request.approved'"); entry != jane {
+		t.Errorf("the log does not say in whose place: %s", entry)
+	}
+	if got := sees(jane, true); got != "nothing" {
+		t.Errorf("after the decision: %s", got)
+	}
+}
+
+func TestThePortalCannotChangeWhatWasDecided(t *testing.T) {
+	db, s, jane, _, _, request := asked(t)
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+		t.Fatal(err)
+	}
+	conn := storetest.Connect(t, db.App)
+	for _, statement := range []string{
+		"update decision set result = 'reject'", "delete from decision", "update assignment set valid_until = valid_until + 1", "delete from assignment",
+		"update assignment set role_id = role_id", "delete from access_request", "delete from work_item",
+	} {
+		if _, err := conn.Exec(t.Context(), statement); err == nil {
+			t.Errorf("allowed: %s", statement)
+		}
+	}
+}
+
+func TestWhoeverHasLeftDecidesNothing(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	change(t, db, "update application set owner_id = $1", max)
+	waitsFor := func() string {
+		t.Helper()
+		got, err := s.AccessRequestOf(t.Context(), john, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.WaitsFor == nil {
+			return ""
+		}
+		return got.WaitsFor.ID
+	}
+	refused := func(name, by string) {
+		t.Helper()
+		if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, by, today, begin); !errors.Is(err, ErrNoRequest) {
+			t.Errorf("%s decides: %v", name, err)
+		}
+		if approvals, err := s.Approvals(t.Context(), by, false); err != nil || len(approvals) != 0 {
+			t.Errorf("%s sees %+v, %v", name, approvals, err)
+		}
+	}
+	if got := waitsFor(); got != jane {
+		t.Fatalf("waits for %s", got)
+	}
+	// Her own portal role ends with it, so afterwards nobody is an administrator.
+	const leave = "update person set status = 'left', former_status = status where id = $1"
+	change(t, db, leave, jane)
+	change(t, db, "update portal_role set ended_at = now()")
+	refused("a manager who has left", jane)
+	if got := waitsFor(); got != max {
+		t.Errorf("without the manager it waits for %s, want the owner", got)
+	}
+	if approvals, err := s.Approvals(t.Context(), max, false); err != nil || len(approvals) != 1 {
+		t.Errorf("the owner sees %+v, %v", approvals, err)
+	}
+	change(t, db, "update approval_step set approver_kind = 'person', approver_id = $1", jane)
+	refused("a chosen person who has left", jane)
+	if got := waitsFor(); got != max {
+		t.Errorf("without the chosen person it waits for %s, want the owner", got)
+	}
+	change(t, db, leave, max)
+	refused("an owner who has left", max)
+	if got := waitsFor(); got != "" {
+		t.Errorf("without anybody it waits for %s", got)
+	}
+	wanted := reader(t, s, list(t, db, "select id::text from application"), john)
+	if _, err := s.AddAccessRequest(t.Context(), wanted, john, today, begin); !errors.Is(err, access.ErrNobodyDecides) {
+		t.Errorf("a new request that nobody could decide about: %v", err)
+	}
+}
+
+func TestAnApprovalAndADeactivationAtTheSameTime(t *testing.T) {
+	db, s, jane, john, _, _ := asked(t)
+	for range 10 {
+		request := list(t, db, "select id::text from access_request where status = 'pending'")
+		var approved, left error
+		var both sync.WaitGroup
+		both.Go(func() {
+			approved = s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin)
+		})
+		both.Go(func() { left = s.SetActive(t.Context(), john, false, jane, begin) })
+		both.Wait()
+		if left != nil || approved != nil && !errors.Is(approved, ErrRequestClosed) {
+			t.Fatalf("approved: %v, deactivated: %v", approved, left)
+		}
+		want := "cancelled 0"
+		if approved == nil {
+			want = "approved 1"
+		}
+		if got := list(t, db, "select concat_ws(' ', status, (select count(*) from assignment where request_id = q.id)) from access_request q where id = '"+request+"'"); got != want {
+			t.Errorf("request and assignments = %s, want %s", got, want)
+		}
+		// Once more from the beginning.
+		change(t, db, "update assignment set ended_at = now(), end_reason = 'revoked' where ended_at is null")
+		change(t, db, "update person set status = former_status, former_status = null where id = $1", john)
+		if _, err := s.AddAccessRequest(t.Context(), reader(t, s, list(t, db, "select id::text from application"), john), john, today, begin); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

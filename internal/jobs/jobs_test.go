@@ -33,6 +33,22 @@ type fakeEngine struct {
 	lost     error
 	// Set up so far.
 	applications []keycloak.Application
+	joined       []string
+}
+
+func (f *fakeEngine) JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New("it could take forever")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.failures) > 0 {
+		err := f.failures[0]
+		f.failures = f.failures[1:]
+		return err
+	}
+	f.joined = append(f.joined, userID+" "+applicationKey+" "+role.ID+" "+role.Key)
+	return nil
 }
 
 func (f *fakeEngine) SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error) {
@@ -200,6 +216,83 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "engine is down") {
 		t.Errorf("the log does not say why a job failed: %s", &log)
+	}
+}
+
+// Nothing is lost if the engine is down at the moment of an approval.
+func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
+	_, db := opened(t)
+	admin, anna := signedIn(t, db, "admin"), signedIn(t, db, "anna")
+	id, err := db.AddApplication(t.Context(), store.NewApplication{
+		Key: "wiki", ApplicationSettings: store.ApplicationSettings{
+			Name: store.Texts{"en": "Wiki"}, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, SignatureAlgorithm: "ES256",
+		},
+		Roles: []store.NewRole{{Key: "viewer", RoleSettings: store.RoleSettings{
+			Name: store.Texts{"en": "Reader"}, Requestable: true, ApproverKind: access.ApproverPerson, ApproverID: &admin,
+		}}},
+	}, admin, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	application, err := db.Application(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, today := application.Roles[0].ID, access.Today(time.Now(), time.UTC)
+	request, err := db.AddAccessRequest(t.Context(), store.NewAccessRequest{SubjectID: anna, RoleID: role, Reason: "Work", LastDay: today}, anna, today, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Decide(t.Context(), store.Decision{RequestID: request, Approve: true}, admin, today, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	ready := func() bool {
+		held, err := db.AssignmentsOf(t.Context(), anna)
+		if err != nil || len(held) != 1 {
+			t.Fatalf("assignments = %+v, %v", held, err)
+		}
+		return held[0].Ready
+	}
+	if ready() {
+		t.Error("ready before the engine knows it")
+	}
+	var log locked
+	down := errors.New("engine is down")
+	engine := &fakeEngine{failures: []error{down, down, keycloak.ErrNotSetUp}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	wait, err := Start(ctx, slog.New(slog.NewTextHandler(&log, nil)), db, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the role is passed on", ready)
+	cancel()
+	wait()
+	if want := []string{"engine-anna wiki " + role + " viewer"}; !slices.Equal(engine.joined, want) {
+		t.Errorf("joined %v, want %v", engine.joined, want)
+	}
+	if !strings.Contains(log.String(), "engine is down") {
+		t.Errorf("the log does not say why a job failed: %s", &log)
+	}
+}
+
+// fakeMemberships says that nobody has the role.
+type fakeMemberships struct{ t *testing.T }
+
+func (fakeMemberships) Membership(context.Context, string, string) (store.Membership, error) {
+	return store.Membership{KeycloakUserID: "engine-anna", ApplicationKey: "wiki", RoleKey: "viewer"}, nil
+}
+
+func (f fakeMemberships) HasJoined(context.Context, string, time.Time) error {
+	f.t.Error("somebody without the role has joined")
+	return nil
+}
+
+func TestNobodyJoinsWithoutAnAssignment(t *testing.T) {
+	engine := &fakeEngine{}
+	w := &membershipWorker{logger: slog.New(slog.DiscardHandler), memberships: fakeMemberships{t}, engine: engine}
+	if err := w.join(t.Context(), store.MembershipJob{PersonID: "anna", RoleID: "viewer"}); err != nil || len(engine.joined) != 0 {
+		t.Errorf("joined %v, %v", engine.joined, err)
 	}
 }
 

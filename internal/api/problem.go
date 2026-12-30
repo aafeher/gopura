@@ -14,10 +14,13 @@ type Code string
 
 // codeRefused stands for every status without a code of its own.
 const (
+	codeAlreadyHeld        Code = "access.already_held"
 	codeAlreadyRequested   Code = "access.already_requested"
 	codeNobodyDecides      Code = "access.nobody_decides"
 	codeNotRequestable     Code = "access.not_requestable"
+	codeOver               Code = "access.over"
 	codeRequestClosed      Code = "access.request_closed"
+	codeSelfApproval       Code = "access.self_approval"
 	codeApplicationChanged Code = "application.changed"
 	codeKeyTaken           Code = "application.key_taken"
 	codeNotReady           Code = "application.not_ready"
@@ -52,10 +55,13 @@ var codes = []struct {
 	code   Code
 	status int
 }{
+	{codeAlreadyHeld, http.StatusConflict},
 	{codeAlreadyRequested, http.StatusConflict},
 	{codeNobodyDecides, http.StatusConflict},
 	{codeNotRequestable, http.StatusConflict},
+	{codeOver, http.StatusConflict},
 	{codeRequestClosed, http.StatusConflict},
+	{codeSelfApproval, http.StatusForbidden},
 	{codeApplicationChanged, http.StatusConflict},
 	{codeKeyTaken, http.StatusConflict},
 	{codeNotReady, http.StatusConflict},

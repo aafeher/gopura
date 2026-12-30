@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,8 @@ var (
 	ErrNoRequest = errors.New("no such request")
 	// ErrAlreadyRequested means that another request for the same person and role waits for a decision.
 	ErrAlreadyRequested = errors.New("the role is requested already")
+	// ErrAlreadyHeld means that the person has the role now.
+	ErrAlreadyHeld = errors.New("the person has the role already")
 	// ErrRequestClosed means that the request was approved, rejected or cancelled before.
 	ErrRequestClosed = errors.New("the request is closed already")
 )
@@ -24,8 +27,12 @@ var (
 // What a request can be.
 const (
 	RequestPending   = "pending"
+	RequestApproved  = "approved"
+	RequestRejected  = "rejected"
 	RequestCancelled = "cancelled"
 )
+
+const joins = "keycloak_add"
 
 // RequestableRole is a role that people can ask for.
 type RequestableRole struct {
@@ -36,6 +43,8 @@ type RequestableRole struct {
 	Application RequestableApplication
 	// PendingID is the request of this person that waits for a decision. It is empty if there is none.
 	PendingID string
+	// HeldUntil is the last day if the person has the role now, otherwise nil.
+	HeldUntil *time.Time
 }
 
 // RequestableApplication is the application of such a role.
@@ -54,7 +63,7 @@ func (s *Store) RequestableRoles(ctx context.Context, personID string) ([]Reques
 	roles := make([]RequestableRole, len(rows))
 	for i, row := range rows {
 		roles[i] = RequestableRole{
-			ID: row.ID, Name: row.Name, Description: row.Description, MaxDays: row.MaxDays, PendingID: row.PendingID,
+			ID: row.ID, Name: row.Name, Description: row.Description, MaxDays: row.MaxDays, PendingID: row.PendingID, HeldUntil: row.HeldUntil,
 			Application: RequestableApplication{
 				ID: row.ApplicationID, Key: row.ApplicationKey, Name: row.ApplicationName, Description: row.ApplicationDescription, URL: row.ApplicationUrl,
 			},
@@ -70,8 +79,8 @@ type NewAccessRequest struct {
 	LastDay time.Time
 }
 
-// AddAccessRequest saves a request, if the rules allow it, and returns the ID. The errors are ErrNoRole, ErrAlreadyRequested
-// and those of access.Wish.
+// AddAccessRequest saves a request, if the rules allow it, and returns the ID. The errors are ErrNoRole, ErrAlreadyRequested,
+// ErrAlreadyHeld and those of access.Wish.
 func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, requesterID string, today, now time.Time) (string, error) {
 	id := ""
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -84,6 +93,9 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}
 		if err != nil {
 			return err
+		}
+		if role.Held {
+			return ErrAlreadyHeld
 		}
 		if err := (access.Wish{
 			Request: access.Request{
@@ -124,26 +136,33 @@ func approver(id *string, active bool) *access.Person {
 	return &access.Person{ID: *id, Active: active}
 }
 
-// AccessRequest is a request as the people in it see it.
+// AccessRequest is a request with everybody who has to do with it.
 type AccessRequest struct {
-	ID, RequesterID, SubjectID, Reason, Status string
-	RoleID, ApplicationID                      string
-	RoleName, ApplicationName                  Texts
-	LastDay, CreatedAt                         time.Time
+	access.Request
+	ID, Reason, Status        string
+	Subject                   PersonName
+	RoleID, ApplicationID     string
+	RoleName, ApplicationName Texts
+	LastDay, CreatedAt        time.Time
 	// ClosedAt is nil as long as the request waits for a decision.
 	ClosedAt *time.Time
-	// Decider is the person whose decision it waits for. It is nil if it waits for the administrators, or no longer.
-	Decider *PersonName
+	// WaitsFor is the person whose decision it waits for. It is nil if it waits for the administrators, or no longer.
+	WaitsFor *PersonName
+	// DecidedBy is nil as long as nobody has decided. Comment is what that person wrote.
+	DecidedBy *PersonName
+	Comment   string
+	// Retired says that the application is retired by now, so that the request can only be rejected.
+	Retired bool
 }
 
 // AccessRequestsOf returns the requests that somebody has made or that are about them, newest first, and whether there are
 // more. An empty ID begins with the newest one, otherwise the list goes on after that request.
 func (s *Store) AccessRequestsOf(ctx context.Context, personID, after string, most int32) (requests []AccessRequest, more bool, err error) {
-	params := generated.AccessRequestsOfParams{PersonID: personID, Most: most + 1}
+	params := generated.AccessRequestsParams{PersonID: &personID, Most: new(int64(most) + 1)}
 	if after != "" {
 		params.BeforeID = &after
 	}
-	requests, err = s.accessRequests(ctx, params)
+	requests, err = accessRequests(ctx, s.queries, params)
 	if len(requests) > int(most) {
 		requests, more = requests[:most], true
 	}
@@ -152,7 +171,39 @@ func (s *Store) AccessRequestsOf(ctx context.Context, personID, after string, mo
 
 // AccessRequestOf returns one request that somebody has made or that is about them. The error is ErrNoRequest.
 func (s *Store) AccessRequestOf(ctx context.Context, personID, id string) (AccessRequest, error) {
-	requests, err := s.accessRequests(ctx, generated.AccessRequestsOfParams{PersonID: personID, OnlyID: &id, Most: 1})
+	return oneRequest(ctx, s.queries, generated.AccessRequestsParams{PersonID: &personID, OnlyID: &id})
+}
+
+// Approval is a request that somebody may decide about.
+type Approval struct {
+	AccessRequest
+	// InPlaceOf is the person who has to decide, if an administrator would decide in their place. Otherwise it is nil.
+	InPlaceOf *PersonName
+}
+
+// Approvals returns the open requests that somebody may decide about, oldest first.
+func (s *Store) Approvals(ctx context.Context, personID string, administrator bool) ([]Approval, error) {
+	requests, err := accessRequests(ctx, s.queries, generated.AccessRequestsParams{OnlyPending: true})
+	if err != nil {
+		return nil, err
+	}
+	approvals := []Approval{}
+	for _, request := range slices.Backward(requests) {
+		inPlaceOf, err := request.MayDecide(personID, administrator)
+		if err != nil {
+			continue
+		}
+		approval := Approval{AccessRequest: request}
+		if inPlaceOf != "" {
+			approval.InPlaceOf = request.WaitsFor
+		}
+		approvals = append(approvals, approval)
+	}
+	return approvals, nil
+}
+
+func oneRequest(ctx context.Context, queries *generated.Queries, params generated.AccessRequestsParams) (AccessRequest, error) {
+	requests, err := accessRequests(ctx, queries, params)
 	if err == nil && len(requests) == 0 {
 		err = ErrNoRequest
 	}
@@ -162,37 +213,207 @@ func (s *Store) AccessRequestOf(ctx context.Context, personID, id string) (Acces
 	return requests[0], nil
 }
 
-func (s *Store) accessRequests(ctx context.Context, params generated.AccessRequestsOfParams) ([]AccessRequest, error) {
-	rows, err := s.queries.AccessRequestsOf(ctx, params)
+func accessRequests(ctx context.Context, queries *generated.Queries, params generated.AccessRequestsParams) ([]AccessRequest, error) {
+	rows, err := queries.AccessRequests(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("list the requests: %w", err)
 	}
 	requests := make([]AccessRequest, len(rows))
 	for i, row := range rows {
-		requests[i] = AccessRequest{
-			ID: row.ID, RequesterID: row.RequesterID, SubjectID: row.SubjectID, Reason: row.Reason, Status: row.Status,
-			RoleID: row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
+		request := AccessRequest{
+			Request: access.Request{
+				RequesterID: row.RequesterID, SubjectID: row.SubjectID, ApproverKind: row.ApproverKind,
+				Manager: approver(row.ManagerID, row.ManagerActive), Owner: approver(row.OwnerID, row.OwnerActive),
+				Chosen: approver(row.ChosenID, row.ChosenActive),
+			},
+			ID: row.ID, Reason: row.Reason, Status: row.Status,
+			Subject: PersonName{ID: row.SubjectID, DisplayName: row.SubjectName, Username: row.SubjectUsername},
+			RoleID:  row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			LastDay: row.ValidUntil, CreatedAt: row.CreatedAt, ClosedAt: row.ClosedAt,
+			DecidedBy: personName(row.DecidedByID, row.DecidedByName, row.DecidedByUsername), Retired: row.ApplicationStatus != ApplicationActive,
 		}
-		if row.Status != RequestPending {
-			continue
+		if row.Comment != nil {
+			request.Comment = *row.Comment
 		}
-		decider := access.Request{
-			RequesterID: row.RequesterID, SubjectID: row.SubjectID, ApproverKind: row.ApproverKind,
-			Manager: approver(row.ManagerID, row.ManagerActive), Owner: approver(row.OwnerID, row.OwnerActive),
-			Chosen: approver(row.ChosenID, row.ChosenActive),
-		}.Decider()
-		for _, one := range []struct{ id, name, username *string }{
-			{row.ManagerID, row.ManagerName, row.ManagerUsername},
-			{row.OwnerID, row.OwnerName, row.OwnerUsername},
-			{row.ChosenID, row.ChosenName, row.ChosenUsername},
-		} {
-			if one.id != nil && *one.id == decider {
-				requests[i].Decider = &PersonName{ID: *one.id, DisplayName: *one.name, Username: *one.username}
+		if row.Status == RequestPending {
+			decider := request.Decider()
+			for _, one := range []*PersonName{
+				personName(row.ManagerID, row.ManagerName, row.ManagerUsername),
+				personName(row.OwnerID, row.OwnerName, row.OwnerUsername),
+				personName(row.ChosenID, row.ChosenName, row.ChosenUsername),
+			} {
+				if one != nil && one.ID == decider {
+					request.WaitsFor = one
+				}
 			}
 		}
+		requests[i] = request
 	}
 	return requests, nil
+}
+
+func personName(id, name, username *string) *PersonName {
+	if id == nil {
+		return nil
+	}
+	return &PersonName{ID: *id, DisplayName: *name, Username: *username}
+}
+
+// Decision is what somebody decides about a request.
+type Decision struct {
+	RequestID string
+	Approve   bool
+	Comment   string
+}
+
+// Decide approves or rejects a request. An approval gives the person the role: the assignment, the entries in the log and the
+// job that passes it on belong together. The errors are ErrNoRequest, also for somebody who has nothing to decide there,
+// ErrRequestClosed, ErrAlreadyHeld, access.ErrSelfApproval, access.ErrNotRequestable if the application is retired by now,
+// and access.ErrOver.
+func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, today, now time.Time) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		queries := s.queries.WithTx(tx)
+		// Another decision, or whoever takes the request back, waits.
+		if _, err := queries.LockAccessRequest(ctx, wanted.RequestID); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoRequest
+		} else if err != nil {
+			return err
+		}
+		administrator, err := queries.IsAdministrator(ctx, actorID)
+		if err != nil {
+			return err
+		}
+		request, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &wanted.RequestID})
+		if err != nil {
+			return err
+		}
+		inPlaceOf, err := request.MayDecide(actorID, administrator)
+		switch {
+		case errors.Is(err, access.ErrNotApprover):
+			return ErrNoRequest
+		case err != nil:
+			return err
+		case request.Status != RequestPending:
+			return ErrRequestClosed
+		}
+		entry := event{
+			at: now, actorID: &actorID, action: "request.rejected", objectType: "access_request", objectID: request.ID,
+			after: map[string]any{"subject_id": request.SubjectID, "role_id": request.RoleID},
+		}
+		if inPlaceOf != "" {
+			entry.after["in_place_of"] = inPlaceOf
+		}
+		result, status := "reject", RequestRejected
+		if wanted.Approve {
+			result, status, entry.action = "approve", RequestApproved, "request.approved"
+		}
+		if err := queries.AddDecision(ctx, generated.AddDecisionParams{
+			RequestID: request.ID, ApproverID: actorID, Result: result, Comment: wanted.Comment, Now: now,
+		}); err != nil {
+			return err
+		}
+		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: request.ID, Status: status, Now: now}); err != nil {
+			return err
+		}
+		if err := addEvent(ctx, queries, entry); err != nil || !wanted.Approve {
+			return err
+		}
+		return s.assign(ctx, tx, request, actorID, today, now)
+	})
+	if violates(err, "assignment_active") {
+		return ErrAlreadyHeld
+	}
+	if err != nil {
+		return fmt.Errorf("decide about a request: %w", err)
+	}
+	return nil
+}
+
+// assign gives somebody what was approved.
+func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, actorID string, today, now time.Time) error {
+	if request.Retired {
+		return access.ErrNotRequestable
+	}
+	if request.LastDay.Before(today) {
+		return access.ErrOver
+	}
+	queries := s.queries.WithTx(tx)
+	id, err := queries.AddAssignment(ctx, generated.AddAssignmentParams{
+		PersonID: request.SubjectID, RoleID: request.RoleID, RequestID: request.ID, ValidUntil: request.LastDay, Now: now,
+	})
+	if err != nil {
+		return err
+	}
+	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: id, Kind: joins, Now: now}); err != nil {
+		return err
+	}
+	if err := addEvent(ctx, queries, event{
+		at: now, actorID: &actorID, action: "access.granted", objectType: "assignment", objectID: id,
+		after: map[string]any{
+			"person_id": request.SubjectID, "role_id": request.RoleID, "request_id": request.ID, "valid_until": request.LastDay.Format(time.DateOnly),
+		},
+	}); err != nil {
+		return err
+	}
+	return s.addJob(ctx, tx, MembershipJob{PersonID: request.SubjectID, RoleID: request.RoleID})
+}
+
+// Assignment is a role that somebody has.
+type Assignment struct {
+	ID, RoleID, ApplicationID string
+	RoleName, ApplicationName Texts
+	URL                       string
+	Since, LastDay            time.Time
+	// Ready says whether the sign-in engine knows it, so that the application lets the person in.
+	Ready bool
+	// Retired says that nobody gets into the application any more.
+	Retired bool
+}
+
+// AssignmentsOf returns the roles that somebody has now, by application.
+func (s *Store) AssignmentsOf(ctx context.Context, personID string) ([]Assignment, error) {
+	rows, err := s.queries.AssignmentsOf(ctx, personID)
+	if err != nil {
+		return nil, fmt.Errorf("list the access of a person: %w", err)
+	}
+	assignments := make([]Assignment, len(rows))
+	for i, row := range rows {
+		assignments[i] = Assignment{
+			ID: row.ID, RoleID: row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
+			URL: row.ApplicationUrl, Since: row.ValidFrom, LastDay: row.ValidUntil, Ready: row.Ready,
+			Retired: row.ApplicationStatus != ApplicationActive,
+		}
+	}
+	return assignments, nil
+}
+
+// Membership is what the sign-in engine should know about a person and a role.
+type Membership struct {
+	KeycloakUserID, ApplicationKey, RoleKey string
+	// AssignmentID is empty if the person does not have the role.
+	AssignmentID string
+}
+
+// Membership returns whether somebody has a role now.
+func (s *Store) Membership(ctx context.Context, personID, roleID string) (Membership, error) {
+	row, err := s.queries.Membership(ctx, generated.MembershipParams{PersonID: personID, RoleID: roleID})
+	if err != nil {
+		return Membership{}, fmt.Errorf("read whether somebody has a role: %w", err)
+	}
+	membership := Membership{KeycloakUserID: row.KeycloakUserID, ApplicationKey: row.ApplicationKey, RoleKey: row.RoleKey}
+	if row.AssignmentID != nil {
+		membership.AssignmentID = *row.AssignmentID
+	}
+	return membership, nil
+}
+
+// HasJoined notes that the sign-in engine knows an assignment.
+func (s *Store) HasJoined(ctx context.Context, assignmentID string, now time.Time) error {
+	err := s.queries.FinishWorkItem(ctx, generated.FinishWorkItemParams{AssignmentID: assignmentID, Kind: joins, Now: now})
+	if err != nil {
+		return fmt.Errorf("note that somebody has a role: %w", err)
+	}
+	return nil
 }
 
 // CancelAccessRequest takes a request back, as long as nobody has decided about it. Only whoever has made it can do that.
