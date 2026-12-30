@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +47,10 @@ func (f *fakeEngine) SetUpApplication(ctx context.Context, application keycloak.
 		return "", nil, err
 	}
 	f.applications = append(f.applications, application)
+	if meantime := f.meantime; meantime != nil {
+		f.meantime = nil
+		meantime()
+	}
 	groups = map[string]string{}
 	for _, role := range application.Roles {
 		groups[role.ID] = "group-" + role.Key
@@ -149,8 +154,10 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	admin := signedIn(t, db, "admin")
 	texts := store.Texts{"en": "Wiki"}
 	id, err := db.AddApplication(t.Context(), store.NewApplication{
-		Key: "wiki", Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true,
-		SignatureAlgorithm: "ES256", Roles: []store.NewRole{{Key: "viewer", Name: texts}, {Key: "editor", Name: texts}},
+		Key: "wiki", ApplicationSettings: store.ApplicationSettings{
+			Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
+		},
+		Roles: []store.NewRole{{Key: "viewer", Name: texts}, {Key: "editor", Name: texts}},
 	}, admin, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +185,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	cancel()
 	wait()
 	want := []keycloak.Application{{
-		ID: id, Key: "wiki", URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
+		ID: id, Key: "wiki", Enabled: true, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		Roles: []keycloak.Role{{ID: before.Roles[0].ID, Key: "viewer"}, {ID: before.Roles[1].ID, Key: "editor"}},
 	}}
 	if !reflect.DeepEqual(engine.applications, want) {
@@ -351,5 +358,59 @@ func TestThePausesStayShort(t *testing.T) {
 	next := (&accountWorker{}).NextRetry(&river.Job[store.AccountJob]{JobRow: &rivertype.JobRow{Attempt: 10}})
 	if pause := time.Until(next); pause < longestPause-time.Minute || pause > longestPause {
 		t.Errorf("the queue waits %s after the tenth attempt, want %s", pause, longestPause)
+	}
+}
+
+// fakeApplications holds one application.
+type fakeApplications struct {
+	application store.ApplicationDetail
+	noted       []time.Time
+	uncertain   bool
+	err         error
+}
+
+func (f *fakeApplications) Application(context.Context, string) (store.ApplicationDetail, error) {
+	return f.application, nil
+}
+
+func (f *fakeApplications) ApplicationIsUncertain(ctx context.Context, _ string) error {
+	f.uncertain = ctx.Err() == nil
+	return nil
+}
+
+func (f *fakeApplications) ApplicationIsSetUp(_ context.Context, _ string, version time.Time, _ string, _ map[string]string) error {
+	f.noted = append(f.noted, version)
+	return f.err
+}
+
+// Somebody retired the application while this job was setting it up, and the job for that was faster.
+func TestTheNewestVersionOfAnApplicationWins(t *testing.T) {
+	first, second := time.Unix(1, 0), time.Unix(2, 0)
+	with := func(status string, version time.Time) store.ApplicationDetail {
+		return store.ApplicationDetail{ApplicationEntry: store.ApplicationEntry{ID: "one", Key: "wiki", Status: status}, Version: version}
+	}
+	applications := &fakeApplications{application: with("active", first)}
+	engine := &fakeEngine{meantime: func() { applications.application = with("retired", second) }}
+	w := &applicationWorker{logger: slog.New(slog.DiscardHandler), applications: applications, engine: engine}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := w.setUp(ctx, "one"); err != nil {
+		t.Fatal(err)
+	}
+	if got := engine.applications; len(got) != 2 || !got[0].Enabled || got[1].Enabled {
+		t.Errorf("the engine got %+v, want it disabled in the end", got)
+	}
+	if !slices.Equal(applications.noted, []time.Time{first, second}) {
+		t.Errorf("noted = %v", applications.noted)
+	}
+	applications.err = errors.New("the database is down")
+	if err := w.setUp(ctx, "one"); !errors.Is(err, applications.err) {
+		t.Errorf("without the database: %v", err)
+	}
+	// It stopped halfway, because its time was up. Another job may have noted a version that is overwritten by now.
+	cancel()
+	engine.failures = []error{context.Canceled}
+	if err := w.setUp(ctx, "one"); !errors.Is(err, context.Canceled) || !applications.uncertain {
+		t.Errorf("%v, uncertain: %v", err, applications.uncertain)
 	}
 }

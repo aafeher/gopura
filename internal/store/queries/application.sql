@@ -13,26 +13,55 @@ values (@application_id, @key, @name, @description, @now, @now)
 returning id;
 
 -- name: Applications :many
-select a.id, a.key, a.name, a.url, a.status,
-  (a.keycloak_client_id is not null and not exists (
-    select from role r where r.application_id = a.id and r.keycloak_group_id is null
-  ))::boolean as ready
-from application a
-order by a.key;
+select id, key, name, url, status, coalesce(keycloak_version = updated_at, false)::boolean as ready
+from application
+order by key;
 
 -- name: ApplicationByID :one
 select a.id, a.key, a.name, a.description, a.url, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
-  a.keycloak_client_id, a.owner_id, p.display_name as owner_name, p.username as owner_username
+  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username
 from application a left join person p on p.id = a.owner_id
 where a.id = @id;
 
 -- name: RolesOfApplication :many
 -- In the order in which they were added.
-select id, key, name, description, keycloak_group_id from role where application_id = @application_id order by id;
+select id, key, name, description from role where application_id = @application_id order by id;
+
+-- name: LockApplication :one
+-- Its roles too: whoever changes one locks the application first.
+select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, updated_at
+from application where id = @id
+for update;
+
+-- name: EditApplication :exec
+update application set name = @name, description = @description, url = @url, owner_id = sqlc.narg(owner_id),
+  redirect_uris = @redirect_uris, pkce = @pkce, signature_algorithm = @signature_algorithm,
+  updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id;
+
+-- name: SetApplicationStatus :exec
+update application set status = @status, updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
+
+-- name: TouchApplication :exec
+-- A change of a role is a new version of its application.
+update application set updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
+
+-- name: RoleOfApplication :one
+select name, description from role where id = @id and application_id = @application_id;
+
+-- name: EditRole :exec
+update role set name = @name, description = @description, updated_at = greatest(@now, updated_at + interval '1 microsecond')
+where id = @id;
 
 -- name: NoteClient :exec
 -- Nobody has edited anything, so the version stays.
-update application set keycloak_client_id = @keycloak_client_id::text where id = @id;
+update application set keycloak_client_id = @keycloak_client_id::text, keycloak_version = @version::timestamptz where id = @id;
+
+-- name: ForgetVersion :exec
+update application set keycloak_version = null where id = @id;
 
 -- name: NoteGroup :exec
 update role set keycloak_group_id = @keycloak_group_id::text where id = @id;
+
+-- name: ApplicationIDs :many
+select id from application order by key;

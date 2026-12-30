@@ -12,8 +12,10 @@ import (
 
 func wiki() NewApplication {
 	return NewApplication{
-		Key: "wiki", Name: Texts{"en": "Wiki", "hu": "Tudástár"}, Description: Texts{"en": "What we know"}, URL: "https://wiki.test/",
-		RedirectURIs: []string{"https://wiki.test/b", "https://wiki.test/a"}, PKCE: true, SignatureAlgorithm: "ES256",
+		Key: "wiki", ApplicationSettings: ApplicationSettings{
+			Name: Texts{"en": "Wiki", "hu": "Tudástár"}, Description: Texts{"en": "What we know"}, URL: "https://wiki.test/",
+			RedirectURIs: []string{"https://wiki.test/b", "https://wiki.test/a"}, PKCE: true, SignatureAlgorithm: "ES256",
+		},
 		Roles: []NewRole{{Key: "viewer", Name: Texts{"en": "Reader"}, Description: Texts{"en": "Reads"}}, {Key: "editor", Name: Texts{"en": "Writer"}}},
 	}
 }
@@ -56,24 +58,296 @@ func TestAnApplicationComesWithItsRolesItsLogAndItsJob(t *testing.T) {
 		t.Errorf("jobs = %s", jobs)
 	}
 
-	// Set up only when the engine knows every role too.
 	ready := func() bool {
 		all, err := s.Applications(t.Context())
-		one, again := s.Application(t.Context(), id)
-		if err != nil || again != nil || len(all) != 1 || all[0].Ready != one.Ready || !reflect.DeepEqual(all[0].Name, wanted.Name) {
-			t.Fatalf("list = %+v, %v, one = %+v, %v", all, err, one, again)
+		one := applicationOf(t, s, id)
+		if err != nil || len(all) != 1 || all[0].Ready != one.Ready || !reflect.DeepEqual(all[0].Name, wanted.Name) {
+			t.Fatalf("list = %+v, %v, one = %+v", all, err, one)
 		}
 		return one.Ready
 	}
 	if ready() {
 		t.Error("ready before the engine knows it")
 	}
-	if err := s.ApplicationIsSetUp(t.Context(), id, "client", map[string]string{got.Roles[0].ID: "g1"}); err != nil || ready() {
-		t.Errorf("ready without the second group, %v", err)
+	isSetUp(t, s, id, got.Version.Add(-time.Second))
+	if ready() {
+		t.Error("ready, but the engine has an earlier version")
 	}
-	if err := s.ApplicationIsSetUp(t.Context(), id, "client", map[string]string{got.Roles[1].ID: "g2"}); err != nil || !ready() {
-		t.Errorf("not ready with both groups, %v", err)
+	isSetUp(t, s, id, got.Version)
+	if !ready() || !applicationOf(t, s, id).Version.Equal(got.Version) {
+		t.Error("not ready with this version, or it is another one by now")
 	}
+}
+
+func applicationOf(t *testing.T, s *Store, id string) ApplicationDetail {
+	t.Helper()
+	application, err := s.Application(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return application
+}
+
+// isSetUp notes that the engine has this version, with a group for every role.
+func isSetUp(t *testing.T, s *Store, id string, version time.Time) {
+	t.Helper()
+	groups := map[string]string{}
+	for _, role := range applicationOf(t, s, id).Roles {
+		groups[role.ID] = "group-" + role.ID
+	}
+	if err := s.ApplicationIsSetUp(t.Context(), id, version, "client-"+id, groups); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// added is a portal with one application, which the engine has already.
+func added(t *testing.T) (db storetest.Database, s *Store, admin, other, id string) {
+	t.Helper()
+	db, s, admin, other = staffed(t)
+	id, err := s.AddApplication(t.Context(), wiki(), admin, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	isSetUp(t, s, id, begin)
+	if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "delete from river_job"); err != nil {
+		t.Fatal(err)
+	}
+	return db, s, admin, other, id
+}
+
+const lastEntry = `select concat_ws(' ', action, object_type, object_id, actor_id, before::text, after::text) from audit_event order by sequence desc limit 1`
+
+func TestEditAnApplication(t *testing.T) {
+	db, s, admin, other, id := added(t)
+	seen := applicationOf(t, s, id)
+	entries := list(t, db, "select count(*)::text from audit_event")
+
+	// Nothing is new.
+	if err := s.EditApplication(t.Context(), id, seen.Version, wiki().ApplicationSettings, admin, begin); err != nil {
+		t.Fatal(err)
+	}
+	if now := applicationOf(t, s, id); !now.Version.Equal(seen.Version) || !now.Ready || list(t, db, jobsForApplications) != "" ||
+		list(t, db, "select count(*)::text from audit_event") != entries {
+		t.Errorf("a change without a difference did something: %+v", now)
+	}
+
+	wanted := ApplicationSettings{
+		Name: Texts{"en": "Handbook"}, URL: "https://book.test/", OwnerID: &other, RedirectURIs: []string{"https://book.test/in"}, SignatureAlgorithm: "RS256",
+	}
+	if err := s.EditApplication(t.Context(), id, seen.Version, wanted, admin, begin); err != nil {
+		t.Fatal(err)
+	}
+	got := applicationOf(t, s, id)
+	want := seen
+	want.Name, want.Description, want.URL, want.RedirectURIs = wanted.Name, Texts{}, wanted.URL, wanted.RedirectURIs
+	want.PKCE, want.SignatureAlgorithm, want.Owner, want.Version, want.Ready = false, "RS256", got.Owner, got.Version, false
+	if !reflect.DeepEqual(got, want) || got.Owner == nil || got.Owner.ID != other || !got.Version.After(seen.Version) {
+		t.Errorf("application = %+v, want %+v", got, want)
+	}
+	if jobs := list(t, db, jobsForApplications); jobs != "application "+id {
+		t.Errorf("jobs = %s", jobs)
+	}
+	entry := list(t, db, lastEntry)
+	for _, part := range []string{
+		"application.changed application " + id + " " + admin, `"url": "https://wiki.test/"`, `"url": "https://book.test/"`, `"owner_id": null`,
+		`"owner_id": "` + other + `"`, `"pkce": true`, `"pkce": false`, `"RS256"`, `"https://wiki.test/a"`, `"https://book.test/in"`, `"fields": ["name", "description"]`,
+	} {
+		if !strings.Contains(entry, part) {
+			t.Errorf("log = %s, want it to contain %s", entry, part)
+		}
+	}
+	if strings.Contains(entry, "Handbook") {
+		t.Errorf("the log contains a text that somebody wrote: %s", entry)
+	}
+
+	// Somebody else has seen the version before.
+	if err := s.EditApplication(t.Context(), id, seen.Version, wiki().ApplicationSettings, admin, begin); !errors.Is(err, ErrApplicationChanged) {
+		t.Errorf("a change of an earlier version: %v, want ErrApplicationChanged", err)
+	}
+	// An owner who has left stays, but nobody can choose them.
+	if err := s.SetActive(t.Context(), other, false, admin, begin); err != nil {
+		t.Fatal(err)
+	}
+	wanted.PKCE = true
+	if err := s.EditApplication(t.Context(), id, got.Version, wanted, admin, begin); err != nil {
+		t.Errorf("with an owner who has left in the meantime: %v", err)
+	}
+	wanted.OwnerID = nil
+	if err := s.EditApplication(t.Context(), id, applicationOf(t, s, id).Version, wanted, admin, begin); err != nil || applicationOf(t, s, id).Owner != nil {
+		t.Errorf("without an owner: %v", err)
+	}
+	wanted.OwnerID = &other
+	if err := s.EditApplication(t.Context(), id, applicationOf(t, s, id).Version, wanted, admin, begin); !errors.Is(err, ErrNoOwner) {
+		t.Errorf("an owner who has left: %v, want ErrNoOwner", err)
+	}
+}
+
+func TestRetireAnApplication(t *testing.T) {
+	db, s, admin, _, id := added(t)
+	for i, step := range []struct {
+		active         bool
+		status, action string
+	}{{false, "retired", "application.retired"}, {true, "active", "application.reinstated"}} {
+		before := applicationOf(t, s, id)
+		for range 2 { // The second click does nothing.
+			if err := s.SetApplicationActive(t.Context(), id, step.active, admin, begin); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := applicationOf(t, s, id)
+		if got.Status != step.status || got.Ready || !got.Version.After(before.Version) || !reflect.DeepEqual(got.Roles, before.Roles) {
+			t.Errorf("application = %+v", got)
+		}
+		if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, step.action+" application "+id+" "+admin) || !strings.Contains(entry, `"status": "`+step.status+`"`) {
+			t.Errorf("log = %s", entry)
+		}
+		if jobs := strings.Count(list(t, db, jobsForApplications), "application "+id); jobs != i+1 {
+			t.Errorf("%d jobs, want %d", jobs, i+1)
+		}
+	}
+}
+
+func TestAddAndEditARole(t *testing.T) {
+	db, s, admin, _, id := added(t)
+	seen := applicationOf(t, s, id)
+	if err := s.AddRole(t.Context(), id, NewRole{Key: "Viewer", Name: Texts{"en": "x"}}, admin, begin); !errors.Is(err, ErrKeyTaken) {
+		t.Errorf("a key that differs only in its case: %v, want ErrKeyTaken", err)
+	}
+	if now := applicationOf(t, s, id); !reflect.DeepEqual(now, seen) || list(t, db, jobsForApplications) != "" {
+		t.Errorf("a refused role changed something: %+v", now)
+	}
+	if err := s.AddRole(t.Context(), id, NewRole{Key: "boss", Name: Texts{"en": "Boss"}}, admin, begin); err != nil {
+		t.Fatal(err)
+	}
+	got := applicationOf(t, s, id)
+	if len(got.Roles) != 3 || got.Roles[2].Key != "boss" || got.Ready || !got.Version.After(seen.Version) || list(t, db, jobsForApplications) != "application "+id {
+		t.Errorf("application = %+v", got)
+	}
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "role.added role "+got.Roles[2].ID+" "+admin) || !strings.Contains(entry, id) {
+		t.Errorf("log = %s", entry)
+	}
+
+	role := got.Roles[0]
+	edit := func(role string, version time.Time) error {
+		return s.EditRole(t.Context(), id, role, version, Texts{"en": "Guest"}, nil, admin, begin)
+	}
+	if err := edit(role.ID, seen.Version); !errors.Is(err, ErrApplicationChanged) {
+		t.Errorf("a change of an earlier version: %v, want ErrApplicationChanged", err)
+	}
+	if err := edit(role.ID, got.Version); err != nil {
+		t.Fatal(err)
+	}
+	after := applicationOf(t, s, id)
+	want := Role{ID: role.ID, Key: "viewer", Name: Texts{"en": "Guest"}, Description: Texts{}}
+	if !reflect.DeepEqual(after.Roles[0], want) || !reflect.DeepEqual(after.Roles[1:], got.Roles[1:]) || !after.Version.After(got.Version) {
+		t.Errorf("roles = %+v", after.Roles)
+	}
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "role.changed role "+role.ID+" "+admin) ||
+		!strings.Contains(entry, `"fields": ["name", "description"]`) || strings.Contains(entry, "Guest") {
+		t.Errorf("log = %s", entry)
+	}
+	if err := edit(role.ID, after.Version); err != nil || !applicationOf(t, s, id).Version.Equal(after.Version) {
+		t.Errorf("a change without a difference made a new version, %v", err)
+	}
+
+	// The role of another application.
+	other := wiki()
+	other.Key = "shop"
+	shop, err := s.AddApplication(t.Context(), other, admin, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit(applicationOf(t, s, shop).Roles[0].ID, after.Version); !errors.Is(err, ErrNoRole) {
+		t.Errorf("the role of another application: %v, want ErrNoRole", err)
+	}
+}
+
+func TestTheLogKnowsWhoAskedForAClientSecret(t *testing.T) {
+	db, s, admin, _, id := added(t)
+	for renew, action := range map[bool]string{false: "application.secret_shown", true: "application.secret_renewed"} {
+		if err := s.NoteClientSecret(t.Context(), id, renew, admin, begin); err != nil {
+			t.Fatal(err)
+		}
+		if entry := list(t, db, lastEntry); entry != action+" application "+id+" "+admin {
+			t.Errorf("log = %s, want only %s", entry, action)
+		}
+	}
+	if list(t, db, jobsForApplications) != "" || !applicationOf(t, s, id).Ready {
+		t.Error("the application is another one")
+	}
+	if err := s.ApplicationIsUncertain(t.Context(), id); err != nil || applicationOf(t, s, id).Ready {
+		t.Errorf("ready, but nobody knows what the engine has, %v", err)
+	}
+}
+
+func TestNothingChangesInAnApplicationThatDoesNotExist(t *testing.T) {
+	_, s, admin, _ := staffed(t)
+	const nobody = "0194d3a0-0000-7000-8000-000000000000"
+	for name, err := range map[string]error{
+		"edit":     s.EditApplication(t.Context(), nobody, begin, wiki().ApplicationSettings, admin, begin),
+		"retire":   s.SetApplicationActive(t.Context(), nobody, false, admin, begin),
+		"add role": s.AddRole(t.Context(), nobody, NewRole{Key: "x", Name: Texts{"en": "x"}}, admin, begin),
+		"role":     s.EditRole(t.Context(), nobody, nobody, begin, Texts{"en": "x"}, nil, admin, begin),
+		"secret":   s.NoteClientSecret(t.Context(), nobody, false, admin, begin),
+	} {
+		if !errors.Is(err, ErrNoApplication) {
+			t.Errorf("%s: %v, want ErrNoApplication", name, err)
+		}
+	}
+}
+
+func TestAChangeWithoutTheLogOrTheJobIsNone(t *testing.T) {
+	for _, table := range []string{"audit_event", "river_job"} {
+		db, s, admin, _, id := added(t)
+		if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "revoke insert on "+table+" from gopura_app"); err != nil {
+			t.Fatal(err)
+		}
+		before := applicationOf(t, s, id)
+		wanted := wiki().ApplicationSettings
+		wanted.PKCE = false
+		for name, err := range map[string]error{
+			"edit":     s.EditApplication(t.Context(), id, before.Version, wanted, admin, begin),
+			"retire":   s.SetApplicationActive(t.Context(), id, false, admin, begin),
+			"add role": s.AddRole(t.Context(), id, NewRole{Key: "x", Name: Texts{"en": "x"}}, admin, begin),
+			"role":     s.EditRole(t.Context(), id, before.Roles[0].ID, before.Version, Texts{"en": "x"}, nil, admin, begin),
+		} {
+			if err == nil {
+				t.Errorf("%s without %s: no error", name, table)
+			}
+		}
+		if after := applicationOf(t, s, id); !reflect.DeepEqual(after, before) {
+			t.Errorf("without %s: %+v, want %+v", table, after, before)
+		}
+	}
+}
+
+func TestEveryApplicationIsCheckedOnce(t *testing.T) {
+	db, s, admin, _, id := added(t)
+	other := wiki()
+	other.Key = "shop"
+	shop, err := s.AddApplication(t.Context(), other, admin, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "delete from river_job"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		if err := s.CheckApplications(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		jobs := list(t, db, jobsForApplications)
+		if strings.Count(jobs, id) != want || strings.Count(jobs, shop) != want {
+			t.Errorf("jobs = %s, want %d for each application", jobs, want)
+		}
+	}
+	check(1)
+	check(1) // The portal starts again, and the engine is still down.
+	if _, err := storetest.Connect(t, db.Owner).Exec(t.Context(), "update river_job set state = 'completed', finalized_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	check(2)
 }
 
 func TestApplicationsThatCannotBeAdded(t *testing.T) {

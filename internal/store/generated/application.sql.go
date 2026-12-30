@@ -76,7 +76,7 @@ func (q *Queries) AddRole(ctx context.Context, arg AddRoleParams) (string, error
 
 const applicationByID = `-- name: ApplicationByID :one
 select a.id, a.key, a.name, a.description, a.url, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
-  a.keycloak_client_id, a.owner_id, p.display_name as owner_name, p.username as owner_username
+  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username
 from application a left join person p on p.id = a.owner_id
 where a.id = $1
 `
@@ -92,7 +92,7 @@ type ApplicationByIDRow struct {
 	Pkce               bool
 	SignatureAlgorithm string
 	UpdatedAt          time.Time
-	KeycloakClientID   *string
+	Ready              bool
 	OwnerID            *string
 	OwnerName          *string
 	OwnerUsername      *string
@@ -112,7 +112,7 @@ func (q *Queries) ApplicationByID(ctx context.Context, id string) (ApplicationBy
 		&i.Pkce,
 		&i.SignatureAlgorithm,
 		&i.UpdatedAt,
-		&i.KeycloakClientID,
+		&i.Ready,
 		&i.OwnerID,
 		&i.OwnerName,
 		&i.OwnerUsername,
@@ -120,13 +120,34 @@ func (q *Queries) ApplicationByID(ctx context.Context, id string) (ApplicationBy
 	return i, err
 }
 
+const applicationIDs = `-- name: ApplicationIDs :many
+select id from application order by key
+`
+
+func (q *Queries) ApplicationIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, applicationIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const applications = `-- name: Applications :many
-select a.id, a.key, a.name, a.url, a.status,
-  (a.keycloak_client_id is not null and not exists (
-    select from role r where r.application_id = a.id and r.keycloak_group_id is null
-  ))::boolean as ready
-from application a
-order by a.key
+select id, key, name, url, status, coalesce(keycloak_version = updated_at, false)::boolean as ready
+from application
+order by key
 `
 
 type ApplicationsRow struct {
@@ -165,18 +186,120 @@ func (q *Queries) Applications(ctx context.Context) ([]ApplicationsRow, error) {
 	return items, nil
 }
 
+const editApplication = `-- name: EditApplication :exec
+update application set name = $1, description = $2, url = $3, owner_id = $4,
+  redirect_uris = $5, pkce = $6, signature_algorithm = $7,
+  updated_at = greatest($8, updated_at + interval '1 microsecond')
+where id = $9
+`
+
+type EditApplicationParams struct {
+	Name               map[string]string
+	Description        map[string]string
+	Url                string
+	OwnerID            *string
+	RedirectUris       []string
+	Pkce               bool
+	SignatureAlgorithm string
+	Now                time.Time
+	ID                 string
+}
+
+func (q *Queries) EditApplication(ctx context.Context, arg EditApplicationParams) error {
+	_, err := q.db.Exec(ctx, editApplication,
+		arg.Name,
+		arg.Description,
+		arg.Url,
+		arg.OwnerID,
+		arg.RedirectUris,
+		arg.Pkce,
+		arg.SignatureAlgorithm,
+		arg.Now,
+		arg.ID,
+	)
+	return err
+}
+
+const editRole = `-- name: EditRole :exec
+update role set name = $1, description = $2, updated_at = greatest($3, updated_at + interval '1 microsecond')
+where id = $4
+`
+
+type EditRoleParams struct {
+	Name        map[string]string
+	Description map[string]string
+	Now         time.Time
+	ID          string
+}
+
+func (q *Queries) EditRole(ctx context.Context, arg EditRoleParams) error {
+	_, err := q.db.Exec(ctx, editRole,
+		arg.Name,
+		arg.Description,
+		arg.Now,
+		arg.ID,
+	)
+	return err
+}
+
+const forgetVersion = `-- name: ForgetVersion :exec
+update application set keycloak_version = null where id = $1
+`
+
+func (q *Queries) ForgetVersion(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, forgetVersion, id)
+	return err
+}
+
+const lockApplication = `-- name: LockApplication :one
+select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, updated_at
+from application where id = $1
+for update
+`
+
+type LockApplicationRow struct {
+	Name               map[string]string
+	Description        map[string]string
+	Url                string
+	OwnerID            *string
+	RedirectUris       []string
+	Pkce               bool
+	SignatureAlgorithm string
+	Status             string
+	UpdatedAt          time.Time
+}
+
+// Its roles too: whoever changes one locks the application first.
+func (q *Queries) LockApplication(ctx context.Context, id string) (LockApplicationRow, error) {
+	row := q.db.QueryRow(ctx, lockApplication, id)
+	var i LockApplicationRow
+	err := row.Scan(
+		&i.Name,
+		&i.Description,
+		&i.Url,
+		&i.OwnerID,
+		&i.RedirectUris,
+		&i.Pkce,
+		&i.SignatureAlgorithm,
+		&i.Status,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const noteClient = `-- name: NoteClient :exec
-update application set keycloak_client_id = $1::text where id = $2
+update application set keycloak_client_id = $1::text, keycloak_version = $2::timestamptz where id = $3
 `
 
 type NoteClientParams struct {
 	KeycloakClientID string
+	Version          time.Time
 	ID               string
 }
 
 // Nobody has edited anything, so the version stays.
 func (q *Queries) NoteClient(ctx context.Context, arg NoteClientParams) error {
-	_, err := q.db.Exec(ctx, noteClient, arg.KeycloakClientID, arg.ID)
+	_, err := q.db.Exec(ctx, noteClient, arg.KeycloakClientID, arg.Version, arg.ID)
 	return err
 }
 
@@ -194,16 +317,36 @@ func (q *Queries) NoteGroup(ctx context.Context, arg NoteGroupParams) error {
 	return err
 }
 
+const roleOfApplication = `-- name: RoleOfApplication :one
+select name, description from role where id = $1 and application_id = $2
+`
+
+type RoleOfApplicationParams struct {
+	ID            string
+	ApplicationID string
+}
+
+type RoleOfApplicationRow struct {
+	Name        map[string]string
+	Description map[string]string
+}
+
+func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationParams) (RoleOfApplicationRow, error) {
+	row := q.db.QueryRow(ctx, roleOfApplication, arg.ID, arg.ApplicationID)
+	var i RoleOfApplicationRow
+	err := row.Scan(&i.Name, &i.Description)
+	return i, err
+}
+
 const rolesOfApplication = `-- name: RolesOfApplication :many
-select id, key, name, description, keycloak_group_id from role where application_id = $1 order by id
+select id, key, name, description from role where application_id = $1 order by id
 `
 
 type RolesOfApplicationRow struct {
-	ID              string
-	Key             string
-	Name            map[string]string
-	Description     map[string]string
-	KeycloakGroupID *string
+	ID          string
+	Key         string
+	Name        map[string]string
+	Description map[string]string
 }
 
 // In the order in which they were added.
@@ -221,7 +364,6 @@ func (q *Queries) RolesOfApplication(ctx context.Context, applicationID string) 
 			&i.Key,
 			&i.Name,
 			&i.Description,
-			&i.KeycloakGroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -231,4 +373,34 @@ func (q *Queries) RolesOfApplication(ctx context.Context, applicationID string) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const setApplicationStatus = `-- name: SetApplicationStatus :exec
+update application set status = $1, updated_at = greatest($2, updated_at + interval '1 microsecond') where id = $3
+`
+
+type SetApplicationStatusParams struct {
+	Status string
+	Now    time.Time
+	ID     string
+}
+
+func (q *Queries) SetApplicationStatus(ctx context.Context, arg SetApplicationStatusParams) error {
+	_, err := q.db.Exec(ctx, setApplicationStatus, arg.Status, arg.Now, arg.ID)
+	return err
+}
+
+const touchApplication = `-- name: TouchApplication :exec
+update application set updated_at = greatest($1, updated_at + interval '1 microsecond') where id = $2
+`
+
+type TouchApplicationParams struct {
+	Now time.Time
+	ID  string
+}
+
+// A change of a role is a new version of its application.
+func (q *Queries) TouchApplication(ctx context.Context, arg TouchApplicationParams) error {
+	_, err := q.db.Exec(ctx, touchApplication, arg.Now, arg.ID)
+	return err
 }

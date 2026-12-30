@@ -14,31 +14,33 @@ type Code string
 
 // codeRefused stands for every status without a code of its own.
 const (
-	codeKeyTaken        Code = "application.key_taken"
-	codeAccountMissing  Code = "person.account_missing"
-	codeEmailTaken      Code = "person.email_taken"
-	codeManagerCircle   Code = "person.manager_circle"
-	codeNotActive       Code = "person.not_active"
-	codeNotInvited      Code = "person.not_invited"
-	codeLeft            Code = "person.left"
-	codeOwnAccount      Code = "person.own_account"
-	codeOwnRole         Code = "person.own_role"
-	codePersonChanged   Code = "person.changed"
-	codeUsernameTaken   Code = "person.username_taken"
-	codeMailMissing     Code = "mail.missing"
-	codeEngineMissing   Code = "sign_in.unavailable"
-	codeForeignOrigin   Code = "request.foreign_origin"
-	codeNotAllowed      Code = "request.not_allowed"
-	codeInvalid         Code = "request.invalid"
-	codeMalformed       Code = "request.malformed"
-	codeNotFound        Code = "request.not_found"
-	codeRefused         Code = "request.refused"
-	codeTimeout         Code = "request.timeout"
-	codeTooLarge        Code = "request.too_large"
-	codeUnsupportedType Code = "request.unsupported_type"
-	codeServerFailed    Code = "server.failed"
-	codeOtherPerson     Code = "session.other_person"
-	codeSessionMissing  Code = "session.missing"
+	codeApplicationChanged Code = "application.changed"
+	codeKeyTaken           Code = "application.key_taken"
+	codeNotReady           Code = "application.not_ready"
+	codeAccountMissing     Code = "person.account_missing"
+	codeEmailTaken         Code = "person.email_taken"
+	codeManagerCircle      Code = "person.manager_circle"
+	codeNotActive          Code = "person.not_active"
+	codeNotInvited         Code = "person.not_invited"
+	codeLeft               Code = "person.left"
+	codeOwnAccount         Code = "person.own_account"
+	codeOwnRole            Code = "person.own_role"
+	codePersonChanged      Code = "person.changed"
+	codeUsernameTaken      Code = "person.username_taken"
+	codeMailMissing        Code = "mail.missing"
+	codeEngineMissing      Code = "sign_in.unavailable"
+	codeForeignOrigin      Code = "request.foreign_origin"
+	codeNotAllowed         Code = "request.not_allowed"
+	codeInvalid            Code = "request.invalid"
+	codeMalformed          Code = "request.malformed"
+	codeNotFound           Code = "request.not_found"
+	codeRefused            Code = "request.refused"
+	codeTimeout            Code = "request.timeout"
+	codeTooLarge           Code = "request.too_large"
+	codeUnsupportedType    Code = "request.unsupported_type"
+	codeServerFailed       Code = "server.failed"
+	codeOtherPerson        Code = "session.other_person"
+	codeSessionMissing     Code = "session.missing"
 )
 
 // Every code with its status. The order is the one in the description of the API.
@@ -46,7 +48,9 @@ var codes = []struct {
 	code   Code
 	status int
 }{
+	{codeApplicationChanged, http.StatusConflict},
 	{codeKeyTaken, http.StatusConflict},
+	{codeNotReady, http.StatusConflict},
 	{codeMailMissing, http.StatusConflict},
 	{codePersonChanged, http.StatusConflict},
 	{codeAccountMissing, http.StatusConflict},

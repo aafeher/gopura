@@ -467,9 +467,11 @@ const locationEmail = "body.email"
 // isEmail checks what the pattern cannot: the length of the part before the sign.
 func isEmail(address string) bool { return strings.Index(address, "@") <= 64 }
 
-func invalid(location string) error {
+func invalid(locations ...string) error {
 	problem := fail(codeInvalid)
-	problem.Errors = []InputError{{Location: location}}
+	for _, location := range locations {
+		problem.Errors = append(problem.Errors, InputError{Location: location})
+	}
 	return problem
 }
 
