@@ -25,12 +25,24 @@ var (
 	ErrApplicationChanged = errors.New("the application has changed in the meantime")
 	// ErrNoOwner means that nobody has the ID of the owner, or that they have left.
 	ErrNoOwner = errors.New("no such owner")
+	// ErrNoApprover means that nobody has the ID of the approver, or that they have left.
+	ErrNoApprover = errors.New("no such approver")
 )
 
 // What an application can be.
 const (
 	ApplicationActive  = "active"
 	ApplicationRetired = "retired"
+)
+
+// Who decides about a request for a role.
+const (
+	// ApproverManager is the manager of whoever would get the role.
+	ApproverManager = "manager"
+	// ApproverOwner is the owner of the application.
+	ApproverOwner = "application_owner"
+	// ApproverPerson is one person, always the same.
+	ApproverPerson = "person"
 )
 
 // Texts holds one text in several languages, by language tag.
@@ -54,10 +66,22 @@ type NewApplication struct {
 	Roles []NewRole
 }
 
+// RoleSettings are what an administrator says about a role, and can change.
+type RoleSettings struct {
+	Name, Description Texts
+	// Requestable says whether people can ask for the role themselves.
+	Requestable bool
+	// MaxDays is the longest time that somebody can ask for. It is nil if there is no limit.
+	MaxDays *int32
+	// ApproverKind is one of the constants. ApproverID is there only for ApproverPerson.
+	ApproverKind string
+	ApproverID   *string
+}
+
 // NewRole is a role of an application that is added.
 type NewRole struct {
-	Key               string
-	Name, Description Texts
+	Key string
+	RoleSettings
 }
 
 // ApplicationEntry is an application in the list.
@@ -75,7 +99,7 @@ type ApplicationDetail struct {
 	ApplicationEntry
 	Description Texts
 	// Owner is nil if the application has none.
-	Owner              *Owner
+	Owner              *PersonName
 	RedirectURIs       []string
 	PKCE               bool
 	SignatureAlgorithm string
@@ -85,15 +109,17 @@ type ApplicationDetail struct {
 	Version time.Time
 }
 
-// Owner is the owner of an application.
-type Owner struct {
+// PersonName is somebody whom an application or a role names.
+type PersonName struct {
 	ID, DisplayName, Username string
 }
 
 // Role is a role of an application.
 type Role struct {
-	ID, Key           string
-	Name, Description Texts
+	ID, Key string
+	RoleSettings
+	// Approver is the person of ApproverID.
+	Approver *PersonName
 }
 
 // Applications returns all applications, by key.
@@ -130,21 +156,27 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 		Roles: make([]Role, len(roles)), Version: row.UpdatedAt,
 	}
 	if row.OwnerID != nil {
-		application.Owner = &Owner{ID: *row.OwnerID, DisplayName: *row.OwnerName, Username: *row.OwnerUsername}
+		application.Owner = &PersonName{ID: *row.OwnerID, DisplayName: *row.OwnerName, Username: *row.OwnerUsername}
 	}
 	for i, role := range roles {
-		application.Roles[i] = Role{ID: role.ID, Key: role.Key, Name: role.Name, Description: role.Description}
+		application.Roles[i] = Role{ID: role.ID, Key: role.Key, RoleSettings: RoleSettings{
+			Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
+			ApproverKind: role.ApproverKind, ApproverID: role.ApproverID,
+		}}
+		if role.ApproverID != nil {
+			application.Roles[i].Approver = &PersonName{ID: *role.ApproverID, DisplayName: *role.ApproverName, Username: *role.ApproverUsername}
+		}
 	}
 	return application, nil
 }
 
 // AddApplication saves an application with its roles, and returns the ID. A job then sets it up in the sign-in engine. The
-// errors are ErrKeyTaken and ErrNoOwner.
+// errors are ErrKeyTaken, ErrNoOwner and NoApproverError.
 func (s *Store) AddApplication(ctx context.Context, application NewApplication, actorID string, now time.Time) (string, error) {
 	id := ""
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		err := checkOwner(ctx, queries, application.OwnerID)
+		err := checkStays(ctx, queries, application.OwnerID, ErrNoOwner)
 		if err != nil {
 			return err
 		}
@@ -164,8 +196,12 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}); err != nil {
 			return err
 		}
-		for _, role := range application.Roles {
-			if err := addRole(ctx, queries, id, role, actorID, now); err != nil {
+		for i, role := range application.Roles {
+			err := addRole(ctx, queries, id, role, actorID, now)
+			if errors.Is(err, ErrNoApprover) {
+				return NoApproverError(i)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -180,27 +216,45 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 	return id, nil
 }
 
-func checkOwner(ctx context.Context, queries *generated.Queries, id *string) error {
+// NoApproverError is ErrNoApprover for one of several roles, and says which one in the list.
+type NoApproverError int
+
+func (NoApproverError) Error() string { return ErrNoApprover.Error() }
+
+// checkStays returns the error otherwise if somebody is named who has left, or who does not exist.
+func checkStays(ctx context.Context, queries *generated.Queries, id *string, otherwise error) error {
 	if id == nil {
 		return nil
 	}
 	stays, err := staysHere(ctx, queries, *id)
 	if err == nil && !stays {
-		return ErrNoOwner
+		return otherwise
 	}
 	return err
 }
 
 func addRole(ctx context.Context, queries *generated.Queries, applicationID string, role NewRole, actorID string, now time.Time) error {
+	if err := checkStays(ctx, queries, role.ApproverID, ErrNoApprover); err != nil {
+		return err
+	}
 	id, err := queries.AddRole(ctx, generated.AddRoleParams{
-		ApplicationID: applicationID, Key: role.Key, Name: role.Name, Description: orEmpty(role.Description), Now: now,
+		ApplicationID: applicationID, Key: role.Key, Name: role.Name, Description: orEmpty(role.Description),
+		Requestable: role.Requestable, MaxDays: role.MaxDays, Now: now,
 	})
 	if err != nil {
 		return err
 	}
+	if err := queries.AddApprovalStep(ctx, generated.AddApprovalStepParams{
+		RoleID: id, ApproverKind: role.ApproverKind, ApproverID: role.ApproverID, Now: now,
+	}); err != nil {
+		return err
+	}
 	return addEvent(ctx, queries, event{
 		at: now, actorID: &actorID, action: "role.added", objectType: "role", objectID: id,
-		after: map[string]any{"application_id": applicationID, "key": role.Key},
+		after: map[string]any{
+			"application_id": applicationID, "key": role.Key, "requestable": role.Requestable, "max_days": role.MaxDays,
+			"approver_kind": role.ApproverKind, "approver_id": role.ApproverID,
+		},
 	})
 }
 
@@ -246,12 +300,7 @@ func (s *Store) EditApplication(
 		}
 		// The log holds no texts that people write, only that they are new.
 		texts := changedTexts(seen.Name, wanted.Name, seen.Description, wanted.Description)
-		before, after := map[string]any{}, map[string]any{}
-		note := func(changed bool, name string, old, value any) {
-			if changed {
-				before[name], after[name] = old, value
-			}
-		}
+		before, after, note := differences()
 		newOwner := !equal(seen.OwnerID, wanted.OwnerID)
 		note(seen.Url != wanted.URL, "url", seen.Url, wanted.URL)
 		note(newOwner, "owner_id", seen.OwnerID, wanted.OwnerID)
@@ -265,7 +314,7 @@ func (s *Store) EditApplication(
 			return false, nil
 		}
 		if newOwner {
-			if err := checkOwner(ctx, queries, wanted.OwnerID); err != nil {
+			if err := checkStays(ctx, queries, wanted.OwnerID, ErrNoOwner); err != nil {
 				return false, err
 			}
 		}
@@ -279,6 +328,16 @@ func (s *Store) EditApplication(
 			at: now, actorID: &actorID, action: "application.changed", objectType: "application", objectID: id, before: before, after: after,
 		})
 	})
+}
+
+// differences returns two entries for the log, and a function that puts into both of them what has changed.
+func differences() (before, after map[string]any, note func(changed bool, name string, old, value any)) {
+	before, after = map[string]any{}, map[string]any{}
+	return before, after, func(changed bool, name string, old, value any) {
+		if changed {
+			before[name], after[name] = old, value
+		}
+	}
 }
 
 func changedTexts(name, newName, description, newDescription Texts) []string {
@@ -313,7 +372,8 @@ func (s *Store) SetApplicationActive(ctx context.Context, id string, wanted bool
 	})
 }
 
-// AddRole adds a role to an application. The errors are ErrNoApplication and ErrKeyTaken.
+// AddRole adds a role to an application. The errors are ErrNoApplication, ErrKeyTaken and
+// ErrNoApprover.
 func (s *Store) AddRole(ctx context.Context, applicationID string, role NewRole, actorID string, now time.Time) error {
 	err := s.changeApplication(ctx, applicationID, func(queries *generated.Queries, _ generated.LockApplicationRow) (bool, error) {
 		if err := addRole(ctx, queries, applicationID, role, actorID, now); err != nil {
@@ -327,36 +387,57 @@ func (s *Store) AddRole(ctx context.Context, applicationID string, role NewRole,
 	return err
 }
 
-// EditRole changes the texts of a role. Version is the one of the application that whoever makes the change has seen. The
-// errors are ErrNoApplication, ErrApplicationChanged and ErrNoRole.
+// EditRole changes everything about a role but its key. Version is the one of the application that whoever makes the change
+// has seen. An approver who has left may stay, but cannot be chosen. The errors are ErrNoApplication, ErrApplicationChanged,
+// ErrNoRole and ErrNoApprover.
 func (s *Store) EditRole(
-	ctx context.Context, applicationID, id string, version time.Time, name, description Texts, actorID string, now time.Time,
+	ctx context.Context, applicationID, id string, version time.Time, wanted RoleSettings, actorID string, now time.Time,
 ) error {
-	description = orEmpty(description)
-	return s.changeApplication(ctx, applicationID, func(queries *generated.Queries, seen generated.LockApplicationRow) (bool, error) {
-		before, err := queries.RoleOfApplication(ctx, generated.RoleOfApplicationParams{ID: id, ApplicationID: applicationID})
+	wanted.Description = orEmpty(wanted.Description)
+	return s.changeApplication(ctx, applicationID, func(queries *generated.Queries, application generated.LockApplicationRow) (bool, error) {
+		seen, err := queries.RoleOfApplication(ctx, generated.RoleOfApplicationParams{ID: id, ApplicationID: applicationID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, ErrNoRole
 		}
 		if err != nil {
 			return false, err
 		}
-		if !seen.UpdatedAt.Equal(version) {
+		if !application.UpdatedAt.Equal(version) {
 			return false, ErrApplicationChanged
 		}
-		changed := changedTexts(before.Name, name, before.Description, description)
-		if len(changed) == 0 {
+		before, after, note := differences()
+		newApprover := !equal(seen.ApproverID, wanted.ApproverID)
+		note(seen.Requestable != wanted.Requestable, "requestable", seen.Requestable, wanted.Requestable)
+		note(!equal(seen.MaxDays, wanted.MaxDays), "max_days", seen.MaxDays, wanted.MaxDays)
+		note(seen.ApproverKind != wanted.ApproverKind, "approver_kind", seen.ApproverKind, wanted.ApproverKind)
+		note(newApprover, "approver_id", seen.ApproverID, wanted.ApproverID)
+		if texts := changedTexts(seen.Name, wanted.Name, seen.Description, wanted.Description); len(texts) > 0 {
+			after["fields"] = texts
+		}
+		if len(after) == 0 {
 			return false, nil
 		}
-		if err := queries.EditRole(ctx, generated.EditRoleParams{ID: id, Name: name, Description: description, Now: now}); err != nil {
+		after["application_id"] = applicationID
+		if newApprover {
+			if err := checkStays(ctx, queries, wanted.ApproverID, ErrNoApprover); err != nil {
+				return false, err
+			}
+		}
+		if err := queries.EditRole(ctx, generated.EditRoleParams{
+			ID: id, Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays, Now: now,
+		}); err != nil {
+			return false, err
+		}
+		if err := queries.EditApprovalStep(ctx, generated.EditApprovalStepParams{
+			RoleID: id, ApproverKind: wanted.ApproverKind, ApproverID: wanted.ApproverID, Now: now,
+		}); err != nil {
 			return false, err
 		}
 		if err := queries.TouchApplication(ctx, generated.TouchApplicationParams{ID: applicationID, Now: now}); err != nil {
 			return false, err
 		}
 		return true, addEvent(ctx, queries, event{
-			at: now, actorID: &actorID, action: "role.changed", objectType: "role", objectID: id,
-			after: map[string]any{"application_id": applicationID, "fields": changed},
+			at: now, actorID: &actorID, action: "role.changed", objectType: "role", objectID: id, before: before, after: after,
 		})
 	})
 }

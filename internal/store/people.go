@@ -294,8 +294,8 @@ func checkManager(ctx context.Context, queries *generated.Queries, id, managerID
 	return err
 }
 
-// equal compares two texts of which each can be missing.
-func equal(one, other *string) bool {
+// equal compares two values of which each can be missing.
+func equal[T comparable](one, other *T) bool {
 	return one == other || one != nil && other != nil && *one == *other
 }
 

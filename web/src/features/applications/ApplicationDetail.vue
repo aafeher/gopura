@@ -7,7 +7,7 @@ import { useRoute } from "vue-router";
 
 import ConfirmedButton from "../../components/ConfirmedButton.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
-import { failureText, t, textOf } from "../../i18n";
+import { failureText, plural, t, textOf } from "../../i18n";
 import ConnectionValues from "./ConnectionValues.vue";
 import { type Application, useApplication, useSetActive } from "./queries";
 
@@ -164,6 +164,25 @@ const access = computed(() => {
                 >
                   {{ textOf(role.description) }}
                 </p>
+                <ul class="mt-1 text-12 text-subtle">
+                  <li v-if="role.approver.person">
+                    {{
+                      t("applications.roles.personDecides", {
+                        name: role.approver.person.displayName,
+                      })
+                    }}
+                  </li>
+                  <li v-else-if="role.approver.kind === 'application_owner'">
+                    {{ t("applications.roles.ownerDecides") }}
+                  </li>
+                  <li v-else>{{ t("applications.roles.managerDecides") }}</li>
+                  <li v-if="role.maxDays">
+                    {{ plural("applications.roles.atMost", role.maxDays) }}
+                  </li>
+                  <li v-if="!role.requestable">
+                    {{ t("applications.roles.closed") }}
+                  </li>
+                </ul>
               </div>
               <UButton
                 :to="{

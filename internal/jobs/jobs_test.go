@@ -157,7 +157,10 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 		Key: "wiki", ApplicationSettings: store.ApplicationSettings{
 			Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
-		Roles: []store.NewRole{{Key: "viewer", Name: texts}, {Key: "editor", Name: texts}},
+		Roles: []store.NewRole{
+			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: store.ApproverManager}},
+			{Key: "editor", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: store.ApproverManager}},
+		},
 	}, admin, time.Now())
 	if err != nil {
 		t.Fatal(err)

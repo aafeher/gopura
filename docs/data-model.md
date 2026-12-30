@@ -45,7 +45,7 @@ A change of `locale` or `theme` is not logged and is no new version of the perso
 
 The `key` of an application is its client ID, and the `key` of a role is what the application finds in the token. Both never change, and the portal has no right to change them. Two keys of roles in one application differ by more than upper and lower case. The names that the sign-in engine and the portal need for themselves are refused. `redirect_uris`, `pkce` and `signature_algorithm` count for OIDC only. Everything else can change, and a change of a role is a new version of its application. Applications and roles are never deleted. A `retired` application keeps its roles and the groups with their members, and can come back.
 
-`max_days`, `requestable` and `critical` come with [M1.6](../ROADMAP.md#m1-one-application-end-to-end).
+Every role has at least one `approval_step`, so that nobody gets it without a decision. A new role begins with the manager. If `requestable` is off, nobody can ask for the role any more, but whoever has it keeps it. Several steps, and the column `critical`, come with [M3.1 and M3.8](../ROADMAP.md#m3-governance).
 
 ### Process
 

@@ -223,7 +223,7 @@ func TestWhatWasThereBeforeStays(t *testing.T) {
 		if _, err := d.db.AddApplication(t.Context(), store.NewApplication{
 			Key: key, ApplicationSettings: store.ApplicationSettings{
 				Name: store.Texts{"en": "Own"}, URL: "https://own.test/", RedirectURIs: []string{"https://own.test/in"}, PKCE: true, SignatureAlgorithm: "ES256",
-			}, Roles: []store.NewRole{{Key: "reader", Name: store.Texts{"en": "Own"}}},
+			}, Roles: []store.NewRole{{Key: "reader", RoleSettings: store.RoleSettings{Name: store.Texts{"en": "Own"}, ApproverKind: store.ApproverManager}}},
 		}, jane, time.Now()); err != nil {
 			t.Fatal(err)
 		}

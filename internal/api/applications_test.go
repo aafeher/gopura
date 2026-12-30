@@ -16,14 +16,17 @@ import (
 	"github.com/aafeher/gopura/internal/keycloak"
 )
 
+// What a role needs besides its key and its name.
+const decided = `"requestable":true,"approver":{"kind":"manager"}`
+
 const wiki = `{"key":"wiki","name":{"hu":"Tudástár","en":"Wiki"},"description":{"hu":"Amit tudunk"},"url":"https://wiki.test/",` +
-	`"redirectUris":["https://wiki.test/callback"],"roles":[{"key":"viewer","name":{"hu":"Olvasó"}},{"key":"editor","name":{"hu":"Szerkesztő"}}]}`
+	`"redirectUris":["https://wiki.test/callback"],"roles":[{"key":"viewer","name":{"hu":"Olvasó"},` + decided + `},{"key":"editor","name":{"hu":"Szerkesztő"},` + decided + `}]}`
 
 const (
 	nowhere    = "/applications/0194d3a0-0000-7000-8000-000000000000"
 	wikiChange = `{"name":{"hu":"Kézikönyv"},"url":"https://book.test/","redirectUris":["https://book.test/in"],"pkce":false,` +
 		`"signatureAlgorithm":"RS256","version":"2026-12-30T09:30:00Z"}`
-	roleTexts = `{"name":{"hu":"Vendég"},"version":"2026-12-30T09:30:00Z"}`
+	roleTexts = `{"name":{"hu":"Vendég"},` + decided + `,"version":"2026-12-30T09:30:00Z"}`
 )
 
 // fakeSecrets is the part of the engine that keeps the client secrets.
@@ -79,7 +82,7 @@ func TestOnlyAdministratorsSeeAndAddApplications(t *testing.T) {
 		{http.MethodPost, "/applications", wiki},
 		{http.MethodPut, nowhere, wikiChange},
 		{http.MethodPut, nowhere + "/active", `{"active":false}`},
-		{http.MethodPost, nowhere + "/roles", `{"key":"boss","name":{"hu":"Főnök"}}`},
+		{http.MethodPost, nowhere + "/roles", `{"key":"boss","name":{"hu":"Főnök"},` + decided + `}`},
 		{http.MethodPut, nowhere + "/roles/0194d3a0-0000-7000-8000-000000000000", roleTexts},
 		{http.MethodPost, nowhere + "/client-secret", ""},
 		{http.MethodPost, nowhere + "/client-secret/renewal", ""},
@@ -257,26 +260,67 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 	p := administered(t)
 	added := p.add(wiki)
 	roles := "/applications/" + added.ID + "/roles"
-	wantProblem(t, p.send(http.MethodPost, roles, `{"key":"VIEWER","name":{"hu":"x"}}`, "Content-Type", "application/json"), 409, codeKeyTaken)
-	for body, location := range map[string]string{
-		`{"key":"a:b","name":{"hu":"x"}}`:                           "body.key",
-		`{"key":"boss","name":{"en":"x"}}`:                          "body.name",
-		`{"key":"boss","name":{"hu":"x"},"description":{"en":"x"}}`: "body.description",
+	wantProblem(t, p.send(http.MethodPost, roles, `{"key":"VIEWER","name":{"hu":"x"},`+decided+`}`, "Content-Type", "application/json"), 409, codeKeyTaken)
+	boss := `{"key":"boss","name":{"hu":"x"},` + decided + `}`
+	for change, location := range map[[2]string]string{
+		{`"boss"`, `"a:b"`}:                         "body.key",
+		{`"hu":"x"`, `"en":"x"`}:                    "body.name",
+		{`"key"`, `"description":{"en":"x"},"key"`}: "body.description",
+		{`"key"`, `"maxDays":0,"key"`}:              "body.maxDays",
+		{`"key"`, `"maxDays":3651,"key"`}:           "body.maxDays",
+		{`"key"`, `"maxDays":1.5,"key"`}:            "body.maxDays",
+		{`"manager"`, `"anybody"`}:                  "body.approver.kind",
+		{`"manager"`, `"person"`}:                   "body.approver.personId",
+		{`"manager"`, `"manager","personId":"0194d3a0-0000-7000-8000-000000000000"`}: "body.approver.personId",
+		{`"manager"`, `"person","personId":"0194d3a0-0000-7000-8000-000000000000"`}:  "body.approver.personId",
+		{`"requestable":true,`, ""}:            "body",
+		{`,"approver":{"kind":"manager"}`, ""}: "body",
 	} {
+		body := strings.Replace(boss, change[0], change[1], 1)
 		problem := wantProblem(t, p.send(http.MethodPost, roles, body, "Content-Type", "application/json"), 422, codeInvalid)
 		if len(problem.Errors) != 1 || problem.Errors[0].Location != location {
 			t.Errorf("%s: %+v, want %s", body, problem.Errors, location)
 		}
 	}
-	more := p.changeApplication(http.MethodPost, added.ID+"/roles", `{"key":"boss","name":{"hu":"Főnök"}}`, 201)
+	more := p.changeApplication(http.MethodPost, added.ID+"/roles", `{"key":"boss","name":{"hu":"Főnök"},`+decided+`}`, 201)
 	if len(more.Roles) != 3 || more.Roles[2].Key != "boss" || more.Roles[2].Name["hu"] != "Főnök" {
 		t.Errorf("roles = %+v", more.Roles)
 	}
 	path := added.ID + "/roles/" + added.Roles[0].ID
 	wantProblem(t, p.send(http.MethodPut, "/applications/"+path, seen(roleTexts, added), "Content-Type", "application/json"), 409, codeApplicationChanged)
 	wantProblem(t, p.send(http.MethodPut, "/applications/"+path, strings.Replace(roleTexts, "Vendég", " ", 1), "Content-Type", "application/json"), 422, codeInvalid)
-	if edited := p.changeApplication(http.MethodPut, path, seen(roleTexts, more), 200); edited.Roles[0].Name["hu"] != "Vendég" || edited.Roles[0].Key != "viewer" {
+	edited := p.changeApplication(http.MethodPut, path, seen(roleTexts, more), 200)
+	if edited.Roles[0].Name["hu"] != "Vendég" || edited.Roles[0].Key != "viewer" {
 		t.Errorf("roles = %+v", edited.Roles)
+	}
+	me := p.list("").People[0].ID
+	latest := p.changeApplication(http.MethodPut, path, seen(strings.Replace(roleTexts, decided,
+		`"requestable":false,"maxDays":30,"approver":{"kind":"person","personId":"`+me+`"}`, 1), edited), 200)
+	if r := latest.Roles[0]; r.Requestable || r.MaxDays == nil || *r.MaxDays != 30 || r.Approver.Kind != "person" || r.Approver.Person == nil || r.Approver.Person.ID != me {
+		t.Errorf("role = %+v", r)
+	}
+	if r := latest.Roles[1]; !r.Requestable || r.MaxDays != nil || r.Approver.Kind != "manager" || r.Approver.Person != nil {
+		t.Errorf("another role = %+v", r)
+	}
+}
+
+func TestANewApplicationNamesTheRoleWithoutAnApprover(t *testing.T) {
+	p := administered(t)
+	chosen := func(id string) string {
+		return `"requestable":true,"approver":{"kind":"person","personId":"` + id + `"}`
+	}
+	body := strings.Replace(wiki, decided, chosen(p.list("").People[0].ID), 1)
+	body = strings.Replace(body, decided, chosen("0194d3a0-0000-7000-8000-000000000000"), 1)
+	response := p.send(http.MethodPost, "/applications", body, "Content-Type", "application/json")
+	var problem Problem
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != 422 || len(problem.Errors) != 1 || problem.Errors[0].Location != "body.roles[1].approver.personId" {
+		t.Errorf("answer = %d %s, want only the second role", response.Code, response.Body)
+	}
+	if left := p.applications(); len(left) != 0 {
+		t.Errorf("applications = %+v", left)
 	}
 }
 

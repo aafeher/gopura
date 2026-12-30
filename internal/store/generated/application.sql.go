@@ -47,9 +47,31 @@ func (q *Queries) AddApplication(ctx context.Context, arg AddApplicationParams) 
 	return id, err
 }
 
+const addApprovalStep = `-- name: AddApprovalStep :exec
+insert into approval_step (role_id, position, approver_kind, approver_id, created_at, updated_at)
+values ($1, 1, $2, $3, $4, $4)
+`
+
+type AddApprovalStepParams struct {
+	RoleID       string
+	ApproverKind string
+	ApproverID   *string
+	Now          time.Time
+}
+
+func (q *Queries) AddApprovalStep(ctx context.Context, arg AddApprovalStepParams) error {
+	_, err := q.db.Exec(ctx, addApprovalStep,
+		arg.RoleID,
+		arg.ApproverKind,
+		arg.ApproverID,
+		arg.Now,
+	)
+	return err
+}
+
 const addRole = `-- name: AddRole :one
-insert into role (application_id, key, name, description, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $5)
+insert into role (application_id, key, name, description, requestable, max_days, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, $7)
 returning id
 `
 
@@ -58,6 +80,8 @@ type AddRoleParams struct {
 	Key           string
 	Name          map[string]string
 	Description   map[string]string
+	Requestable   bool
+	MaxDays       *int32
 	Now           time.Time
 }
 
@@ -67,6 +91,8 @@ func (q *Queries) AddRole(ctx context.Context, arg AddRoleParams) (string, error
 		arg.Key,
 		arg.Name,
 		arg.Description,
+		arg.Requestable,
+		arg.MaxDays,
 		arg.Now,
 	)
 	var id string
@@ -220,14 +246,40 @@ func (q *Queries) EditApplication(ctx context.Context, arg EditApplicationParams
 	return err
 }
 
+const editApprovalStep = `-- name: EditApprovalStep :exec
+update approval_step
+set approver_kind = $1, approver_id = $2, updated_at = greatest($3, updated_at + interval '1 microsecond')
+where role_id = $4 and position = 1
+`
+
+type EditApprovalStepParams struct {
+	ApproverKind string
+	ApproverID   *string
+	Now          time.Time
+	RoleID       string
+}
+
+func (q *Queries) EditApprovalStep(ctx context.Context, arg EditApprovalStepParams) error {
+	_, err := q.db.Exec(ctx, editApprovalStep,
+		arg.ApproverKind,
+		arg.ApproverID,
+		arg.Now,
+		arg.RoleID,
+	)
+	return err
+}
+
 const editRole = `-- name: EditRole :exec
-update role set name = $1, description = $2, updated_at = greatest($3, updated_at + interval '1 microsecond')
-where id = $4
+update role set name = $1, description = $2, requestable = $3, max_days = $4,
+  updated_at = greatest($5, updated_at + interval '1 microsecond')
+where id = $6
 `
 
 type EditRoleParams struct {
 	Name        map[string]string
 	Description map[string]string
+	Requestable bool
+	MaxDays     *int32
 	Now         time.Time
 	ID          string
 }
@@ -236,6 +288,8 @@ func (q *Queries) EditRole(ctx context.Context, arg EditRoleParams) error {
 	_, err := q.db.Exec(ctx, editRole,
 		arg.Name,
 		arg.Description,
+		arg.Requestable,
+		arg.MaxDays,
 		arg.Now,
 		arg.ID,
 	)
@@ -318,7 +372,9 @@ func (q *Queries) NoteGroup(ctx context.Context, arg NoteGroupParams) error {
 }
 
 const roleOfApplication = `-- name: RoleOfApplication :one
-select name, description from role where id = $1 and application_id = $2
+select r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id
+from role r join approval_step s on s.role_id = r.id and s.position = 1
+where r.id = $1 and r.application_id = $2
 `
 
 type RoleOfApplicationParams struct {
@@ -327,26 +383,47 @@ type RoleOfApplicationParams struct {
 }
 
 type RoleOfApplicationRow struct {
-	Name        map[string]string
-	Description map[string]string
+	Name         map[string]string
+	Description  map[string]string
+	Requestable  bool
+	MaxDays      *int32
+	ApproverKind string
+	ApproverID   *string
 }
 
 func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationParams) (RoleOfApplicationRow, error) {
 	row := q.db.QueryRow(ctx, roleOfApplication, arg.ID, arg.ApplicationID)
 	var i RoleOfApplicationRow
-	err := row.Scan(&i.Name, &i.Description)
+	err := row.Scan(
+		&i.Name,
+		&i.Description,
+		&i.Requestable,
+		&i.MaxDays,
+		&i.ApproverKind,
+		&i.ApproverID,
+	)
 	return i, err
 }
 
 const rolesOfApplication = `-- name: RolesOfApplication :many
-select id, key, name, description from role where application_id = $1 order by id
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id,
+  p.display_name as approver_name, p.username as approver_username
+from role r join approval_step s on s.role_id = r.id and s.position = 1 left join person p on p.id = s.approver_id
+where r.application_id = $1
+order by r.id
 `
 
 type RolesOfApplicationRow struct {
-	ID          string
-	Key         string
-	Name        map[string]string
-	Description map[string]string
+	ID               string
+	Key              string
+	Name             map[string]string
+	Description      map[string]string
+	Requestable      bool
+	MaxDays          *int32
+	ApproverKind     string
+	ApproverID       *string
+	ApproverName     *string
+	ApproverUsername *string
 }
 
 // In the order in which they were added.
@@ -364,6 +441,12 @@ func (q *Queries) RolesOfApplication(ctx context.Context, applicationID string) 
 			&i.Key,
 			&i.Name,
 			&i.Description,
+			&i.Requestable,
+			&i.MaxDays,
+			&i.ApproverKind,
+			&i.ApproverID,
+			&i.ApproverName,
+			&i.ApproverUsername,
 		); err != nil {
 			return nil, err
 		}

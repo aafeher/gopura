@@ -18,7 +18,7 @@ Besides `openid`, an application may ask for the scopes `basic`, `profile` and `
 For any application that supports OIDC. You need to be an administrator of the portal, and of the application. The portal cannot give anybody a role yet: that arrives with [M1.6](../../ROADMAP.md#m1-one-application-end-to-end), and until then nobody gets in.
 
 1. **Find the redirect address** in the settings or the documentation of the application. It often ends with `callback`.
-2. **Decide the roles.** One for each level of rights that the application knows. Their keys arrive in the token and never change afterwards, like the key of the application.
+2. **Decide the roles.** One for each level of rights that the application knows. Their keys arrive in the token and never change afterwards, like the key of the application. For each of them say who decides about a request, and for how long somebody may have it.
 3. **Add the application** in the portal under "Applications". The redirect address must be exactly the one that the application uses. Leave the settings for old applications alone, unless the application cannot sign in without them.
 4. **Copy the values** from "What to set in the application" into the application. The log notes who looks at the client secret. Never send it by e-mail or chat.
 5. **Map the roles.** The claim is `roles`, a list of keys. If the application can ignore the claim, or gives people without it a default role, switch that off.

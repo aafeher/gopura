@@ -310,7 +310,9 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 			SignatureAlgorithm: a.algorithm,
 		}}
 		for _, r := range a.roles {
-			added.Roles = append(added.Roles, store.NewRole{Key: r.key, Name: store.Texts{"en": r.en, "hu": r.hu}})
+			added.Roles = append(added.Roles, store.NewRole{Key: r.key, RoleSettings: store.RoleSettings{
+				Name: store.Texts{"en": r.en, "hu": r.hu}, Requestable: true, ApproverKind: store.ApproverManager,
+			}})
 		}
 		if _, err := d.db.AddApplication(ctx, added, actor, time.Now()); err != nil {
 			return err

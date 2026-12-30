@@ -12,12 +12,12 @@ import { useChanges } from "../../shell/unsaved";
 import AddLanguage from "./AddLanguage.vue";
 import {
   emptySettings,
-  emptyTexts,
   newRole,
   newSettings,
   roleBody,
   settingsBody,
   useForm,
+  wrongRole,
 } from "./form";
 import { useLanguages } from "./languages";
 import { type Application, useAdd } from "./queries";
@@ -81,9 +81,7 @@ async function submit(): Promise<void> {
       ...(body.key ? [] : ["key"]),
       ...emptySettings(body),
       ...body.roles.flatMap((role, at) =>
-        [...(role.key ? [] : ["key"]), ...emptyTexts(role)].map(
-          (name) => `roles[${String(at)}].${name}`,
-        ),
+        wrongRole(role).map((name) => `roles[${String(at)}].${name}`),
       ),
     ],
     () => add(body),
@@ -140,6 +138,7 @@ useShortcuts([
           {{ t("applications.roles.title") }}
         </h3>
         <p class="mt-2 text-muted">{{ t("applications.roles.description") }}</p>
+        <p class="mt-2 text-muted">{{ t("applications.roles.later") }}</p>
       </div>
       <fieldset
         v-for="(role, at) in roles"

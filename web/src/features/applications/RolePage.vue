@@ -7,12 +7,13 @@ import { t, textOf } from "../../i18n";
 import AddLanguage from "./AddLanguage.vue";
 import ChangeForm from "./ChangeForm.vue";
 import {
-  emptyTexts,
   newRole,
   roleBody,
-  textsBody,
+  roleSettingsBody,
+  roleValuesOf,
   useForm,
   useStored,
+  wrongRole,
 } from "./form";
 import { useLanguages } from "./languages";
 import {
@@ -22,9 +23,10 @@ import {
   useEditRole,
 } from "./queries";
 import RoleKey from "./RoleKey.vue";
+import RoleSettingsFields from "./RoleSettingsFields.vue";
 import TextsFields from "./TextsFields.vue";
 
-/** Adds a role to an application, or changes its texts. The page beside the list makes a new one for each address. */
+/** Adds a role to an application, or changes everything about it but its key. The page beside the list makes a new one for each address. */
 defineProps<{ known: Application | undefined }>();
 
 const route = useRoute();
@@ -64,11 +66,7 @@ const { version, changed } = useStored(
     application.value &&
     stored.value && {
       version: application.value.version,
-      values: {
-        key: stored.value.key,
-        name: { ...stored.value.name },
-        description: { ...stored.value.description },
-      },
+      values: roleValuesOf(stored.value),
     },
   roleBody,
 );
@@ -97,10 +95,13 @@ async function submit(): Promise<void> {
   if (saving.value || !ready.value) return;
   const body = roleBody(role.value);
   await send(
-    [...(body.key ? [] : ["key"]), ...emptyTexts(body)],
+    wrongRole(body),
     () =>
       roleId
-        ? editing.mutateAsync({ ...textsBody(role.value), version: version() })
+        ? editing.mutateAsync({
+            ...roleSettingsBody(role.value),
+            version: version(),
+          })
         : adding.mutateAsync(body),
     () =>
       router.replace({
@@ -149,5 +150,6 @@ async function submit(): Promise<void> {
     <div class="rail:col-span-2 empty:hidden">
       <AddLanguage v-model="added" :languages="languages" />
     </div>
+    <RoleSettingsFields v-model="role" :wrong="wrong" />
   </ChangeForm>
 </template>
