@@ -71,7 +71,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	sessions := api.NewSessions(logger, db, engine, box)
 	routes := api.New(logger, sessions, api.NewPeople(logger, db, engine, cfg.Mail.Host != ""),
-		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone))
+		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone), api.NewLog(db, cfg.TimeZone))
 	public, err := publicHandler(logger, routes, web.Files(), cfg.Language)
 	if err != nil {
 		return err

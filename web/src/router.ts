@@ -12,6 +12,8 @@ import RolePage from "./features/applications/RolePage.vue";
 import ApprovalDetail from "./features/approvals/ApprovalDetail.vue";
 import ApprovalsPage from "./features/approvals/ApprovalsPage.vue";
 import HomePage from "./features/home/HomePage.vue";
+import LogEntry from "./features/log/LogEntry.vue";
+import LogPage from "./features/log/LogPage.vue";
 import EditPerson from "./features/people/EditPerson.vue";
 import InvitePerson from "./features/people/InvitePerson.vue";
 import PeoplePage from "./features/people/PeoplePage.vue";
@@ -127,6 +129,15 @@ export const router = createRouter({
           component: RolePage,
           meta: { title: () => t("applications.roles.edit") },
         },
+      ],
+    },
+    {
+      path: "/log",
+      component: LogPage,
+      meta: { title: () => t("log.title"), administrator: true },
+      children: [
+        { path: "", name: "log", components: {} },
+        { path: ":id", name: "log-entry", component: LogEntry },
       ],
     },
     {

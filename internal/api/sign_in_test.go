@@ -136,7 +136,7 @@ func (p *portal) withKey(digit string) {
 	applications.now = p.sessions.now
 	requests := NewAccess(p.store, time.FixedZone("ahead", 2*60*60))
 	requests.now = p.sessions.now
-	p.handler = New(logger, p.sessions, p.people, applications, requests)
+	p.handler = New(logger, p.sessions, p.people, applications, requests, NewLog(p.store, time.FixedZone("ahead", 2*60*60)))
 }
 
 func (p *portal) send(method, path, body string, header ...string) *httptest.ResponseRecorder {

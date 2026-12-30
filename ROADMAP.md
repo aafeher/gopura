@@ -36,7 +36,7 @@ A colleague asks for a role in an application, their manager approves, they sign
 - [x] **M1.5 Connect an application.** A form creates the client, roles and groups of an OIDC application, and shows exactly what to configure on its side. A small example application in this repository shows the roles it receives. The development environment gets demo data.
 - [x] **M1.6 Request and approve.** Catalog, request with reason and end date, one approval step, e-mail notification, granting with retry. Setup asks for the time zone.
 - [x] **M1.7 Expiry.** A job every quarter of an hour removes expired access and closes the person's sessions.
-- [ ] **M1.8 Audit log.** Append-only, hash-chained, searchable.
+- [x] **M1.8 Audit log.** Append-only, hash-chained, searchable.
 - [ ] **M1.9 Backup and restore.** One encrypted archive, one command each way. Setup shows the private key once.
 
 **Done when**

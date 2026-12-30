@@ -76,6 +76,127 @@ func (q *Queries) Checkpoints(ctx context.Context, arg CheckpointsParams) ([]Che
 	return items, nil
 }
 
+const logEntries = `-- name: LogEntries :many
+with names as materialized (
+  select word,
+    array(select p.id from person p where position(search_text(word) in search_text(p.display_name || ' ' || p.username)) > 0) as people,
+    array(select a.id from application a where position(search_text(word) in search_text(a.key || ' ' || texts(a.name))) > 0) as applications,
+    array(
+      select r.id from role r join application a on a.id = r.application_id
+      where position(search_text(word) in search_text(concat_ws(' ', r.key, texts(r.name), a.key, texts(a.name)))) > 0
+    ) as roles
+  from unnest($1::text[]) word
+)
+select e.sequence, e.at, e.action, e.before, e.after,
+  x.id as actor_id, x.display_name as actor_name, x.username as actor_username,
+  p.id as person_id, p.display_name as person_name, p.username as person_username,
+  i.id as in_place_of_id, i.display_name as in_place_of_name, i.username as in_place_of_username,
+  a.id as application_id, a.name as application_name, r.id as role_id, r.name as role_name,
+  l.position, l.hash
+from audit_event e
+  left join audit_link l on l.sequence = e.sequence
+  left join person x on x.id = e.actor_id
+  left join person p on p.id = audit_person(e)
+  left join person i on i.id = (e.after ->> 'in_place_of')::uuid
+  left join role r on r.id = audit_role(e)
+  left join application a on a.id = case e.object_type when 'application' then e.object_id else r.application_id end
+where ($2::bigint is null or e.sequence = $2::bigint)
+  and ($3::bigint is null or e.sequence < $3::bigint)
+  and ($4::text = '' or split_part(e.action, '.', 1) = $4::text)
+  and ($5::timestamptz is null or e.at >= $5::timestamptz)
+  and ($6::timestamptz is null or e.at < $6::timestamptz)
+  and not exists (
+    select from names n
+    where (x.id = any(n.people) or p.id = any(n.people) or a.id = any(n.applications) or r.id = any(n.roles)) is not true
+  )
+order by e.sequence desc
+limit $7
+`
+
+type LogEntriesParams struct {
+	Words  []string
+	Only   *int64
+	Before *int64
+	Kind   string
+	Since  *time.Time
+	Until  *time.Time
+	Most   int32
+}
+
+type LogEntriesRow struct {
+	Sequence          int64
+	At                time.Time
+	Action            string
+	Before            []byte
+	After             []byte
+	ActorID           *string
+	ActorName         *string
+	ActorUsername     *string
+	PersonID          *string
+	PersonName        *string
+	PersonUsername    *string
+	InPlaceOfID       *string
+	InPlaceOfName     *string
+	InPlaceOfUsername *string
+	ApplicationID     *string
+	ApplicationName   map[string]string
+	RoleID            *string
+	RoleName          map[string]string
+	Position          *int64
+	Hash              []byte
+}
+
+// Newest first, one more than a page. Every word has to be in the name of somebody or something that the entry is about.
+// First the words are looked for in the names, which are few, so that the entries, which are many, only compare IDs.
+func (q *Queries) LogEntries(ctx context.Context, arg LogEntriesParams) ([]LogEntriesRow, error) {
+	rows, err := q.db.Query(ctx, logEntries,
+		arg.Words,
+		arg.Only,
+		arg.Before,
+		arg.Kind,
+		arg.Since,
+		arg.Until,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LogEntriesRow
+	for rows.Next() {
+		var i LogEntriesRow
+		if err := rows.Scan(
+			&i.Sequence,
+			&i.At,
+			&i.Action,
+			&i.Before,
+			&i.After,
+			&i.ActorID,
+			&i.ActorName,
+			&i.ActorUsername,
+			&i.PersonID,
+			&i.PersonName,
+			&i.PersonUsername,
+			&i.InPlaceOfID,
+			&i.InPlaceOfName,
+			&i.InPlaceOfUsername,
+			&i.ApplicationID,
+			&i.ApplicationName,
+			&i.RoleID,
+			&i.RoleName,
+			&i.Position,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const logEntriesWithoutLink = `-- name: LogEntriesWithoutLink :one
 select count(*) from audit_event e where not exists (select from audit_link l where l.sequence = e.sequence)
 `
@@ -138,6 +259,36 @@ func (q *Queries) LogLinks(ctx context.Context, arg LogLinksParams) ([]LogLinksR
 			&i.After,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const peopleNames = `-- name: PeopleNames :many
+select id, display_name, username from person where id = any($1::uuid[])
+`
+
+type PeopleNamesRow struct {
+	ID          string
+	DisplayName string
+	Username    string
+}
+
+func (q *Queries) PeopleNames(ctx context.Context, ids []string) ([]PeopleNamesRow, error) {
+	rows, err := q.db.Query(ctx, peopleNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleNamesRow
+	for rows.Next() {
+		var i PeopleNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName, &i.Username); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

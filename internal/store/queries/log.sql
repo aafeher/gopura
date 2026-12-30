@@ -15,3 +15,44 @@ select position, hash, at, key_id, signature from audit_checkpoint where positio
 -- Two copies of the portal may be at the same place.
 insert into audit_checkpoint (position, hash, at, key_id, signature) values (@position, @hash, @at, @key_id, @signature)
 on conflict (position) do nothing;
+
+-- name: LogEntries :many
+-- Newest first, one more than a page. Every word has to be in the name of somebody or something that the entry is about.
+-- First the words are looked for in the names, which are few, so that the entries, which are many, only compare IDs.
+with names as materialized (
+  select word,
+    array(select p.id from person p where position(search_text(word) in search_text(p.display_name || ' ' || p.username)) > 0) as people,
+    array(select a.id from application a where position(search_text(word) in search_text(a.key || ' ' || texts(a.name))) > 0) as applications,
+    array(
+      select r.id from role r join application a on a.id = r.application_id
+      where position(search_text(word) in search_text(concat_ws(' ', r.key, texts(r.name), a.key, texts(a.name)))) > 0
+    ) as roles
+  from unnest(@words::text[]) word
+)
+select e.sequence, e.at, e.action, e.before, e.after,
+  x.id as actor_id, x.display_name as actor_name, x.username as actor_username,
+  p.id as person_id, p.display_name as person_name, p.username as person_username,
+  i.id as in_place_of_id, i.display_name as in_place_of_name, i.username as in_place_of_username,
+  a.id as application_id, a.name as application_name, r.id as role_id, r.name as role_name,
+  l.position, l.hash
+from audit_event e
+  left join audit_link l on l.sequence = e.sequence
+  left join person x on x.id = e.actor_id
+  left join person p on p.id = audit_person(e)
+  left join person i on i.id = (e.after ->> 'in_place_of')::uuid
+  left join role r on r.id = audit_role(e)
+  left join application a on a.id = case e.object_type when 'application' then e.object_id else r.application_id end
+where (sqlc.narg(only)::bigint is null or e.sequence = sqlc.narg(only)::bigint)
+  and (sqlc.narg(before)::bigint is null or e.sequence < sqlc.narg(before)::bigint)
+  and (@kind::text = '' or split_part(e.action, '.', 1) = @kind::text)
+  and (sqlc.narg(since)::timestamptz is null or e.at >= sqlc.narg(since)::timestamptz)
+  and (sqlc.narg(until)::timestamptz is null or e.at < sqlc.narg(until)::timestamptz)
+  and not exists (
+    select from names n
+    where (x.id = any(n.people) or p.id = any(n.people) or a.id = any(n.applications) or r.id = any(n.roles)) is not true
+  )
+order by e.sequence desc
+limit @most;
+
+-- name: PeopleNames :many
+select id, display_name, username from person where id = any(@ids::uuid[]);

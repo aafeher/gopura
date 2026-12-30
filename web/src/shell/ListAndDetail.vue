@@ -40,6 +40,8 @@ defineSlots<{
   /** The button above the list. */
   action?: () => unknown;
   note?: () => unknown;
+  /** Below the search. */
+  filters?: () => unknown;
   row: (props: { item: Item }) => unknown;
   default: () => unknown;
 }>();
@@ -61,9 +63,11 @@ function searchSoon(): void {
       void question.then(searchSoon);
       return;
     }
+    const others = { ...route.query };
+    delete others["search"];
     void router.replace({
       ...(route.name && { name: route.name, params: route.params }),
-      query: wanted ? { search: wanted } : {},
+      query: wanted ? { ...others, search: wanted } : others,
     });
   }, 250);
 }
@@ -184,6 +188,9 @@ async function showMore(): Promise<void> {
         :class="{ 'max-lg:hidden': besideOpen }"
         @keydown.down.prevent="move(1)"
       />
+      <div v-if="$slots.filters" :class="{ 'max-lg:hidden': besideOpen }">
+        <slot name="filters" />
+      </div>
       <div
         class="min-h-0 overflow-y-auto rounded-card border border-line bg-surface"
         :class="{ 'max-lg:hidden': besideOpen }"
