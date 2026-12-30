@@ -22,7 +22,6 @@ type engine interface {
 	AddPerson(ctx context.Context, person keycloak.NewPerson) (id string, added bool, err error)
 	AddInvited(ctx context.Context, person keycloak.NewPerson) (string, error)
 	SendInvitation(ctx context.Context, id string) error
-	JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
 	ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error)
 }
 
@@ -65,8 +64,22 @@ const exampleKey = "demo"
 type role struct {
 	key    string
 	en, hu string
-	// members may use the application with this role.
-	members []string
+	// requests are the ones for this role.
+	requests []request
+}
+
+// What became of a request. An open one waits for whoever has to decide.
+const (
+	open     = store.RequestPending
+	approved = store.RequestApproved
+	rejected = store.RequestRejected
+)
+
+type request struct {
+	by, reason string
+	// days is how long the access is for.
+	days   int
+	status string
 }
 
 type application struct {
@@ -88,8 +101,12 @@ func (d demo) applications() []application {
 			description: store.Texts{"en": "Shows who is signed in, and with which roles.", "hu": "Megmutatja, ki van belépve, és milyen szerepkörökkel."},
 			owner:       "martin", pkce: true, algorithm: "ES256", url: d.example + "/", signInURL: d.example + "/callback",
 			roles: []role{
-				{"viewer", "Viewer", "Olvasó", []string{administrator, "anna"}},
-				{"editor", "Editor", "Szerkesztő", []string{"ben"}},
+				{"viewer", "Viewer", "Olvasó", []request{
+					{administrator, "I look after it together with Martin.", 180, approved},
+					{"anna", "To read the reports.", 180, approved},
+					{"chloe", "I need the numbers of the last quarter for my talk.", 30, open},
+				}},
+				{"editor", "Editor", "Szerkesztő", []request{{"ben", "I write the reports.", 180, approved}}},
 			},
 		},
 		{
@@ -97,16 +114,24 @@ func (d demo) applications() []application {
 			description: store.Texts{"en": "Knowledge of all teams.", "hu": "Minden csapat tudása egy helyen."},
 			owner:       "martin", pkce: true, algorithm: "ES256", url: "https://wiki.example.org/", signInURL: "https://wiki.example.org/callback",
 			roles: []role{
-				{"reader", "Reader", "Olvasó", []string{"ben", "chloe"}},
-				{"writer", "Writer", "Szerkesztő", []string{"anna"}},
-				{"administrator", "Administrator", "Adminisztrátor", nil},
+				{"reader", "Reader", "Olvasó", []request{
+					{"ben", "To look things up.", 5, approved},
+					{"chloe", "To look things up.", 180, approved},
+				}},
+				{"writer", "Writer", "Szerkesztő", []request{
+					{"anna", "I keep the pages of our team up to date.", 90, approved},
+					{"ben", "It could be useful one day.", 365, rejected},
+				}},
+				{"administrator", "Administrator", "Adminisztrátor", []request{
+					{"martin", "Somebody has to tidy up the old pages.", 14, open},
+				}},
 			},
 		},
 		{
 			// Too old for the safer settings.
 			key: "timesheets", name: store.Texts{"en": "Time sheets", "hu": "Munkaidő-nyilvántartás"},
 			algorithm: "RS256", url: "https://time.example.org/", signInURL: "https://time.example.org/login",
-			roles: []role{{"user", "User", "Felhasználó", []string{"chloe"}}},
+			roles: []role{{"user", "User", "Felhasználó", []request{{"chloe", "To enter my hours.", 365, approved}}}},
 		},
 		{
 			key: "newsletter", name: store.Texts{"en": "Newsletter", "hu": "Hírlevél"}, retired: true,
@@ -332,17 +357,9 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 		if i < 0 {
 			continue // From before the demo data.
 		}
-		for _, member := range r.members {
-			found, err := d.find(ctx, member)
-			if err != nil {
-				return err
-			}
-			if found == nil || found.Status == store.StatusLeft {
-				continue
-			}
-			// Without a request, because those do not exist yet.
-			if err := d.engine.JoinRole(ctx, found.KeycloakUserID, a.key, keycloak.Role{ID: application.Roles[i].ID, Key: r.key}); err != nil {
-				return err
+		for _, wanted := range r.requests {
+			if err := d.request(ctx, application.Roles[i].ID, wanted, actor); err != nil {
+				return fmt.Errorf("the request of %s for %s: %w", wanted.by, r.key, err)
 			}
 		}
 	}
@@ -350,6 +367,34 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 		return d.db.SetApplicationActive(ctx, application.ID, false, actor, time.Now())
 	}
 	return nil
+}
+
+// request adds a request and decides about it as the person would who has to. The portal does the rest, as always.
+func (d demo) request(ctx context.Context, role string, wanted request, actor string) error {
+	person, err := d.find(ctx, wanted.by)
+	if err != nil || person == nil || person.Status != active {
+		return err
+	}
+	now := time.Now()
+	today := access.Today(now, time.Local)
+	id, err := d.db.AddAccessRequest(ctx, store.NewAccessRequest{
+		SubjectID: person.ID, RoleID: role, Reason: wanted.reason, LastDay: today.AddDate(0, 0, wanted.days),
+	}, person.ID, today, now)
+	if errors.Is(err, store.ErrAlreadyRequested) || errors.Is(err, store.ErrAlreadyHeld) {
+		return nil // From a start that was interrupted. An open request is as good.
+	}
+	if err != nil || wanted.status == open {
+		return err
+	}
+	added, err := d.db.AccessRequestOf(ctx, person.ID, id)
+	if err != nil {
+		return err
+	}
+	decision := store.Decision{RequestID: id, Approve: wanted.status == approved}
+	if !decision.Approve {
+		decision.Comment = "Please ask again when you need it."
+	}
+	return d.db.Decide(ctx, decision, cmp.Or(added.Decider(), actor), today, now)
 }
 
 // ready waits until the running portal has set up the application in the engine.
