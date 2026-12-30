@@ -264,12 +264,13 @@ func TestAnOpenPageOfAnInvitationDoesNotLast(t *testing.T) {
 	if err := s.SendInvitation(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
-	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"accessCodeLifespanUserAction": 1}, nil)
 	visit := browse(t, s)
 	page := open(t, visit, sent(t))
 	if page == nil {
 		t.Fatal("the link does not open")
 	}
+	// Only now, because opening the page can take longer than that.
+	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"accessCodeLifespanUserAction": 1}, nil)
 	time.Sleep(2500 * time.Millisecond)
 	key := string(newSecret.FindSubmatch(page)[1])
 	visit(http.MethodPost, addressOfForm(t, page), url.Values{"totp": {codeOf(key)}, "totpSecret": {key}, "userLabel": {"Phone"}})
