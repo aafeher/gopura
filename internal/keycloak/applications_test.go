@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -24,7 +25,7 @@ const (
 
 func wiki() Application {
 	return Application{
-		ID: wikiID, Key: "wiki", URL: wikiURL, RedirectURIs: []string{wikiURL + "b", wikiURL + "a"}, PKCE: true, SignatureAlgorithm: "ES256",
+		ID: wikiID, Key: "wiki", Enabled: true, URL: wikiURL, RedirectURIs: []string{wikiURL + "b", wikiURL + "a"}, PKCE: true, SignatureAlgorithm: "ES256",
 		Roles: []Role{{ID: "wiki-viewer", Key: "viewer"}, {ID: "wiki-editor", Key: "Editor.2"}},
 	}
 }
@@ -135,7 +136,7 @@ func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	s, a, jane := withJane(t)
 	w := wiki()
 	shop := Application{
-		ID: shopID, Key: "shop", URL: "https://shop.test/", RedirectURIs: []string{"https://shop.test/in"}, SignatureAlgorithm: "RS256",
+		ID: shopID, Key: "shop", Enabled: true, URL: "https://shop.test/", RedirectURIs: []string{"https://shop.test/in"}, SignatureAlgorithm: "RS256",
 		Roles: []Role{{ID: "shop-boss", Key: "boss"}},
 	}
 	wikiGroups, shopGroups := setUp(t, s, w), setUp(t, s, shop)
@@ -196,7 +197,7 @@ func TestAnApplicationSignsInOnlyTheSafeWay(t *testing.T) {
 	s := service(t, cfg)
 	setUp(t, s, wiki())
 	old := Application{
-		ID: shopID, Key: "old", URL: "https://old.test/", RedirectURIs: []string{"https://old.test/in"}, SignatureAlgorithm: "RS256",
+		ID: shopID, Key: "old", Enabled: true, URL: "https://old.test/", RedirectURIs: []string{"https://old.test/in"}, SignatureAlgorithm: "RS256",
 		Roles: []Role{{ID: "old-user", Key: "user"}},
 	}
 	setUp(t, s, old)
@@ -360,4 +361,115 @@ func TestTheLongestAddressFitsIntoTheEngine(t *testing.T) {
 	application.URL += strings.Repeat("a", 255-len(application.URL))
 	application.RedirectURIs = []string{application.URL}
 	setUp(t, service(t, cfg), application)
+}
+
+func TestTheClientSecretIsShownAndRenewed(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s := service(t, cfg)
+	for _, renew := range []bool{false, true} {
+		if secret, err := s.ClientSecret(t.Context(), wikiID, renew); !errors.Is(err, ErrNotSetUp) || secret.Reveal() != "" {
+			t.Errorf("before the application is there: %v, want ErrNotSetUp", err)
+		}
+	}
+	setUp(t, s, wiki())
+	show := func(renew bool) string {
+		t.Helper()
+		secret, err := s.ClientSecret(t.Context(), wikiID, renew)
+		if err != nil || len(secret.Reveal()) < 32 {
+			t.Fatalf("ClientSecret() has %d characters, %v", len(secret.Reveal()), err)
+		}
+		return secret.Reveal()
+	}
+	// The engine looks at the secret before the code.
+	accepted := func(secret string) bool {
+		err := s.client.send(t.Context(), http.MethodPost, "/realms/gopura/protocol/openid-connect/token", "application/x-www-form-urlencoded", "",
+			strings.NewReader(url.Values{
+				"grant_type": {"authorization_code"}, "code": {"none"}, "redirect_uri": {wikiURL + "a"}, "client_id": {"wiki"}, "client_secret": {secret},
+			}.Encode()), nil)
+		if err == nil {
+			t.Fatal("the engine gave tokens for a code that does not exist")
+		}
+		return isStatus(err, http.StatusBadRequest)
+	}
+	first := show(false)
+	if again := show(false); again != first || !accepted(first) || accepted("wrong") {
+		t.Error("showing the secret changed it, or the engine does not accept it")
+	}
+	second := show(true)
+	if second == first || show(false) != second || accepted(first) || !accepted(second) {
+		t.Error("the earlier secret still works, or the new one does not")
+	}
+	// A change of the application is no reason for another secret.
+	changed := wiki()
+	changed.PKCE = false
+	if setUp(t, s, changed); show(false) != second {
+		t.Error("the change of the application changed the secret")
+	}
+}
+
+func TestNobodySignsInToARetiredApplication(t *testing.T) {
+	s, a, jane := withJane(t)
+	w := wiki()
+	join(t, a, jane, setUp(t, s, w)["wiki-viewer"])
+	opens := func() bool { return openAt(t, s, w, nil).StatusCode == http.StatusOK }
+	if !opens() {
+		t.Fatal("nobody can sign in to the application")
+	}
+	w.Enabled = false
+	groups := setUp(t, s, w)
+	if opens() {
+		t.Error("the sign-in of a retired application opens")
+	}
+	var members []object
+	do(t, a, http.MethodGet, "/admin/realms/gopura/groups/"+groups["wiki-viewer"]+"/members", nil, &members)
+	if len(members) != 1 {
+		t.Errorf("members = %v, want them kept", members)
+	}
+	w.Enabled = true
+	if setUp(t, s, w); !opens() {
+		t.Error("nobody can sign in after the application came back")
+	}
+	if _, claims := tokensAt(t, s, a, w); !slices.Equal(rolesIn(claims[0]), []string{"viewer"}) {
+		t.Errorf("roles = %v", rolesIn(claims[0]))
+	}
+}
+
+func TestAChangedApplicationTakesTheNewSettings(t *testing.T) {
+	s, a, jane := withJane(t)
+	w := wiki()
+	setUp(t, s, w)
+	old := w.RedirectURIs[0]
+	w.RedirectURIs, w.URL, w.PKCE, w.SignatureAlgorithm = []string{"https://book.test/in"}, "https://book.test/", false, "RS256"
+	w.Roles = append(w.Roles, Role{ID: "wiki-boss", Key: "boss"})
+	join(t, a, jane, setUp(t, s, w)["wiki-boss"])
+	if status := openAt(t, s, w, url.Values{"redirect_uri": {old}}).StatusCode; status != http.StatusBadRequest {
+		t.Errorf("the earlier address: %d, want it refused", status)
+	}
+	if status := openAt(t, s, w, url.Values{"code_challenge": nil, "code_challenge_method": nil}).StatusCode; status != http.StatusOK {
+		t.Errorf("without PKCE: %d", status)
+	}
+	token, claims := tokensAt(t, s, a, w)
+	if header := part(t, token, 0); header["alg"] != "RS256" || !slices.Equal(rolesIn(claims[0]), []string{"boss"}) {
+		t.Errorf("header = %v, roles = %v", header, rolesIn(claims[0]))
+	}
+}
+
+// Two jobs for a new application, after the engine was down for a while.
+func TestTwoJobsForANewApplicationDoNotDisturbEachOther(t *testing.T) {
+	cfg := fresh(t)
+	mustEnsure(t, cfg)
+	s := service(t, cfg)
+	var both sync.WaitGroup
+	errs := make([]error, 8)
+	for i := range errs {
+		both.Go(func() { _, _, errs[i] = s.SetUpApplication(t.Context(), wiki()) })
+	}
+	both.Wait()
+	for _, err := range errs {
+		if errors.Is(err, ErrForeign) {
+			t.Errorf("our own application looks like one of somebody else: %v", err)
+		}
+	}
+	setUp(t, s, wiki())
 }

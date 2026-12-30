@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/aafeher/gopura/internal/config"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
 )
@@ -26,17 +28,27 @@ const (
 	maxDescription = 1000
 )
 
+// ClientSecrets is the part of the sign-in engine that keeps the secrets of the applications.
+type ClientSecrets interface {
+	ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error)
+}
+
+// The engine answers at once, or something is wrong.
+const secretTimeout = 20 * time.Second
+
 // Applications manages what people can sign in to through the portal.
 type Applications struct {
-	store *store.Store
+	logger  *slog.Logger
+	store   *store.Store
+	secrets ClientSecrets
 	// language is the one that every text needs.
 	language string
 	now      func() time.Time
 }
 
 // NewApplications returns the applications in the database. The language is the default one of the installation.
-func NewApplications(db *store.Store, language string) *Applications {
-	return &Applications{store: db, language: language, now: time.Now}
+func NewApplications(logger *slog.Logger, db *store.Store, secrets ClientSecrets, language string) *Applications {
+	return &Applications{logger: logger, store: db, secrets: secrets, language: language, now: time.Now}
 }
 
 // Texts holds one text in several languages.
@@ -56,8 +68,8 @@ type Application struct {
 	Key    string `json:"key" doc:"The name with which the application introduces itself, its client ID"`
 	Name   Texts  `json:"name"`
 	URL    string `json:"url" doc:"Where people open it"`
-	Status string `json:"status" enum:"active,retired"`
-	Ready  bool   `json:"ready" doc:"False until everything is set up in the background, usually for a second"`
+	Status string `json:"status" enum:"active,retired" doc:"Nobody can sign in to a retired one"`
+	Ready  bool   `json:"ready" doc:"False until everything is set up in the background, after every change, usually for a second"`
 }
 
 // ApplicationList is exported for the same reason.
@@ -92,17 +104,28 @@ type Role struct {
 	Description Texts  `json:"description" doc:"Empty if there is none"`
 }
 
+// ApplicationSettings is exported for the same reason.
+type ApplicationSettings struct {
+	Name               Texts    `json:"name" doc:"The default language is required"`
+	Description        Texts    `json:"description,omitempty" doc:"If there is one, the default language is required"`
+	URL                string   `json:"url" maxLength:"255" doc:"Where people open it. HTTPS, except on the own computer."`
+	OwnerID            string   `json:"ownerId,omitempty" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" doc:"Missing if the application has none"`
+	RedirectURIs       []string `json:"redirectUris" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer."`
+	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not."`
+	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256"`
+}
+
 // NewApplication is exported for the same reason.
 type NewApplication struct {
-	Key                string    `json:"key" minLength:"2" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"It cannot be changed later"`
-	Name               Texts     `json:"name" doc:"The default language is required"`
-	Description        Texts     `json:"description,omitempty" doc:"If there is one, the default language is required"`
-	URL                string    `json:"url" maxLength:"255" doc:"Where people open it. HTTPS, except on the own computer."`
-	OwnerID            string    `json:"ownerId,omitempty" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" doc:"Missing if the application has none"`
-	RedirectURIs       []string  `json:"redirectUris" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer."`
-	PKCE               *bool     `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not."`
-	SignatureAlgorithm string    `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256"`
-	Roles              []NewRole `json:"roles" nullable:"false" minItems:"1" maxItems:"50"`
+	Key string `json:"key" minLength:"2" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"It cannot be changed later"`
+	ApplicationSettings
+	Roles []NewRole `json:"roles" nullable:"false" minItems:"1" maxItems:"50"`
+}
+
+// ApplicationChange is exported for the same reason.
+type ApplicationChange struct {
+	ApplicationSettings
+	Version time.Time `json:"version" doc:"The one that was shown. If the application has changed since, the change is refused."`
 }
 
 // NewRole is exported for the same reason.
@@ -112,6 +135,18 @@ type NewRole struct {
 	Description Texts  `json:"description,omitempty" doc:"If there is one, the default language is required"`
 }
 
+// RoleChange is exported for the same reason.
+type RoleChange struct {
+	Name        Texts     `json:"name" doc:"The default language is required"`
+	Description Texts     `json:"description,omitempty" doc:"If there is one, the default language is required"`
+	Version     time.Time `json:"version" doc:"The one of the application that was shown. If the application has changed since, the change is refused."`
+}
+
+// ClientSecret is exported for the same reason.
+type ClientSecret struct {
+	ClientSecret string `json:"clientSecret" doc:"With it the application proves itself to the service for signing in"`
+}
+
 type (
 	applicationsOutput struct{ Body ApplicationList }
 	applicationInput   struct {
@@ -119,6 +154,24 @@ type (
 	}
 	applicationOutput struct{ Body ApplicationDetails }
 	newApplication    struct{ Body NewApplication }
+	applicationChange struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body ApplicationChange
+	}
+	applicationActiveChange struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body ActiveChange
+	}
+	newRole struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body NewRole
+	}
+	roleChange struct {
+		ID     string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		RoleID string `path:"roleId" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body   RoleChange
+	}
+	clientSecretOutput struct{ Body ClientSecret }
 )
 
 func (s *server) registerApplications() {
@@ -138,6 +191,45 @@ func (s *server) registerApplications() {
 	}, func(ctx context.Context, input *newApplication) (*applicationOutput, error) {
 		return s.applications.add(ctx, input.Body, currentSession(ctx).personID)
 	})
+	register(s, operation{
+		id: "edit-application", method: http.MethodPut, path: "/applications/{id}", summary: "Change everything but the key and the roles",
+		permission: permissionAdministrator, errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *applicationChange) (*applicationOutput, error) {
+		return s.applications.edit(ctx, input.ID, input.Body, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "set-application-active", method: http.MethodPut, path: "/applications/{id}/active",
+		summary:    "Retire an application, so that nobody can sign in there any more, or take that back. Nothing is deleted.",
+		permission: permissionAdministrator, errors: []int{http.StatusNotFound},
+	}, func(ctx context.Context, input *applicationActiveChange) (*applicationOutput, error) {
+		return s.applications.setActive(ctx, input.ID, input.Body.Active, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "add-role", method: http.MethodPost, path: "/applications/{id}/roles", summary: "Add a role to an application",
+		permission: permissionAdministrator, status: http.StatusCreated, errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *newRole) (*applicationOutput, error) {
+		return s.applications.addRole(ctx, input.ID, input.Body, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "edit-role", method: http.MethodPut, path: "/applications/{id}/roles/{roleId}", summary: "Change the texts of a role",
+		permission: permissionAdministrator, errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *roleChange) (*applicationOutput, error) {
+		return s.applications.editRole(ctx, input.ID, input.RoleID, input.Body, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "show-client-secret", method: http.MethodPost, path: "/applications/{id}/client-secret",
+		summary:    "The secret of an application. Not a GET, because the log notes who has seen it.",
+		permission: permissionAdministrator, errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
+	}, func(ctx context.Context, input *applicationInput) (*clientSecretOutput, error) {
+		return s.applications.clientSecret(ctx, input.ID, false, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "renew-client-secret", method: http.MethodPost, path: "/applications/{id}/client-secret/renewal",
+		summary:    "Make another secret for an application. The earlier one stops working at once.",
+		permission: permissionAdministrator, errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
+	}, func(ctx context.Context, input *applicationInput) (*clientSecretOutput, error) {
+		return s.applications.clientSecret(ctx, input.ID, true, currentSession(ctx).personID)
+	})
 }
 
 // list returns all of them at once: they are few, and the interface sorts them in the language of the reader.
@@ -155,11 +247,8 @@ func (a *Applications) list(ctx context.Context) (*applicationsOutput, error) {
 
 func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, error) {
 	application, err := a.store.Application(ctx, id)
-	if errors.Is(err, store.ErrNoApplication) {
-		return nil, fail(codeNotFound)
-	}
 	if err != nil {
-		return nil, err
+		return nil, applicationProblem(err)
 	}
 	details := ApplicationDetails{
 		Application: describeApplication(application.ApplicationEntry), Description: application.Description,
@@ -181,58 +270,139 @@ func describeApplication(entry store.ApplicationEntry) Application {
 }
 
 func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID string) (*applicationOutput, error) {
-	if wrong := a.wrongIn(wanted); len(wrong) > 0 {
-		problem := fail(codeInvalid)
-		problem.Errors = wrong
-		return nil, problem
+	wrong := a.wrongSettings(wanted.ApplicationSettings)
+	var keys []string
+	for i, role := range wanted.Roles {
+		location := fmt.Sprintf("body.roles[%d].", i)
+		key := strings.ToLower(role.Key)
+		if slices.Contains(keys, key) {
+			wrong = append(wrong, location+"key")
+		}
+		keys = append(keys, key)
+		wrong = append(wrong, a.wrongTexts(location, role.Name, role.Description)...)
+	}
+	if len(wrong) > 0 {
+		return nil, invalid(wrong...)
 	}
 	if keycloak.IsReserved(wanted.Key) {
 		return nil, fail(codeKeyTaken)
 	}
 	application := store.NewApplication{
-		Key: wanted.Key, Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, RedirectURIs: wanted.RedirectURIs,
-		PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm, Roles: make([]store.NewRole, len(wanted.Roles)),
-	}
-	if wanted.OwnerID != "" {
-		application.OwnerID = &wanted.OwnerID
+		Key: wanted.Key, ApplicationSettings: settingsOf(wanted.ApplicationSettings), Roles: make([]store.NewRole, len(wanted.Roles)),
 	}
 	for i, role := range wanted.Roles {
 		application.Roles[i] = store.NewRole{Key: role.Key, Name: role.Name, Description: role.Description}
 	}
 	id, err := a.store.AddApplication(ctx, application, actorID, a.now())
-	switch {
-	case errors.Is(err, store.ErrKeyTaken):
-		return nil, fail(codeKeyTaken)
-	case errors.Is(err, store.ErrNoOwner):
-		return nil, invalid("body.ownerId")
-	case err != nil:
-		return nil, err
+	if err != nil {
+		return nil, applicationProblem(err)
 	}
 	return a.get(ctx, id)
 }
 
-// wrongIn returns what the description of the API cannot check.
-func (a *Applications) wrongIn(wanted NewApplication) []InputError {
-	var wrong []InputError
-	check := func(right bool, location string) {
-		if !right {
-			wrong = append(wrong, InputError{Location: location})
+func (a *Applications) edit(ctx context.Context, id string, wanted ApplicationChange, actorID string) (*applicationOutput, error) {
+	if wrong := a.wrongSettings(wanted.ApplicationSettings); len(wrong) > 0 {
+		return nil, invalid(wrong...)
+	}
+	if err := a.store.EditApplication(ctx, id, wanted.Version, settingsOf(wanted.ApplicationSettings), actorID, a.now()); err != nil {
+		return nil, applicationProblem(err)
+	}
+	return a.get(ctx, id)
+}
+
+func (a *Applications) setActive(ctx context.Context, id string, wanted bool, actorID string) (*applicationOutput, error) {
+	if err := a.store.SetApplicationActive(ctx, id, wanted, actorID, a.now()); err != nil {
+		return nil, applicationProblem(err)
+	}
+	return a.get(ctx, id)
+}
+
+func (a *Applications) addRole(ctx context.Context, id string, wanted NewRole, actorID string) (*applicationOutput, error) {
+	if wrong := a.wrongTexts("body.", wanted.Name, wanted.Description); len(wrong) > 0 {
+		return nil, invalid(wrong...)
+	}
+	role := store.NewRole{Key: wanted.Key, Name: wanted.Name, Description: wanted.Description}
+	if err := a.store.AddRole(ctx, id, role, actorID, a.now()); err != nil {
+		return nil, applicationProblem(err)
+	}
+	return a.get(ctx, id)
+}
+
+func (a *Applications) editRole(ctx context.Context, id, roleID string, wanted RoleChange, actorID string) (*applicationOutput, error) {
+	if wrong := a.wrongTexts("body.", wanted.Name, wanted.Description); len(wrong) > 0 {
+		return nil, invalid(wrong...)
+	}
+	if err := a.store.EditRole(ctx, id, roleID, wanted.Version, wanted.Name, wanted.Description, actorID, a.now()); err != nil {
+		return nil, applicationProblem(err)
+	}
+	return a.get(ctx, id)
+}
+
+func (a *Applications) clientSecret(ctx context.Context, id string, renew bool, actorID string) (*clientSecretOutput, error) {
+	// To the end, even if the browser no longer waits.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), secretTimeout)
+	defer cancel()
+	if err := a.store.NoteClientSecret(ctx, id, renew, actorID, a.now()); err != nil {
+		return nil, applicationProblem(err)
+	}
+	secret, err := a.secrets.ClientSecret(ctx, id, renew)
+	switch {
+	case errors.Is(err, keycloak.ErrNotSetUp):
+		return nil, fail(codeNotReady)
+	case err != nil:
+		a.logger.Warn("the sign-in engine did not give the client secret", "application", id, "error", err)
+		return nil, fail(codeEngineMissing)
+	}
+	return &clientSecretOutput{Body: ClientSecret{ClientSecret: secret.Reveal()}}, nil
+}
+
+func settingsOf(wanted ApplicationSettings) store.ApplicationSettings {
+	settings := store.ApplicationSettings{
+		Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, RedirectURIs: wanted.RedirectURIs,
+		PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm,
+	}
+	if wanted.OwnerID != "" {
+		settings.OwnerID = &wanted.OwnerID
+	}
+	return settings
+}
+
+// applicationProblem says what the portal refused. Every other error stays as it is.
+func applicationProblem(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNoApplication), errors.Is(err, store.ErrNoRole):
+		return fail(codeNotFound)
+	case errors.Is(err, store.ErrKeyTaken):
+		return fail(codeKeyTaken)
+	case errors.Is(err, store.ErrApplicationChanged):
+		return fail(codeApplicationChanged)
+	case errors.Is(err, store.ErrNoOwner):
+		return invalid("body.ownerId")
+	}
+	return err
+}
+
+// wrongSettings returns where the settings are wrong in a way that the description of the API cannot check.
+func (a *Applications) wrongSettings(wanted ApplicationSettings) []string {
+	wrong := a.wrongTexts("body.", wanted.Name, wanted.Description)
+	if !isWebAddress(wanted.URL) {
+		wrong = append(wrong, "body.url")
+	}
+	for i, address := range wanted.RedirectURIs {
+		if !isWebAddress(address) {
+			wrong = append(wrong, fmt.Sprintf("body.redirectUris[%d]", i))
 		}
 	}
-	check(a.isName(wanted.Name), "body.name")
-	check(a.isDescription(wanted.Description), "body.description")
-	check(isWebAddress(wanted.URL), "body.url")
-	for i, address := range wanted.RedirectURIs {
-		check(isWebAddress(address), fmt.Sprintf("body.redirectUris[%d]", i))
+	return wrong
+}
+
+func (a *Applications) wrongTexts(location string, name, description Texts) []string {
+	var wrong []string
+	if !a.isName(name) {
+		wrong = append(wrong, location+"name")
 	}
-	var keys []string
-	for i, role := range wanted.Roles {
-		location := fmt.Sprintf("body.roles[%d].", i)
-		key := strings.ToLower(role.Key)
-		check(!slices.Contains(keys, key), location+"key")
-		keys = append(keys, key)
-		check(a.isName(role.Name), location+"name")
-		check(a.isDescription(role.Description), location+"description")
+	if !a.isDescription(description) {
+		wrong = append(wrong, location+"description")
 	}
 	return wrong
 }

@@ -1,6 +1,8 @@
 {
   "application": {
-    "key_taken": "Ez az azonosító már foglalt. Válassz másikat."
+    "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",
+    "key_taken": "Ez az azonosító már foglalt. Válassz másikat.",
+    "not_ready": "Ennek az alkalmazásnak a beállítása még tart. Várj egy kicsit, és próbáld újra."
   },
   "mail": {
     "missing": "Ennek a telepítésnek nincs levelezőkiszolgálója, ezért nem lehet meghívót küldeni. Előbb állíts be egyet."

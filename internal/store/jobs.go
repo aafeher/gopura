@@ -45,6 +45,12 @@ func (ApplicationJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
 // With a pause of 5 minutes this is more than 3 months.
 var untilItSucceeds = river.InsertOpts{MaxAttempts: math.MaxInt16}
 
+// onlyOne adds no job if another one that was added this way still waits. A job that is running counts too: it looks once
+// more when it is done.
+var onlyOne = river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+	rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+}}}
+
 func (s *Store) addJob(ctx context.Context, tx pgx.Tx, job river.JobArgs) error {
 	if _, err := s.jobs.InsertTx(ctx, tx, job, nil); err != nil {
 		return fmt.Errorf("add a job: %w", err)

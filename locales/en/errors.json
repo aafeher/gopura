@@ -1,6 +1,8 @@
 {
   "application": {
-    "key_taken": "This key is already in use. Choose another one."
+    "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
+    "key_taken": "This key is already in use. Choose another one.",
+    "not_ready": "This application is still being set up. Wait a moment, then try again."
   },
   "mail": {
     "missing": "This installation has no mail server, so nobody can be invited. Set one up first."

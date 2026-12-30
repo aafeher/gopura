@@ -33,7 +33,8 @@ type People interface {
 // Applications is what the jobs need from the database to set up applications.
 type Applications interface {
 	Application(ctx context.Context, id string) (store.ApplicationDetail, error)
-	ApplicationIsSetUp(ctx context.Context, id, client string, groups map[string]string) error
+	ApplicationIsUncertain(ctx context.Context, id string) error
+	ApplicationIsSetUp(ctx context.Context, id string, version time.Time, client string, groups map[string]string) error
 }
 
 // Start does the jobs in the background until the context ends. Wait returns when the last one has stopped.
@@ -113,7 +114,7 @@ func pauseAfter(attempt int) time.Duration {
 	return min(time.Second<<min(max(attempt-1, 0), 9), longestPause)
 }
 
-// applicationWorker sets up an application with its roles.
+// applicationWorker makes an application with its roles in the sign-in engine what the portal says.
 type applicationWorker struct {
 	river.WorkerDefaults[store.ApplicationJob]
 	logger       *slog.Logger
@@ -133,21 +134,33 @@ func (w *applicationWorker) Work(ctx context.Context, job *river.Job[store.Appli
 
 func (w *applicationWorker) setUp(ctx context.Context, id string) error {
 	application, err := w.applications.Application(ctx, id)
-	if err != nil {
-		return err
+	for err == nil {
+		wanted := keycloak.Application{
+			ID: application.ID, Key: application.Key, Enabled: application.Status == store.ApplicationActive, URL: application.URL,
+			RedirectURIs: application.RedirectURIs, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
+			Roles: make([]keycloak.Role, len(application.Roles)),
+		}
+		for i, role := range application.Roles {
+			wanted.Roles[i] = keycloak.Role{ID: role.ID, Key: role.Key}
+		}
+		client, groups, err := w.engine.SetUpApplication(ctx, wanted)
+		if err != nil {
+			// It may have stopped halfway, after a faster job had noted a newer version. The time of this one may be up.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			return errors.Join(err, w.applications.ApplicationIsUncertain(ctx, id))
+		}
+		version := application.Version
+		if err := w.applications.ApplicationIsSetUp(ctx, id, version, client, groups); err != nil {
+			return err
+		}
+		// As for an account: whoever writes last looks once more, so the end is right.
+		application, err = w.applications.Application(ctx, id)
+		if err != nil || application.Version.Equal(version) {
+			return err
+		}
 	}
-	wanted := keycloak.Application{
-		ID: application.ID, Key: application.Key, URL: application.URL, RedirectURIs: application.RedirectURIs,
-		PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm, Roles: make([]keycloak.Role, len(application.Roles)),
-	}
-	for i, role := range application.Roles {
-		wanted.Roles[i] = keycloak.Role{ID: role.ID, Key: role.Key}
-	}
-	client, groups, err := w.engine.SetUpApplication(ctx, wanted)
-	if err != nil {
-		return err
-	}
-	return w.applications.ApplicationIsSetUp(ctx, id, client, groups)
+	return err
 }
 
 // NextRetry is called by the queue.

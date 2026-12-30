@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/aafeher/gopura/internal/config"
 )
 
 const (
@@ -19,6 +21,9 @@ const (
 	rolesClaim = "roles"
 )
 
+// ErrNotSetUp means that the engine does not know the application yet.
+var ErrNotSetUp = errors.New("the sign-in engine does not know the application")
+
 // ErrForeign means that somebody else has put something into the engine under the name that an application needs.
 var ErrForeign = errors.New("the sign-in engine has something else with this name")
 
@@ -28,6 +33,8 @@ type Application struct {
 	ID string
 	// Key is the name with which the application introduces itself.
 	Key string
+	// Enabled says whether anybody can sign in there.
+	Enabled bool
 	// URL is where people open it.
 	URL          string
 	RedirectURIs []string
@@ -74,12 +81,36 @@ func (s *Service) SetUpApplication(ctx context.Context, application Application)
 	return application.ID, groupIDs, nil
 }
 
+// ClientSecret returns the secret with which an application proves itself. With renew it is a new one, and the earlier one
+// stops working at once. The error is ErrNotSetUp if the engine does not know the application yet.
+func (s *Service) ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error) {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return config.Secret{}, err
+	}
+	method := http.MethodGet
+	if renew {
+		method = http.MethodPost
+	}
+	var secret struct {
+		Value string `json:"value"`
+	}
+	err = own.call(ctx, method, clients+"/"+url.PathEscape(id)+"/client-secret", nil, &secret)
+	if isStatus(err, http.StatusNotFound) {
+		return config.Secret{}, ErrNotSetUp
+	}
+	if err == nil && secret.Value == "" {
+		err = errors.New("the sign-in engine has no secret for the application")
+	}
+	return config.NewSecret(secret.Value), err
+}
+
 func (s *Service) setUpClient(ctx context.Context, own *session, application Application) error {
 	redirects := slices.Sorted(slices.Values(application.RedirectURIs))
 	wanted := object{
 		"clientId":                  application.Key,
 		"protocol":                  "openid-connect",
-		"enabled":                   true,
+		"enabled":                   application.Enabled,
 		"publicClient":              false,
 		"bearerOnly":                false,
 		"standardFlowEnabled":       true,
@@ -123,13 +154,19 @@ func (s *Service) setUpClient(ctx context.Context, own *session, application App
 		wanted["optionalClientScopes"] = []string{}
 		wanted["protocolMappers"] = []object{mapper}
 		err = own.call(ctx, http.MethodPost, clients, wanted, nil)
-		if isStatus(err, http.StatusConflict) {
+		if !isStatus(err, http.StatusConflict) {
+			if err == nil {
+				s.logger.Info("added an application to the sign-in engine", "client", application.Key)
+			}
+			return err
+		}
+		// Another job for this application may have been faster. Otherwise it is not ours.
+		delete(wanted, "id")
+		if missing := own.call(ctx, http.MethodGet, path, nil, &present); isStatus(missing, http.StatusNotFound) {
 			return fmt.Errorf("%w: %w", ErrForeign, err)
+		} else {
+			err = missing
 		}
-		if err == nil {
-			s.logger.Info("added an application to the sign-in engine", "client", application.Key)
-		}
-		return err
 	}
 	if err != nil {
 		return err

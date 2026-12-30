@@ -148,7 +148,7 @@ The queue needs tables that belong to its version. A copy of them in our files w
 ### D-30 The application refuses people without a role
 
 The sign-in engine could refuse them itself, but only with a sign-in flow of its own for each application. Such a flow goes around the one of the realm, and with it around the mandatory second factor, and it would have to follow every new version of the engine.
-**Consequence:** everybody with an account can sign in at the engine for every application. The token says which roles they have there, and the application must let nobody in without one. The guide of an application that cannot do this says so.
+**Consequence:** everybody with an account can sign in at the engine for every active application. The token says which roles they have there, and the application must let nobody in without one. The guide of an application that cannot do this says so.
 
 ### D-31 The client secret stays in the sign-in engine
 

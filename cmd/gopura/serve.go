@@ -61,7 +61,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	sessions := api.NewSessions(logger, db, engine, box)
 	people := api.NewPeople(logger, db, engine, cfg.Mail.Host != "")
-	public, err := publicHandler(logger, sessions, people, api.NewApplications(db, cfg.Language), web.Files(), cfg.Language)
+	public, err := publicHandler(logger, sessions, people, api.NewApplications(logger, db, engine, cfg.Language), web.Files(), cfg.Language)
 	if err != nil {
 		return err
 	}
@@ -83,6 +83,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		setUpSignIn(working, logger, "the first administrator could not be made.", func(ctx context.Context) error {
 			return ensureAdministrator(ctx, cfg.Administrator, db, engine, logger)
 		}, time.Second)
+		// A newer portal may want other settings, and somebody may have changed them in the engine by hand.
+		setUpSignIn(working, logger, "the applications could not be checked.", db.CheckApplications, time.Second)
 	})
 	background.Go(func() { sessions.Clean(working) })
 	defer func() {

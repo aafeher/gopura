@@ -124,7 +124,7 @@ The command `gopura migrate` creates or updates the tables and then ends. It can
 
 `gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
 
-At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings` and `correctPortal` in the code list is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
+At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings`, `correctPortal` and `setUpClient` in the code list is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
 
 It also cleans the sessions at the start and every hour: those that ran out lose their tokens, and those that ended 30 days ago are deleted.
 
@@ -305,7 +305,7 @@ Additions to `keycloak` in `compose.override.yaml` do not apply to the service `
 
 ### An application is not ready
 
-The portal sets up a new application in the sign-in engine in the background, and repeats that until it succeeds. The log of the portal says `an application could not be set up in the sign-in engine`, with the reason:
+The portal passes on a new or changed application to the sign-in engine in the background, and repeats that until it succeeds. The log of the portal says `an application could not be set up in the sign-in engine`, with the reason:
 
 - **The engine does not answer:** wait. The portal continues by itself within 5 minutes after the engine is back.
 - **`the sign-in engine has something else with this name`:** somebody has made a client with the key of the application, or a group named after it and one of its roles, such as `wiki:editor`. Open the engine with `./emergency.sh`, look at what it is for, then rename or remove it. The portal continues by itself.

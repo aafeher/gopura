@@ -99,6 +99,7 @@ type portal struct {
 	handler  http.Handler
 	now      time.Time
 	log      bytes.Buffer
+	secrets  *fakeSecrets
 	cookies  map[string]string
 }
 
@@ -130,7 +131,8 @@ func (p *portal) withKey(digit string) {
 	p.accounts = &fakeAccounts{accounts: map[string]string{}}
 	p.people = NewPeople(logger, p.store, p.accounts, true)
 	p.people.now = p.sessions.now
-	applications := NewApplications(p.store, "hu")
+	p.secrets = &fakeSecrets{}
+	applications := NewApplications(logger, p.store, p.secrets, "hu")
 	applications.now = p.sessions.now
 	p.handler = New(logger, p.sessions, p.people, applications)
 }
