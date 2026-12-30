@@ -1,8 +1,11 @@
 import { watchEffect } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 
+import AddApplication from "./features/applications/AddApplication.vue";
 import ApplicationDetail from "./features/applications/ApplicationDetail.vue";
 import ApplicationsPage from "./features/applications/ApplicationsPage.vue";
+import EditApplication from "./features/applications/EditApplication.vue";
+import RolePage from "./features/applications/RolePage.vue";
 import HomePage from "./features/home/HomePage.vue";
 import EditPerson from "./features/people/EditPerson.vue";
 import InvitePerson from "./features/people/InvitePerson.vue";
@@ -69,7 +72,31 @@ export const router = createRouter({
       meta: { title: () => t("applications.title"), administrator: true },
       children: [
         { path: "", name: "applications", components: {} },
+        {
+          path: "add",
+          name: "add-application",
+          component: AddApplication,
+          meta: { title: () => t("applications.add.title") },
+        },
         { path: ":id", name: "application", component: ApplicationDetail },
+        {
+          path: ":id/edit",
+          name: "edit-application",
+          component: EditApplication,
+          meta: { title: () => t("applications.edit.action") },
+        },
+        {
+          path: ":id/roles/add",
+          name: "add-role",
+          component: RolePage,
+          meta: { title: () => t("applications.roles.add") },
+        },
+        {
+          path: ":id/roles/:role",
+          name: "edit-role",
+          component: RolePage,
+          meta: { title: () => t("applications.roles.edit") },
+        },
       ],
     },
     {

@@ -9,8 +9,9 @@ import { useRoute, useRouter } from "vue-router";
 import { failureText, t } from "../../i18n";
 import { lookAgain, session } from "../../session";
 import { useShortcuts } from "../../shell/shortcuts";
-import { mistakesOf, useSubmission } from "./form";
-import ManagerField from "./ManagerField.vue";
+import { useSubmission } from "../../shell/submission";
+import { mistakesOf } from "./form";
+import PersonField from "./PersonField.vue";
 import { type Manager, type Person, useEdit, usePerson } from "./queries";
 
 /** The page beside the list makes a new one of these for each person. */
@@ -183,7 +184,12 @@ useShortcuts([
         :error="mistakes.managerId"
         class="rail:col-span-2"
       >
-        <ManagerField v-model="wanted.manager" :person="id" />
+        <PersonField
+          v-model="wanted.manager"
+          :except="id"
+          :nobody="t('people.manager.nobody')"
+          :label="(name) => t('people.manager.chosen', { name })"
+        />
       </UFormField>
       <p v-if="general" class="text-danger rail:col-span-2" role="alert">
         {{ general }}

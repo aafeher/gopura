@@ -62,7 +62,14 @@ test("whoever is not an administrator sees nothing of them", async ({
   ).newPage();
   const asked: string[] = [];
   page.on("request", (request) => asked.push(new URL(request.url()).pathname));
-  for (const path of ["/applications", `/applications/${randomUUID()}`]) {
+  for (const path of [
+    "/applications",
+    "/applications/add",
+    `/applications/${randomUUID()}`,
+    `/applications/${randomUUID()}/edit`,
+    `/applications/${randomUUID()}/roles/add`,
+    `/applications/${randomUUID()}/roles/${randomUUID()}`,
+  ]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "This page is not for you",
@@ -84,9 +91,9 @@ test("the page says what to set in the application, and the engine agrees", asyn
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, key, name } = await added(page, baseURL);
   // It becomes ready by itself.
-  await expect(page.getByText("Being set up", { exact: true })).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  await expect(
+    page.locator("section").getByText("Being set up", { exact: true }),
+  ).toHaveCount(0, { timeout: 15_000 });
   await expect(value(page, "Client ID")).toContainText(key);
   await expect(value(page, "Redirect address")).toContainText(
     "https://wiki.test/callback",
@@ -487,6 +494,400 @@ test("a value can be copied by hand if the browser refuses", async ({
   await expect(value(page, "Client ID")).toContainText("copy it yourself");
 });
 
+const field = (page: Page, label: string) =>
+  page.getByRole("textbox", { name: label, exact: true });
+const roleGroup = (page: Page, number: number) =>
+  page.getByRole("group", { name: `Role ${String(number)}`, exact: true });
+
+test("an application is added with its roles, and the engine has it", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  const key = `shop-${randomUUID().slice(0, 8)}`;
+  await page.goto("/applications");
+  await page.getByRole("link", { name: "Add an application" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Add an application" }),
+  ).toBeFocused();
+  await field(page, "Key").first().fill(` ${key.toUpperCase()} `);
+  await field(page, "Name (English)").first().fill("Shop\t for all ");
+  await field(page, "Address").fill("https://shop.test/");
+  await field(page, "Redirect addresses").fill(
+    "https://shop.test/callback\n\n https://shop.test/other \nhttps://shop.test/callback",
+  );
+  // The new language is there for every text, and the focus is where somebody goes on.
+  await button(page, "Add another language").click();
+  await page.getByRole("menuitem", { name: "Magyar" }).click();
+  await expect(field(page, "Name (Hungarian)").first()).toBeFocused();
+  await page.keyboard.type("Bolt");
+  await expect(button(page, "Add another language")).toHaveCount(0);
+
+  const first = roleGroup(page, 1);
+  await first.getByLabel("Key", { exact: true }).fill("Viewer");
+  await first.getByLabel("Name (English)").fill("Reader");
+  await first.getByLabel("Name (Hungarian)").fill("Olvasó");
+  await button(page, "Another role").click();
+  await expect(
+    roleGroup(page, 2).getByLabel("Key", { exact: true }),
+  ).toBeFocused();
+  await page.keyboard.type("unwanted");
+  await button(page, "Another role").click();
+  await roleGroup(page, 3).getByLabel("Key", { exact: true }).fill("editor");
+  await roleGroup(page, 3).getByLabel("Name (English)").fill("Writer");
+  await button(page, "Remove role 2").click();
+  await expect(button(page, "Another role")).toBeFocused();
+  await expect(
+    roleGroup(page, 2).getByLabel("Key", { exact: true }),
+  ).toHaveValue("editor");
+
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/applications"),
+  );
+  await field(page, "Address").press("Control+Enter");
+  expect((await sent).postDataJSON()).toEqual({
+    key,
+    name: { en: "Shop  for all", hu: "Bolt" },
+    description: {},
+    url: "https://shop.test/",
+    redirectUris: ["https://shop.test/callback", "https://shop.test/other"],
+    pkce: true,
+    signatureAlgorithm: "ES256",
+    roles: [
+      { key: "Viewer", name: { en: "Reader", hu: "Olvasó" }, description: {} },
+      { key: "editor", name: { en: "Writer" }, description: {} },
+    ],
+  });
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Shop for all" }),
+  ).toBeFocused();
+  await expect(
+    page.locator("section").getByText("Being set up", { exact: true }),
+  ).toHaveCount(0, { timeout: 15_000 });
+  const id = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  expect(await administer("GET", `/clients/${id}`)).toMatchObject({
+    clientId: key,
+    redirectUris: expect.arrayContaining([
+      "https://shop.test/callback",
+      "https://shop.test/other",
+    ]),
+  });
+  await expect(rows(page).filter({ hasText: key })).toBeVisible();
+
+  // The key belongs to this one now.
+  await page.getByRole("link", { name: "Add an application" }).click();
+  await field(page, "Key").first().fill(key);
+  await field(page, "Name (English)").first().fill("Another");
+  await field(page, "Address").fill("https://another.test/");
+  await field(page, "Redirect addresses").fill("https://another.test/back");
+  await roleGroup(page, 1).getByLabel("Key", { exact: true }).fill("user");
+  await roleGroup(page, 1).getByLabel("Name (English)").fill("User");
+  await button(page, "Add the application").click();
+  await expect(field(page, "Key").first()).toBeFocused();
+  await expect(field(page, "Key").first()).toHaveAccessibleDescription(
+    /already in use/,
+  );
+});
+
+test("the form says at once what is missing, and then what is wrong", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of (409|422)/);
+  await page.goto("/applications/add");
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") asked++;
+  });
+  const send = button(page, "Add the application");
+  await send.click();
+  const wrong = page.locator("[aria-invalid=true]");
+  // Key, name, address, redirect addresses, key and name of the role.
+  await expect(wrong).toHaveCount(6);
+  await expect(field(page, "Key").first()).toBeFocused();
+  expect(asked).toBe(0);
+
+  // A description in another language only would never appear for the others.
+  await button(page, "Add another language").click();
+  await page.getByRole("menuitem", { name: "Magyar" }).click();
+  await field(page, "Description (Hungarian)").first().fill("Leírás");
+  await field(page, "Key").first().fill("no good key");
+  await field(page, "Name (English)").first().fill("Wrong");
+  await field(page, "Address").fill("http://wrong.test");
+  await field(page, "Redirect addresses").fill(
+    "https://right.test/\nhttps://wrong.test/*",
+  );
+  const role = roleGroup(page, 1);
+  await role.getByLabel("Key", { exact: true }).fill("no good");
+  await role.getByLabel("Name (English)").fill("Role");
+  await send.click();
+  await expect(wrong).toHaveCount(1);
+  await expect(field(page, "Description (English)").first()).toBeFocused();
+  await field(page, "Description (English)").first().fill("Description");
+  await send.click();
+  await expect(role.getByLabel("Key", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(field(page, "Key").first()).toBeFocused();
+  await field(page, "Key").first().fill("wrong");
+  await role.getByLabel("Key", { exact: true }).fill("good");
+  await send.click();
+  await expect(wrong).toHaveCount(2);
+  await expect(field(page, "Address")).toBeFocused();
+  await expect(field(page, "Redirect addresses")).toHaveAccessibleDescription(
+    /one in each line/,
+  );
+  // Two roles with one key: the second is wrong. Without the first there is nothing wrong any more.
+  await field(page, "Address").fill("https://right.test/");
+  await field(page, "Redirect addresses").fill("https://right.test/");
+  await button(page, "Another role").click();
+  await roleGroup(page, 2).getByLabel("Key", { exact: true }).fill("GOOD");
+  await roleGroup(page, 2).getByLabel("Name (English)").fill("Same");
+  await send.click();
+  await expect(
+    roleGroup(page, 2).getByLabel("Key", { exact: true }),
+  ).toBeFocused();
+  await expect(wrong).toHaveCount(1);
+  await button(page, "Remove role 1").click();
+  await expect(wrong).toHaveCount(0);
+  await expect(page).toHaveURL(/\/applications\/add$/);
+});
+
+test("an application and its roles are changed", async ({
+  page,
+  baseURL,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  const { id, name, key } = await added(page, baseURL);
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: `Edit ${name}` }),
+  ).toBeFocused();
+  await expect(field(page, "Name (English)")).toHaveValue(name);
+  await expect(field(page, "Redirect addresses")).toHaveValue(
+    "https://wiki.test/callback",
+  );
+  await expect(field(page, "Key")).toHaveCount(0);
+  await field(page, "Name (English)").fill(`${name} 2`);
+  await field(page, "Description (English)").fill("Two\nlines");
+  await page.getByRole("button", { name: "Owner:" }).click();
+  await page.getByRole("option", { name: "Béla Kiss" }).first().click();
+  await page.getByText("For old applications").click();
+  await page.getByRole("switch", { name: /without PKCE/ }).click();
+  await page.getByRole("radio", { name: /RS256/ }).click();
+  await button(page, "Save").click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: `${name} 2` }),
+  ).toBeFocused();
+  await expect
+    .poll(() => page.getByText(/^Two/).innerText())
+    .toBe("Two\nlines");
+  await expect(value(page, "PKCE")).toContainText("Not required");
+  await expect(value(page, "Signature algorithm")).toContainText("RS256");
+  await expect(rows(page).filter({ hasText: key })).toContainText(`${name} 2`);
+
+  // What was chosen before stands open.
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("radio", { name: /RS256/ })).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: /^Owner: Béla Kiss/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.getByRole("link", { name: "Cancel" }).click();
+
+  await page.getByRole("link", { name: "Add a role" }).click();
+  await field(page, "Key").fill("viewer");
+  await field(page, "Name (English)").fill("Manager");
+  await button(page, "Add the role").click();
+  await expect(field(page, "Key")).toBeFocused();
+  await expect(field(page, "Key")).toHaveAccessibleDescription(
+    /already in use/,
+  );
+  await field(page, "Key").fill("manager");
+  await button(page, "Add the role").click();
+  await page.getByRole("link", { name: "Edit the role Manager" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Edit the role Manager" }),
+  ).toBeFocused();
+  await expect(page.getByText("The key manager stays as it is.")).toBeVisible();
+  await field(page, "Name (English)").fill("");
+  await button(page, "Save").click();
+  await expect(field(page, "Name (English)")).toBeFocused();
+  await field(page, "Name (English)").fill("Chief");
+  await button(page, "Save").click();
+  await expect(
+    page.getByRole("link", { name: "Edit the role Chief" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+});
+
+test("nobody overwrites what somebody else has changed", async ({
+  page,
+  baseURL,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  const { id, name } = await added(page, baseURL);
+  const change = async (address: string) => {
+    const url = `/api/v1/applications/${id}`;
+    const { version } = (await (await page.request.get(url)).json()) as Details;
+    const answer = await page.request.put(url, {
+      headers: { Origin: baseURL ?? "" },
+      data: {
+        name: { en: name },
+        url: address,
+        redirectUris: ["https://wiki.test/callback"],
+        version,
+      },
+    });
+    expect(answer.status()).toBe(200);
+  };
+  const role = page.getByRole("link", { name: "Edit the role Reader" });
+  for (const [open, label] of [
+    [page.getByRole("link", { name: "Edit", exact: true }), "Address"],
+    [role, "Name (English)"],
+  ] as const) {
+    await open.click();
+    const text = label === "Address" ? "https://mine.test/" : "Mine";
+    await field(page, label).fill(text);
+    await change(`https://${randomUUID()}.test/`);
+    const newer = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        response.url().endsWith(`/api/v1/applications/${id}`),
+    );
+    await button(page, "Save").click();
+    await expect(page.getByRole("alert")).toContainText("Somebody else");
+    // Nothing that was typed is lost, and a second attempt does not overwrite either.
+    await (await newer).finished();
+    await expect(field(page, label)).toHaveValue(text);
+    await button(page, "Save").click();
+    await expect(page.getByRole("alert")).toContainText("Somebody else");
+    await page.reload();
+    await expect(field(page, label)).not.toHaveValue(text);
+    await page.getByRole("link", { name: "Cancel" }).click();
+  }
+});
+
+test("the address of a role that does not exist says so", async ({ page }) => {
+  await pretend(page);
+  await page.goto(`/applications/${wiki.id}/roles/${id(8)}`);
+  await expect(page.getByRole("alert")).toContainText("does not exist");
+  await expect(button(page, "Save")).toHaveCount(0);
+});
+
+test("a language that the interface does not have survives a change", async ({
+  page,
+}) => {
+  await pretend(page, [
+    { ...wiki, name: { en: "Wiki", pl: "Wiki po polsku", "zh-yue": "維基" } },
+  ]);
+  await page.goto(`/applications/${wiki.id}/edit`);
+  await expect(field(page, "Name (Polish)")).toHaveValue("Wiki po polsku");
+  // The browser has no name for this one.
+  await expect(field(page, "Name (zh-yue)")).toHaveValue("維基");
+  const sent = page.waitForRequest((request) => request.method() === "PUT");
+  await button(page, "Save").click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    name: { en: "Wiki", pl: "Wiki po polsku", "zh-yue": "維基" },
+    ownerId: id(9),
+    version: wiki.version,
+  });
+});
+
+/** Fills in what a new application needs, with two roles. */
+async function fillInNew(page: Page) {
+  await field(page, "Key").first().fill("new");
+  await field(page, "Name (English)").first().fill("New");
+  await field(page, "Address").fill("https://new.test/");
+  await field(page, "Redirect addresses").fill("https://new.test/");
+  await button(page, "Another role").click();
+  for (const number of [1, 2]) {
+    const role = roleGroup(page, number);
+    await role
+      .getByLabel("Key", { exact: true })
+      .fill(`role-${String(number)}`);
+    await role.getByLabel("Name (English)").fill("Role");
+  }
+}
+
+test("a failure is said while the form is there, and also afterwards", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of 503/);
+  await pretend(page);
+  let slow = later();
+  let sent = 0;
+  await page.route("**/api/v1/applications", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent++;
+    await slow.asked;
+    return route.fulfill(failure(503, "server.failed"));
+  });
+  await page.goto("/applications/add");
+  await fillInNew(page);
+  await button(page, "Add the application").click();
+  // The answer belongs to what was sent, so nothing can be removed from it now.
+  await expect(button(page, "Remove role 2")).toBeDisabled();
+  await field(page, "Address").press("Control+Enter");
+  slow.answer();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "went wrong",
+  );
+  await expect(roleGroup(page, 2)).toBeVisible();
+  expect(sent).toBe(1);
+
+  slow = later();
+  await button(page, "Add the application").click();
+  await expect.poll(() => sent).toBe(2);
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/\/applications$/);
+  slow.answer();
+  await expect(
+    page.getByText("new was not added", { exact: true }),
+  ).toBeVisible();
+});
+
+test("a form takes over what is newer until somebody types", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  let state: Details = { ...wiki, ready: false };
+  await pretend(page, [state]);
+  await page.route(`**/api/v1/applications/${wiki.id}`, (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill(failure(409, "application.changed"))
+      : route.fulfill({ json: state }),
+  );
+  await page.goto(`/applications/${wiki.id}/edit`);
+  await expect(field(page, "Address")).toHaveValue(wiki.url);
+  const second = "2026-12-30T11:00:00Z";
+  state = { ...state, url: "https://second.test/", version: second };
+  await expect(field(page, "Address")).toHaveValue("https://second.test/");
+  await field(page, "Address").fill("https://typed.test/");
+  state = {
+    ...state,
+    name: { en: "Third" },
+    url: "https://third.test/",
+    version: "2026-12-30T12:00:00Z",
+  };
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Edit Third" }),
+  ).toBeVisible();
+  await expect(field(page, "Address")).toHaveValue("https://typed.test/");
+  const sent = page.waitForRequest((request) => request.method() === "PUT");
+  await button(page, "Save").click();
+  expect((await sent).postDataJSON()).toMatchObject({ version: second });
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "Somebody else",
+  );
+});
+
 for (const language of ["en", "hu"]) {
   for (const colorScheme of ["dark", "light"] as const) {
     test(`everything fits and is accessible: ${language}, ${colorScheme}`, async ({
@@ -505,6 +906,12 @@ for (const language of ["en", "hu"]) {
         "setting-up": `/${id(4)}`,
         retired: `/${id(5)}`,
         retire: `/${id(1)}`,
+        add: "/add",
+        mistakes: "/add",
+        edit: `/${id(1)}/edit`,
+        old: `/${id(4)}/edit`,
+        "add-role": `/${id(1)}/roles/add`,
+        "edit-role": `/${id(1)}/roles/${id(2)}`,
       };
       for (const [name, path] of Object.entries(views)) {
         await page.goto(`/applications${path}`);
@@ -517,6 +924,10 @@ for (const language of ["en", "hu"]) {
         if (name === "retire") {
           await page.locator("main section button").last().click();
           await expect(page.getByRole("dialog")).toBeVisible();
+        }
+        if (name === "mistakes") {
+          await page.locator("form [type=submit]").click();
+          await expect(page.locator("[aria-invalid=true]")).toHaveCount(6);
         }
         for (const width of [1440, 1024, 390, 320]) {
           await page.setViewportSize({ width, height: 800 });

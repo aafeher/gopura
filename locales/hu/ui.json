@@ -16,6 +16,14 @@
       "hasNot": "Ebbe az alkalmazásba senki nem tud bejelentkezni. A beállításai és a szerepkörei megmaradnak.",
       "title": "Kivezetés"
     },
+    "add": {
+      "action": "Alkalmazás felvétele",
+      "description": "Olyan alkalmazásokhoz, amelyek OpenID Connecttel léptetik be a felhasználókat. Utána megmutatjuk, mit állíts be a másik oldalon.",
+      "failed": "{name} felvétele nem sikerült",
+      "keyHelp": "Ezzel azonosítja magát az alkalmazás, ez lesz a kliensazonosítója (client ID). Kisbetű, szám és kötőjel lehet benne. Később nem módosítható.",
+      "keyInvalid": "Legalább két karakter legyen: ékezet nélküli kisbetűk és számok, közöttük egy-egy kötőjel is lehet.",
+      "title": "Új alkalmazás"
+    },
     "address": "Cím",
     "choose": "Válassz egy alkalmazást a listából, és itt látod az adatait.",
     "connect": {
@@ -37,7 +45,34 @@
       "secret": "Klienstitok (client secret)",
       "title": "Mit állíts be az alkalmazásban"
     },
+    "edit": {
+      "action": "Szerkesztés",
+      "failed": "{name} adatai nem módosultak",
+      "save": "Mentés",
+      "title": "{name} szerkesztése"
+    },
     "empty": "Még nincs egy alkalmazás sem.",
+    "form": {
+      "addLanguage": "További nyelv",
+      "addressHelp": "Itt nyitják meg a felhasználók az alkalmazást.",
+      "addressInvalid": "Teljes címet adj meg, amely így kezdődik: https://. Ne legyen benne # vagy ékezetes betű, és legfeljebb 255 karakter legyen. Az s csak localhost esetén hagyható el.",
+      "description": "Leírás ({language})",
+      "descriptionMissing": "Ezen a nyelven is add meg a leírást. Ez jelenik meg ott, ahol más nyelvű nincs.",
+      "es256": "ES256, minden alkalmazáshoz, amely ismeri",
+      "key": "Kulcs",
+      "name": "Név ({language})",
+      "nameMissing": "Ezen a nyelven mindenképp adj meg egy nevet. Ez jelenik meg ott, ahol más nyelvű nincs.",
+      "old": "Régi alkalmazásokhoz",
+      "ownerChosen": "Felelős: {name}",
+      "ownerHelp": "Tőle lehet kérdezni az alkalmazásról.",
+      "ownerInvalid": "Ez a felhasználó már nem lehet felelős. Válassz mást.",
+      "pkce": "PKCE nélküli bejelentkezés elutasítása",
+      "pkceHelp": "Csak akkor kapcsold ki, ha az alkalmazás nem ismeri a PKCE-t.",
+      "redirects": "Átirányítási címek",
+      "redirectsHelp": "Ide térnek vissza a felhasználók a bejelentkezés után. A címet az alkalmazás útmutatójában találod. Soronként egyet írj, pontosan úgy, ahogy az alkalmazásban áll.",
+      "redirectsInvalid": "1–20 teljes címet adj meg, soronként egyet. Mindegyik így kezdődjön: https://, ne legyen benne *, # vagy ékezetes betű, és legfeljebb 255 karakter legyen. Az s csak localhost esetén hagyható el.",
+      "rs256": "RS256, csak régi alkalmazásokhoz"
+    },
     "newTab": "(új lapon nyílik meg)",
     "next": "A lista következő alkalmazása",
     "nobody": "Nincs",
@@ -45,6 +80,19 @@
     "owner": "Felelős",
     "previous": "A lista előző alkalmazása",
     "roles": {
+      "add": "Új szerepkör",
+      "addAction": "Szerepkör felvétele",
+      "addTitle": "Új szerepkör ehhez: {name}",
+      "another": "Még egy szerepkör",
+      "description": "Az, hogy ki mit tehet az alkalmazásban. Mindenkinek, aki használhatja, van legalább egy.",
+      "edit": "Szerepkör szerkesztése",
+      "editTitle": "{name} szerepkör szerkesztése",
+      "failed": "{name} szerepkör mentése nem sikerült",
+      "fixedKey": "A kulcsa nem módosítható: {key}",
+      "keyHelp": "Ezt kapja meg az alkalmazás bejelentkezéskor, ezért ismernie kell. A kis- és nagybetű számít. Később nem módosítható.",
+      "keyInvalid": "Ékezet nélküli betűk és számok legyenek benne, közöttük egy-egy pont, kötőjel vagy aláhúzás is lehet. Minden szerepkörnek saját kulcs kell.",
+      "number": "{number}. szerepkör",
+      "remove": "{number}. szerepkör eltávolítása",
       "title": "Szerepkörök"
     },
     "search": "Keresés név vagy kulcs alapján",

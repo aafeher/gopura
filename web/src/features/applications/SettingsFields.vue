@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import UFormField from "@nuxt/ui/components/FormField.vue";
+import UInput from "@nuxt/ui/components/Input.vue";
+import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
+import USwitch from "@nuxt/ui/components/Switch.vue";
+import UTextarea from "@nuxt/ui/components/Textarea.vue";
+
+import { t } from "../../i18n";
+import PersonField from "../people/PersonField.vue";
+import type { Settings } from "./form";
+import TextsFields from "./TextsFields.vue";
+
+/** Everything about an application but its key and its roles. */
+defineProps<{ languages: string[]; wrong: Set<string> }>();
+const settings = defineModel<Settings>({ required: true });
+defineSlots<{
+  /** After the texts. */
+  default?: () => unknown;
+}>();
+/** How every address begins. */
+const scheme = "https://";
+/** Whoever needs these has chosen something else than usual before. */
+const old =
+  !settings.value.pkce || settings.value.signatureAlgorithm !== "ES256";
+</script>
+
+<template>
+  <TextsFields
+    v-model:name="settings.name"
+    v-model:description="settings.description"
+    :languages="languages"
+    :wrong="wrong"
+  />
+  <div v-if="$slots.default" class="rail:col-span-2 empty:hidden">
+    <slot />
+  </div>
+  <UFormField
+    name="url"
+    :label="t('applications.address')"
+    :help="t('applications.form.addressHelp')"
+    :error="wrong.has('url') && t('applications.form.addressInvalid')"
+    class="rail:col-span-2"
+  >
+    <UInput
+      v-model="settings.url"
+      type="url"
+      :placeholder="scheme"
+      class="w-full"
+      :ui="{ base: 'font-mono' }"
+    />
+  </UFormField>
+  <UFormField
+    name="redirectUris"
+    :label="t('applications.form.redirects')"
+    :help="t('applications.form.redirectsHelp')"
+    :error="
+      wrong.has('redirectUris') && t('applications.form.redirectsInvalid')
+    "
+    class="rail:col-span-2"
+  >
+    <UTextarea
+      v-model="settings.redirects"
+      :rows="2"
+      autoresize
+      autocapitalize="off"
+      spellcheck="false"
+      :placeholder="scheme"
+      class="w-full"
+      :ui="{ base: 'font-mono' }"
+    />
+  </UFormField>
+  <UFormField
+    name="ownerId"
+    :label="t('applications.owner')"
+    :help="t('applications.form.ownerHelp')"
+    :error="wrong.has('ownerId') && t('applications.form.ownerInvalid')"
+    class="rail:col-span-2"
+  >
+    <PersonField
+      v-model="settings.owner"
+      :nobody="t('applications.nobody')"
+      :label="(name) => t('applications.form.ownerChosen', { name })"
+    />
+  </UFormField>
+  <details :open="old" class="rail:col-span-2">
+    <summary class="min-h-10 cursor-pointer py-2.5 font-medium">
+      {{ t("applications.form.old") }}
+    </summary>
+    <div class="space-y-4 pt-2">
+      <USwitch
+        v-model="settings.pkce"
+        :label="t('applications.form.pkce')"
+        :description="t('applications.form.pkceHelp')"
+      />
+      <URadioGroup
+        v-model="settings.signatureAlgorithm"
+        :legend="t('applications.connect.algorithm')"
+        :items="[
+          { value: 'ES256', label: t('applications.form.es256') },
+          { value: 'RS256', label: t('applications.form.rs256') },
+        ]"
+      />
+    </div>
+  </details>
+</template>

@@ -1,0 +1,207 @@
+<script setup lang="ts">
+import UButton from "@nuxt/ui/components/Button.vue";
+import UFormField from "@nuxt/ui/components/FormField.vue";
+import UInput from "@nuxt/ui/components/Input.vue";
+import { nextTick, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import { t } from "../../i18n";
+import { formatNumber } from "../../i18n/format";
+import { useShortcuts } from "../../shell/shortcuts";
+import AddLanguage from "./AddLanguage.vue";
+import {
+  emptySettings,
+  emptyTexts,
+  newRole,
+  newSettings,
+  roleBody,
+  settingsBody,
+  useForm,
+} from "./form";
+import { useLanguages } from "./languages";
+import { type Application, useAdd } from "./queries";
+import RoleKey from "./RoleKey.vue";
+import SettingsFields from "./SettingsFields.vue";
+import TextsFields from "./TextsFields.vue";
+
+/** The page beside the list gives it to everything that it shows. */
+defineProps<{ known: Application | undefined }>();
+
+const route = useRoute();
+const router = useRouter();
+const { mutateAsync: add, isLoading: sending, error, reset } = useAdd();
+const {
+  form,
+  element,
+  wrong,
+  general,
+  taken,
+  forget,
+  submit: send,
+} = useForm(error, reset);
+
+const key = ref("");
+const settings = ref(newSettings());
+let count = 0;
+const another = () => ({ ...newRole(), id: ++count });
+const roles = reactive([another()]);
+const { added, languages } = useLanguages(() =>
+  [settings.value, ...roles].flatMap((one) => [one.name, one.description]),
+);
+
+const addRole = ref<HTMLElement>();
+async function moreRoles(): Promise<void> {
+  roles.push(another());
+  await nextTick();
+  [...(element.value?.querySelectorAll<HTMLElement>("[data-key]") ?? [])]
+    .at(-1)
+    ?.focus();
+}
+async function lessRoles(at: number): Promise<void> {
+  // It is under way with this role, and its result must still appear.
+  if (sending.value) return;
+  roles.splice(at, 1);
+  // What was wrong belongs to other places now.
+  forget();
+  await nextTick();
+  addRole.value?.querySelector("button")?.focus();
+}
+
+async function submit(): Promise<void> {
+  if (sending.value) return;
+  const body = {
+    key: key.value.trim().toLowerCase(),
+    ...settingsBody(settings.value),
+    roles: roles.map(roleBody),
+  };
+  await send(
+    [
+      ...(body.key ? [] : ["key"]),
+      ...emptySettings(body),
+      ...body.roles.flatMap((role, at) =>
+        [...(role.key ? [] : ["key"]), ...emptyTexts(role)].map(
+          (name) => `roles[${String(at)}].${name}`,
+        ),
+      ),
+    ],
+    () => add(body),
+    ({ id }) => router.replace({ name: "application", params: { id } }),
+    () => t("applications.add.failed", { name: body.key }),
+  );
+}
+
+useShortcuts([
+  {
+    keys: ["mod", "Enter"],
+    description: () => t("applications.add.action"),
+    run: () => void submit(),
+  },
+]);
+</script>
+
+<template>
+  <section
+    class="max-w-160 rounded-card border border-line bg-surface p-4 rail:p-6"
+  >
+    <h2 tabindex="-1" data-title class="text-18 font-semibold outline-none">
+      {{ t("applications.add.title") }}
+    </h2>
+    <p class="mt-2 text-muted">{{ t("applications.add.description") }}</p>
+    <form
+      ref="form"
+      class="mt-6 grid grid-cols-1 gap-4 rail:grid-cols-2"
+      novalidate
+      autocomplete="off"
+      @submit.prevent="submit"
+    >
+      <UFormField
+        name="key"
+        :label="t('applications.form.key')"
+        :help="t('applications.add.keyHelp')"
+        :error="wrong.has('key') && (taken || t('applications.add.keyInvalid'))"
+        class="rail:col-span-2"
+      >
+        <UInput
+          v-model="key"
+          maxlength="50"
+          autocapitalize="off"
+          spellcheck="false"
+          class="w-full"
+          :ui="{ base: 'font-mono' }"
+        />
+      </UFormField>
+      <SettingsFields v-model="settings" :languages="languages" :wrong="wrong">
+        <AddLanguage v-model="added" :languages="languages" />
+      </SettingsFields>
+      <div class="border-t border-line pt-6 rail:col-span-2">
+        <h3 class="text-16 font-semibold">
+          {{ t("applications.roles.title") }}
+        </h3>
+        <p class="mt-2 text-muted">{{ t("applications.roles.description") }}</p>
+      </div>
+      <fieldset
+        v-for="(role, at) in roles"
+        :key="role.id"
+        class="grid grid-cols-1 gap-4 rounded-card border border-line p-4 rail:col-span-2 rail:grid-cols-2"
+      >
+        <legend class="px-1 font-medium">
+          {{ t("applications.roles.number", { number: formatNumber(at + 1) }) }}
+        </legend>
+        <RoleKey
+          v-model="role.key"
+          :name="`roles[${String(at)}].key`"
+          :error="
+            wrong.has(`roles[${String(at)}].key`)
+              ? t('applications.roles.keyInvalid')
+              : undefined
+          "
+        />
+        <TextsFields
+          v-model:name="role.name"
+          v-model:description="role.description"
+          :path="`roles[${String(at)}].`"
+          :languages="languages"
+          :wrong="wrong"
+        />
+        <div v-if="roles.length > 1" class="rail:col-span-2">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :disabled="sending"
+            @click="lessRoles(at)"
+            >{{
+              t("applications.roles.remove", { number: formatNumber(at + 1) })
+            }}</UButton
+          >
+        </div>
+      </fieldset>
+      <div ref="addRole" class="flex flex-wrap gap-2 rail:col-span-2">
+        <UButton
+          v-if="roles.length < 50"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-plus"
+          @click="moreRoles"
+          >{{ t("applications.roles.another") }}</UButton
+        >
+      </div>
+      <p v-if="general" class="text-danger rail:col-span-2" role="alert">
+        {{ general }}
+      </p>
+      <div
+        class="flex flex-wrap gap-2 border-t border-line pt-6 rail:col-span-2"
+      >
+        <UButton type="submit" :loading="sending">{{
+          t("applications.add.action")
+        }}</UButton>
+        <UButton
+          :to="{ name: 'applications', query: route.query }"
+          color="neutral"
+          variant="ghost"
+          >{{ t("confirm.cancel") }}</UButton
+        >
+      </div>
+    </form>
+  </section>
+</template>

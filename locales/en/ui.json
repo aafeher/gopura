@@ -16,6 +16,14 @@
       "hasNot": "Nobody can sign in to this application. Its settings and roles are kept.",
       "title": "End of use"
     },
+    "add": {
+      "action": "Add the application",
+      "description": "For applications that sign people in with OpenID Connect. Afterwards you see what to set on the other side.",
+      "failed": "{name} was not added",
+      "keyHelp": "The application introduces itself with it, as its client ID. Small letters, digits and hyphens. It cannot be changed later.",
+      "keyInvalid": "Use at least two characters: small letters without accents, digits, and single hyphens in between.",
+      "title": "Add an application"
+    },
     "address": "Address",
     "choose": "Choose an application from the list to see the details.",
     "connect": {
@@ -37,7 +45,34 @@
       "secret": "Client secret",
       "title": "What to set in the application"
     },
+    "edit": {
+      "action": "Edit",
+      "failed": "{name} was not changed",
+      "save": "Save",
+      "title": "Edit {name}"
+    },
     "empty": "There is no application yet.",
+    "form": {
+      "addLanguage": "Add another language",
+      "addressHelp": "Where people open the application.",
+      "addressInvalid": "Enter a complete address that begins with https://, without # and without accented letters, and with at most 255 characters. Only localhost can do without the s.",
+      "description": "Description ({language})",
+      "descriptionMissing": "Enter the description in this language too. It appears wherever another one is missing.",
+      "es256": "ES256, for all applications that know it",
+      "key": "Key",
+      "name": "Name ({language})",
+      "nameMissing": "Enter a name in this language. It appears wherever another one is missing.",
+      "old": "For old applications",
+      "ownerChosen": "Owner: {name}",
+      "ownerHelp": "Who can answer questions about this application.",
+      "ownerInvalid": "This person cannot be the owner any more. Choose somebody else.",
+      "pkce": "Refuse a sign-in without PKCE",
+      "pkceHelp": "Switch this off only if the application does not know PKCE.",
+      "redirects": "Redirect addresses",
+      "redirectsHelp": "Where people come back to after the sign-in. The guide of the application names this address. One in each line, exactly as in the application.",
+      "redirectsInvalid": "Enter between 1 and 20 complete addresses that begin with https://, one in each line. They cannot contain *, # or accented letters, and have at most 255 characters each. Only localhost can do without the s.",
+      "rs256": "RS256, only for old ones"
+    },
     "newTab": "(opens in a new tab)",
     "next": "Next application in the list",
     "nobody": "Nobody",
@@ -45,6 +80,19 @@
     "owner": "Owner",
     "previous": "Previous application in the list",
     "roles": {
+      "add": "Add a role",
+      "addAction": "Add the role",
+      "addTitle": "Add a role to {name}",
+      "another": "Another role",
+      "description": "What somebody can be in the application. Everybody who may use it has at least one of them.",
+      "edit": "Edit a role",
+      "editTitle": "Edit the role {name}",
+      "failed": "The role {name} was not saved",
+      "fixedKey": "The key {key} stays as it is.",
+      "keyHelp": "The application gets it at the sign-in, and has to know it. Upper and lower case matter. It cannot be changed later.",
+      "keyInvalid": "Use letters without accents and digits, and single dots, hyphens or underscores in between. Each role needs a key of its own.",
+      "number": "Role {number}",
+      "remove": "Remove role {number}",
       "title": "Roles"
     },
     "search": "Search for a name or a key",

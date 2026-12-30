@@ -21,13 +21,7 @@ export const isLanguage = (value: string | null): value is Language =>
   tags.includes(value as Language);
 /** The best language for this browser, or the one of the installation. The portal writes that into the page. */
 export const browserLanguage = (): Language =>
-  chooseLanguage(
-    [
-      ...navigator.languages,
-      document.documentElement.dataset["defaultLanguage"],
-    ],
-    tags,
-  );
+  chooseLanguage([...navigator.languages, defaultLanguage()], tags);
 
 type Texts = typeof en.texts;
 type Category = Intl.LDMLPluralRule;
@@ -102,13 +96,21 @@ export function plural(
   return i18n.global.t(form(tag), { ...values, count: shown }, { locale: tag });
 }
 
+/** The language of the installation. The portal writes it into the page. */
+export const defaultLanguage = (): string =>
+  document.documentElement.dataset["defaultLanguage"] ?? "en";
+
 /**
  * A text that an administrator has entered in several languages, such as the name of an application. A missing one falls
  * back to the default language of the installation, which every text has. Without any text it is empty.
  */
 export function textOf(texts: Record<string, string>): string {
-  const standard = document.documentElement.dataset["defaultLanguage"] ?? "";
-  return texts[language()] ?? texts[standard] ?? Object.values(texts)[0] ?? "";
+  return (
+    texts[language()] ??
+    texts[defaultLanguage()] ??
+    Object.values(texts)[0] ??
+    ""
+  );
 }
 
 /** What to tell a person about a failed request. */

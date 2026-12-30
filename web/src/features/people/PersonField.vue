@@ -5,12 +5,16 @@ import { computed, onScopeDispose, ref, watch } from "vue";
 import { t } from "../../i18n";
 import { type Manager, usePeople } from "./queries";
 
-/** Chooses the manager of a person among all people. */
-const { person } = defineProps<{
-  /** The ID of the person, who cannot be chosen. */
-  person: string;
+/** Chooses one of all people who are here, or nobody. */
+const { except, nobody, label } = defineProps<{
+  /** The ID of somebody who cannot be chosen. */
+  except?: string;
+  /** The text for nobody. */
+  nobody: string;
+  /** Says who is chosen, and for what. */
+  label: (name: string) => string;
 }>();
-const manager = defineModel<Manager | undefined>({ required: true });
+const person = defineModel<Manager | undefined>({ required: true });
 
 const typed = ref("");
 const search = ref("");
@@ -33,10 +37,7 @@ interface Choice {
   label: string;
   description?: string;
 }
-const nobody = computed<Choice>(() => ({
-  id: "nobody",
-  label: t("people.manager.nobody"),
-}));
+const none = computed<Choice>(() => ({ id: "nobody", label: nobody }));
 const choiceOf = ({ id, displayName, username }: Manager): Choice => ({
   id,
   label: displayName,
@@ -48,21 +49,21 @@ const found = computed(
       .flatMap((page) => page.people)
       .filter(
         ({ id, status }) =>
-          id !== person && (status === "active" || status === "invited"),
+          id !== except && (status === "active" || status === "invited"),
       ) ?? [],
 );
 const choices = computed(() =>
   behind.value
     ? []
     : [
-        ...(typed.value.trim() ? [] : [nobody.value]),
+        ...(typed.value.trim() ? [] : [none.value]),
         ...found.value.map(choiceOf),
       ],
 );
 const chosen = computed({
-  get: () => (manager.value ? choiceOf(manager.value) : nobody.value),
+  get: () => (person.value ? choiceOf(person.value) : none.value),
   set: ({ id }) => {
-    manager.value = found.value.find((one) => one.id === id);
+    person.value = found.value.find((one) => one.id === id);
   },
 });
 </script>
@@ -73,7 +74,7 @@ const chosen = computed({
     v-model:search-term="typed"
     :items="choices"
     by="id"
-    :aria-label="t('people.manager.chosen', { name: chosen.label })"
+    :aria-label="label(chosen.label)"
     ignore-filter
     :loading="behind || isLoading"
     :search-input="{ placeholder: t('people.search') }"

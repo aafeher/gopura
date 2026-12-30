@@ -1,7 +1,7 @@
 {
   "application": {
     "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",
-    "key_taken": "Ez az azonosító már foglalt. Válassz másikat.",
+    "key_taken": "Ez a kulcs már foglalt. Válassz másikat.",
     "not_ready": "Ennek az alkalmazásnak a beállítása még tart. Várj egy kicsit, és próbáld újra."
   },
   "mail": {
