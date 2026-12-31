@@ -465,6 +465,10 @@
       "failed": "The language could not be loaded. Check your connection and try again.",
       "title": "Language"
     },
+    "licenses": {
+      "link": "Licenses",
+      "text": "Gopura is open source and contains the work of many others."
+    },
     "notSaved": "The choice could not be saved. It may be gone the next time you open the portal. Choose again.",
     "sections": "Sections of the settings",
     "security": {

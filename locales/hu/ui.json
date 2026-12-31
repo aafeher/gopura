@@ -465,6 +465,10 @@
       "failed": "A nyelvet nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
       "title": "Nyelv"
     },
+    "licenses": {
+      "link": "Licencek",
+      "text": "A Gopura nyílt forráskódú, és sokak munkáját tartalmazza."
+    },
     "notSaved": "A választásodat nem sikerült elmenteni, ezért a portál következő megnyitásakor elveszhet. Válassz újra.",
     "sections": "A beállítások részei",
     "security": {

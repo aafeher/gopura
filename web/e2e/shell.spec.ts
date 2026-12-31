@@ -523,6 +523,18 @@ test("only the chosen section of the settings is the current one", async ({
   await expect(sections.locator("[aria-current]")).toHaveText("Language");
 });
 
+test("the settings lead to the licenses of what the portal contains", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await page.getByRole("link", { name: "Licenses" }).click();
+  await expect(page).toHaveURL("/licenses.txt");
+  const text = page.locator("body");
+  // Code of the interface, a font, a module of the program and Go itself.
+  for (const name of ["vue-router", "inter", "pgx/v5", "Go"])
+    await expect(text).toContainText(new RegExp(`^\\S*${name} v?\\d`, "m"));
+});
+
 test("letters are text in every kind of field and list", async ({ page }) => {
   await page.goto("/settings");
   await expect(h1(page)).toBeVisible();

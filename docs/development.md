@@ -185,6 +185,7 @@ One does not run yet: 5 with M2.6, because it needs a release.
 - Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.
 - The search for secrets reads every commit of the branch. If it is wrong about a line, end that line with a comment `gitleaks:allow`.
 - A package whose content ends up in the built interface belongs to `dependencies`, not `devDependencies`: the license check skips the latter.
+- The interface carries the license texts of everything in the program: `scripts/licenses` collects them after the interface is built, and the settings link to them. The build stops if a package has no text.
 - Known vulnerabilities are looked up every night too, on `main`. GitHub stops such runs after 60 days without a commit.
 - Workflows get no secret and may only read. `mise run check` checks them with actionlint and zizmor.
 - After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships and on Intel, because these machines are scarce and those with ARM even more so. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
