@@ -50,8 +50,10 @@ check_tag() {
     echo "The tag was not made as $tag." >&2
     return 1
   }
-  git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=deploy/release-signers verify-tag "$tag" || {
-    echo "Nobody from deploy/release-signers has signed $tag." >&2
-    return 1
-  }
+  # Git chooses the program by the kind of the signature. The others would accept every key that somebody has once imported.
+  git -c gpg.ssh.allowedSignersFile=deploy/release-signers -c gpg.program=false -c gpg.openpgp.program=false \
+    -c gpg.x509.program=false verify-tag "$tag" || {
+      echo "Nobody from deploy/release-signers has signed $tag." >&2
+      return 1
+    }
 }

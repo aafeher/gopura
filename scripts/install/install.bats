@@ -447,6 +447,8 @@ sign_in_first() {
     [ "$(inspect "$service" '{{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Privileged}}')" = \
       "[ALL] [] [no-new-privileges:true] false" ]
     [ "$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}}')" = true ]
+    # Otherwise strangers could fill the disk with lines.
+    [ "$(inspect "$service" '{{index .HostConfig.LogConfig.Config "max-size"}}')" = 10m ]
   done
 }
 

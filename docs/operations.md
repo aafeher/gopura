@@ -8,7 +8,7 @@
 |         |                                                                         |
 | ------- | ----------------------------------------------------------------------- |
 | System  | 64-bit Linux, amd64 or arm64                                            |
-| Docker  | Docker Engine 27 or newer with the Compose plugin                       |
+| Docker  | Docker Engine 28 or newer with the Compose plugin                       |
 | Size    | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
 | Network | One host name, ports 80 and 443. An SMTP server for e-mails.            |
 
@@ -354,7 +354,7 @@ An installation that is older than this key gets one in the same way, from the n
 | `the log was changed`              | Somebody has changed the database around the portal. The text says where. The exit code is 1.                                                                                                               |
 | `signatures come from another key` | If the key of the installation was replaced, repeat the command with `--earlier-key` and the public key from before. Without a replaced key it means that somebody has changed the log. The exit code is 1. |
 
-**Send the logs of the portal to another server,** and keep the lines with `the log of what happened is signed` there. The portal writes one every hour in which something has happened. Only they prove what the log looked like against somebody who owns this database. To compare, give the position and the hash of a line:
+**Send the logs of the portal to another server,** and keep the lines with `the log of what happened is signed` there. The portal writes one every hour in which something has happened. Docker keeps only the newest 50 MB of each service. Only these lines prove what the log looked like against somebody who owns this database. To compare, give the position and the hash of a line:
 
 ```sh
 docker compose exec gopura /usr/local/bin/gopura check-log --kept 120:5f0c…
