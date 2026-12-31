@@ -66,7 +66,7 @@ test("problems come first, with what helps", async ({ page }) => {
     "Sign-in",
   ]);
   const backup = page.locator("main li").nth(1);
-  await expect(backup).toContainText("Make one: ./backup.sh");
+  await expect(backup).toContainText("sudo ./backup.sh --schedule");
   await expect(page.locator("main li").nth(2)).toContainText("Mar 20, 2027");
   await expect(page.locator("main li").nth(4)).toContainText("1,234");
   await expect(page.locator("main")).toContainText("gopura doctor");

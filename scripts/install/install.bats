@@ -577,6 +577,22 @@ EOF
   wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
 }
 
+@test "the timer of the server makes a backup" {
+  # It is the real systemd, so only on a computer that is thrown away afterwards.
+  [[ ${CI:-} == true ]] || skip "changes the systemd of this computer"
+  echo "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" >>.env
+  run sudo ./backup.sh --schedule
+  echo "$output"
+  sudo journalctl --no-pager --unit "$COMPOSE_PROJECT_NAME-backup"
+  [ "$status" -eq 0 ]
+  find backups -name 'gopura-*.tar.age' -user "$(id -un)" | grep -q .
+  systemctl list-timers "$COMPOSE_PROJECT_NAME-backup.timer" | grep -q "04:00"
+  sudo ./backup.sh --unschedule
+  run ! systemctl cat "$COMPOSE_PROJECT_NAME-backup.timer"
+  sed -i '/^COMPOSE_PROJECT_NAME=/d' .env
+  rm backups/gopura-*.tar.age data/status/backup
+}
+
 @test "a backup comes back on another server, with an intact log" {
   local archive page before after
   known() {
@@ -596,7 +612,11 @@ EOF
   run doctor
   echo "$output"
   [[ $status == 1 && $(grep -c "^problem" <<<"$output") == 1 && $output == *"problem  Backup: The portal knows of no backup"* ]]
-  ./backup.sh
+  run ./backup.sh
+  echo "$output"
+  [[ $status == 0 && $output == *"Trying to restore it."* ]]
+  # The copy for the try is gone.
+  [ -z "$(docker ps --all --quiet --filter name=gopura-backup-trial-)" ]
   run doctor
   echo "$output"
   [[ $status == 0 && $(grep -c "^ok" <<<"$output") == 8 && $output != *"What helps"* ]]

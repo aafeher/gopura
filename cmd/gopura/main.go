@@ -25,8 +25,9 @@ Commands:
   check-log             Check that nobody has changed the log of what happened
     --earlier-key KEY       A public key from before the key was replaced
     --kept POSITION:HASH    What a line of the log of the portal says
+    --any-key               Accept signatures of unknown keys
   new-backup-key        Print a new private key for backups, and below it the public one
-  encrypt-backup KEY    Encrypt standard input with the public key
+  encrypt-backup KEY... Encrypt standard input for the private keys of these public ones
   decrypt-backup        Decrypt standard input: a line with the private key, then the archive
   doctor                Check everything that the portal depends on, and say what helps
   health                Ask the running portal whether it is ready
@@ -68,11 +69,11 @@ func run(ctx context.Context, args, environ []string, stdin io.Reader, stdout, s
 	case "new-backup-key":
 		return report(stderr, newBackupKey(stdout))
 	case "encrypt-backup":
-		if len(rest) != 1 {
+		if len(rest) == 0 {
 			_, _ = fmt.Fprintln(stderr, "gopura: encrypt-backup needs the public key")
 			return exitUsage
 		}
-		return report(stderr, backup.Encrypt(stdout, stdin, rest[0]))
+		return report(stderr, backup.Encrypt(stdout, stdin, rest...))
 	case "decrypt-backup":
 		return report(stderr, backup.Decrypt(stdout, stdin))
 	case "doctor":

@@ -51,6 +51,7 @@ func TestTheWholeLogIsChecked(t *testing.T) {
 	execute("insert into audit_checkpoint (position, hash, at, key_id, signature) values ($1, $2, $3, $4, $5)", c.Position, c.Hash, c.At, c.KeyID, c.Signature)
 	expect("a signature of an unknown key", 1, "1 signatures come from another key")
 	expect("a signature of the earlier key", 0, "Signed up to position 1", "--earlier-key", earlier.PublicKey())
+	expect("a signature of any key", 0, "The log is intact", "--any-key")
 
 	execute("update audit_event set action = 'y'")
 	expect("after a change", 1, "the entry is not what it was at position 1")

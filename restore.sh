@@ -225,4 +225,6 @@ cat <<EOT
 
 Restored. Everybody has to sign in again.
   https://$(sed -n 's/^GOPURA_HOST=//p' .env | tail -n 1)
+
+This server does not make backups by itself yet: sudo ./backup.sh --schedule
 EOT

@@ -107,11 +107,11 @@
     },
     "never": {
       "text": "A portál nem tud mentésről ehhez a telepítéshez.",
-      "fix": "Készíts egyet: ./backup.sh"
+      "fix": "Készítsen a szerver minden éjjel egyet: sudo ./backup.sh --schedule"
     },
     "old": {
       "text": "Az utolsó mentés két napnál régebbi: {date}",
-      "fix": "Készíts egyet: ./backup.sh. Aztán nézd meg, miért nem futott le a rendszeres."
+      "fix": "Készíts egyet: ./backup.sh. Ha a szerver magától készíti, nézd meg, miért maradt el: systemctl status gopura-backup. Ha nem: sudo ./backup.sh --schedule"
     },
     "failed": {
       "text": "Nem tudni, mikor készült az utolsó mentés.",

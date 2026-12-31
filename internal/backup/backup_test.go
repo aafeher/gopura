@@ -18,10 +18,10 @@ func newKey(t *testing.T) (private, public string) {
 	return private, public
 }
 
-func encrypt(t *testing.T, content, public string) []byte {
+func encrypt(t *testing.T, content string, public ...string) []byte {
 	t.Helper()
 	var archive bytes.Buffer
-	if err := backup.Encrypt(&archive, strings.NewReader(content), public); err != nil {
+	if err := backup.Encrypt(&archive, strings.NewReader(content), public...); err != nil {
 		t.Fatal(err)
 	}
 	return archive.Bytes()
@@ -53,6 +53,24 @@ func TestOnlyTheRightKeyOpens(t *testing.T) {
 		if err != nil || content != "the content" {
 			t.Errorf("content = %q, error = %v", content, err)
 		}
+	}
+}
+
+func TestEachOfSeveralKeysOpens(t *testing.T) {
+	first, firstPublic := newKey(t)
+	second, secondPublic := newKey(t)
+	other, _ := newKey(t)
+	archive := encrypt(t, "the content", firstPublic, secondPublic)
+	if _, err := open(other, archive); !errors.Is(err, backup.ErrWrongKey) {
+		t.Errorf("another key: error = %v, want ErrWrongKey", err)
+	}
+	for _, key := range []string{first, second} {
+		if content, err := open(key, archive); err != nil || content != "the content" {
+			t.Errorf("content = %q, error = %v", content, err)
+		}
+	}
+	if err := backup.Encrypt(&bytes.Buffer{}, strings.NewReader("x")); err == nil {
+		t.Error("encrypted for nobody")
 	}
 }
 

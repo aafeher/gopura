@@ -61,6 +61,7 @@ An installation that is older than these settings needs one run of `./setup.sh` 
 | `docker compose up --detach --wait --build`       | Not in a release: the same after a change of the checkout, builds both images again |
 | `docker compose restart proxy`                    | Reads new certificate files                                                         |
 | `./backup.sh`                                     | Makes a [backup](#backup-and-restore) in `backups/`                                 |
+| `sudo ./backup.sh --schedule`                     | Lets the server make one every night                                                |
 | `docker compose run --rm --no-deps gopura doctor` | [Says what is wrong](#find-out-what-is-wrong) and what helps                        |
 | `docker compose down`                             | Stops everything and keeps the data                                                 |
 | `docker compose down --volumes`                   | **Deletes the database for good**                                                   |
@@ -282,7 +283,23 @@ Target: sign-in is interrupted for less than two minutes. Applications with open
 
 ## Backup and restore
 
-`./backup.sh` makes one encrypted file in `backups/`, while everything keeps running. It contains both databases, `.env`, `secrets/` and `compose.override.yaml`. **Copy it to another place:** in that folder it is lost together with the server. Scheduled backups come with M2.5: one a day, of which 7 daily, 4 weekly and 12 monthly ones are kept. Until then a timer of the server can run the command.
+`./backup.sh` makes one encrypted file in `backups/`, while everything keeps running. It contains both databases, `.env`, `secrets/` and `compose.override.yaml`. **Copy it to another place:** in that folder it is lost together with the server.
+
+`sudo ./backup.sh --schedule` lets the server make one every night at 04:00, and makes the first one at once. After a night in which the server was off, it does so at the next start. This is a timer of systemd, `gopura-backup.timer`, which runs the script as the owner of `.env`. `journalctl --unit gopura-backup` shows what it said, and `sudo ./backup.sh --unschedule` removes it. If `.env` contains `COMPOSE_PROJECT_NAME`, that name stands in place of `gopura`. Without systemd let another scheduler run `./backup.sh`.
+
+Another time goes into `sudo systemctl edit gopura-backup.timer`. The empty line takes back the old one:
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* 22:00
+```
+
+`sudo systemctl revert gopura-backup.timer` removes that again. Do it before `--unschedule`, which leaves it there.
+
+After each new backup the script deletes earlier ones in `backups/`. It keeps the last one of each of the 7 newest days, 4 newest weeks and 12 newest months that have one, and everything of the newest day. In UTC, like the names of the files. A file with another name stays, so rename one that must never go. After a backup that failed nothing is deleted.
+
+If no backup was made for two days, the [doctor](#find-out-what-is-wrong) says so, the page "Status" of the portal and the [metrics](#metrics) too.
 
 The file is encrypted with a public key, which is in `secrets/backup-public-key`. The private key is shown once by `setup.sh`, and it is nowhere on the server. **Without it no backup can be restored. Keep it away from the server,** where more than one person can find it.
 
@@ -309,7 +326,11 @@ The two databases are read at the same moment, except for a fraction of a second
 
 The file has the format of [age](https://github.com/FiloSottile/age). With the private key, version 1.3 or newer of that program opens it too, and what comes out is a `tar` archive.
 
-**Try a restore regularly.** A backup that was never restored is only a hope.
+**Every backup is tried before it counts.** `backup.sh` opens the file again, restores both databases into a container without a network, and checks the log in it, with any key that has signed it. For that the file gets a second key, which exists only while the script runs. If the restore fails, there is no new backup and the exit code is 1. If only the log cannot be confirmed, the file stays, and the exit code is 2: then see [Check the log](#check-the-log), and keep the earlier backups.
+
+This does not show whether you still have the private key, and whether the copy in the other place is complete. **So try a whole restore on another computer once in a while,** and delete it there afterwards. Let the firewall block the way from that computer to your mail server and your applications first: the second installation also sends messages and ends access.
+
+The trial needs room for a second copy of both databases in `backups/` and in the folder of Docker while it runs. If the script is killed, `backups/.part.*` holds the opened backup unencrypted until the next run removes it.
 
 ### A new key for backups
 
