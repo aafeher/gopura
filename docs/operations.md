@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> "Update" is the specification that this part is built to, and does not exist yet. The rest works. There is no release either.
+> There is no release yet. Until then the parts about releases and updates cannot be used.
 
 ## Requirements
 
@@ -61,6 +61,7 @@ An installation that is older than these settings needs one run of `./setup.sh` 
 | `docker compose up --detach --wait --build`       | Not in a release: the same after a change of the checkout, builds both images again |
 | `docker compose restart proxy`                    | Reads new certificate files                                                         |
 | `./backup.sh`                                     | Makes a [backup](#backup-and-restore) in `backups/`                                 |
+| `./update.sh`                                     | Brings everything to the [newest release](#update)                                  |
 | `sudo ./backup.sh --schedule`                     | Lets the server make one every night                                                |
 | `docker compose run --rm --no-deps gopura doctor` | [Says what is wrong](#find-out-what-is-wrong) and what helps                        |
 | `docker compose down`                             | Stops everything and keeps the data                                                 |
@@ -75,7 +76,7 @@ After a restart of the server the services start by themselves. `migrate` and `d
 | `.env`                  | Settings that are not secret, each with a comment | You, `setup.sh`, `update.sh` |
 | `secrets/`              | Keys and passwords. Only the owner may enter.     | `setup.sh`                   |
 | `compose.override.yaml` | Your own additions to the services                | You                          |
-| `data/`                 | Certificates and state of the scripts             | Services, `backup.sh`        |
+| `data/`                 | Certificates and state of the scripts             | Services and scripts         |
 | `backups/`              | Encrypted archives                                | `backup.sh`                  |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
@@ -243,43 +244,47 @@ If nobody in the list has this name, an earlier attempt was interrupted and left
 
 ## Update
 
-`./update.sh` brings the installation to the newest release: portal, sign-in engine, database and proxy together. They are tested as one set, so parts are never updated alone.
+`./update.sh` brings the installation to the newest release: portal, sign-in engine, database and proxy together. They are tested as one set, so parts are never updated alone. Run it as the owner of `.env`. If the new version does not work, the old one comes back by itself, with its data.
 
-| Step            | What happens                                                                                                                      | If it fails               |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 1. Look         | Find the newest release, show the notes and any manual step                                                                       | Stop, nothing changed     |
-| 2. Renew itself | If the script changed in the new release, verify it and continue with the new one                                                 | Stop                      |
-| 3. Preflight    | Docker version, architecture, free disk space, local changes, health, running jobs, skipped releases that must be installed first | Stop                      |
-| 4. Verify       | Signature of the release tag and of every image                                                                                   | Stop                      |
-| 5. Prefetch     | Pull all images while the old version is still running                                                                            | Stop                      |
-| 6. Back up      | Full encrypted backup, checked by reading it back                                                                                 | Stop                      |
-| 7. Configure    | Add new settings with their defaults. Existing values are never changed.                                                          | Restore the configuration |
-| 8. Switch       | Stop portal and sign-in engine, run migrations, start the new version                                                             | Roll back                 |
-| 9. Check        | Wait until every service is healthy, then run a test sign-in without an account                                                   | Roll back                 |
-| 10. Clean up    | Remove images of older releases, keep the previous one                                                                            | Warning only              |
+| Step            | What happens                                                                                                                                                                         | If it fails           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| 1. Look         | Find the newest release and check that the maintainer has signed it. The keys of the installed release count, not those of the new one.                                              | Stop, nothing changed |
+| 2. Renew itself | Continue with the script of the new release                                                                                                                                          | Stop                  |
+| 3. Notes        | Show the changes since the installed release, and ask                                                                                                                                | Stop                  |
+| 4. Preflight    | Docker version, architecture, local changes, health, free disk space, releases that must come in between                                                                             | Stop                  |
+| 5. Prefetch     | Check the signatures of the images and pull them while the old version is still running                                                                                              | Stop                  |
+| 6. Back up      | Make an encrypted [backup](#backup-and-restore) and try to restore it                                                                                                                | Stop                  |
+| 7. Configure    | Check out the release, and add new settings with their defaults. Other settings are never changed.                                                                                   | Go back               |
+| 8. Switch       | Stop everything, copy the volume of the database, and start the new version without the proxy, so that nobody reaches it yet                                                         | Go back               |
+| 9. Check        | Wait until every service is healthy and the [doctor](#find-out-what-is-wrong) finds no problem in the database and the sign-in engine. Then start the proxy, and check the entrance. | Go back               |
+| 10. Clean up    | Remove the copy and the images of older releases, except those of the previous one                                                                                                   | Only a warning        |
 
-**Rollback** returns to the previous images and configuration, and restores the backup if a migration has already run.
+**Going back** means the old checkout, the old `.env` and the old images. If the new version has started, the database comes from the copy of step 8. What the new version has done in these minutes is lost. Until the last check of step 9 nobody can sign in, but messages that it has sent can come twice. The backup is not used for this: only your private key opens it, and that is not on the server.
 
-| Option            | Effect                                                              |
-| ----------------- | ------------------------------------------------------------------- |
-| `--check`         | Only tell whether an update exists                                  |
-| `--prefetch`      | Steps 1 to 5, for a short maintenance window later                  |
-| `--version X.Y.Z` | A specific newer release. Going back is done by restoring a backup. |
-| `--yes`           | No questions, for scheduled runs                                    |
-| `--skip-backup`   | Asks for confirmation. Cannot be combined with `--yes`.             |
-| `--no-cleanup`    | Keep old images                                                     |
+If the script is killed or the server stops in the middle, run `./update.sh` again. It goes back to the old version, and after that you can start the update once more. Only if the new version was already open for everybody, the script starts what is missing, and the version stays if it works. If it does not, the script asks before it goes back, because everything since then would be lost. Until all this is done, there is no backup, and `data/update` must stay as it is.
+
+| Option            | Effect                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `--check`         | Only tell whether an update exists                                                                      |
+| `--prefetch`      | Steps 1 to 5, for a short interruption later                                                            |
+| `--version X.Y.Z` | A certain newer release. Going back is done by restoring a backup.                                      |
+| `--yes`           | No questions, for scheduled runs. It stops if the notes ask somebody to do something before the update. |
+| `--skip-backup`   | Asks for confirmation. Cannot be combined with `--yes`.                                                 |
+| `--no-cleanup`    | Keep the images of older releases                                                                       |
 
 | Exit code | Meaning                                              |
 | --------- | ---------------------------------------------------- |
 | 0         | Updated, or already current                          |
 | 1         | Stopped before any change                            |
-| 2         | Failed and rolled back                               |
+| 2         | Failed, and the old version runs again               |
 | 3         | Failed, needs a person. The message says what to do. |
 | 10        | With `--check`: an update is available               |
 
-Target: sign-in is interrupted for less than two minutes. Applications with open sessions are not affected.
+People cannot sign in for less than two minutes. With a large database it takes longer, because its copy is made while everything is stopped. Applications with open sessions are not affected.
 
-**Changes of the PostgreSQL major version** are announced in the release notes, and the same script carries them out by dump and restore.
+For a short time the disk needs room for up to four more copies of the database, and 3.5 GB for images and the rest. The script checks that. The database must be in a volume of Docker, as it is without additions of your own.
+
+It updates only an installation with the [images of a release](#images-of-a-release). An installation that was built on the server is updated with Git: check out a release and run `./setup.sh`, then `docker compose up --detach --wait`. Make a backup before.
 
 ## Backup and restore
 

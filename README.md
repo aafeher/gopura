@@ -30,7 +30,7 @@ Gopura is one Go service with a Vue interface and a PostgreSQL database. [Keyclo
 
 ## Installation
 
-Docker Compose first, native Linux packages later. Clone, run the setup script, start. Later one update script takes the backup, checks signatures, updates everything together, and rolls back if the new version does not become healthy. See [operations](docs/operations.md).
+Docker Compose first, native Linux packages later. Clone, run the setup script, start. One update script checks signatures, takes a backup, updates everything together, and goes back to the old version if the new version does not become healthy. See [operations](docs/operations.md).
 
 ## Documentation
 

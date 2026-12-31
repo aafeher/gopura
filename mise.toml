@@ -101,6 +101,10 @@ run = "bats scripts/image"
 description = "Install a copy of this checkout with Docker, and try what a server goes through"
 run = "bats scripts/install"
 
+[tasks."test:update"]
+description = "Update an installation to releases that exist only here, also to broken ones"
+run = "bats scripts/update"
+
 [tasks."test:release"]
 description = "Build the images as a release does, and publish them to a registry on this computer"
 run = "bats scripts/release"

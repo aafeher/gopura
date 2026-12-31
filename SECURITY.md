@@ -20,7 +20,7 @@ Until 1.0 only the latest release gets security fixes. A fix for the built-in Ke
 
 ## Verifying a release
 
-Release tags and container images are signed. `setup.sh` checks the images, and the update script will check both. See [operations](docs/operations.md#images-of-a-release).
+Release tags and container images are signed. `setup.sh` checks the images, and `update.sh` checks both. See [operations](docs/operations.md#images-of-a-release).
 
 - **Images:** signed by the release workflow of this repository, without a key that somebody could lose. With [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
 

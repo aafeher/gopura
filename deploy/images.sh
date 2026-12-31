@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Finds the images that belong to this checkout. For setup.sh, backup.sh and restore.sh, which source it from the top of
-# the checkout, and for the release workflow.
+# Finds and checks what belongs to a release. For setup.sh, update.sh and restore.sh, which source it from the top of the
+# checkout, and for the release workflow.
 
 release_images=ghcr.io/aafeher
 release_workflow=https://github.com/aafeher/gopura/.github/workflows/release.yml
@@ -40,4 +40,18 @@ release_image() {
     return 1
   fi
   printf '%s@%s\n' "$image" "$digest"
+}
+
+# check_tag VERSION: whether somebody from the list of this checkout has signed the tag of this version.
+check_tag() {
+  local tag=v$1
+  # A signed tag also counts under another name, and then an old or unfinished version would become this one.
+  [[ $(git for-each-ref --format='%(tag)' "refs/tags/$tag") == "$tag" ]] || {
+    echo "The tag was not made as $tag." >&2
+    return 1
+  }
+  git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=deploy/release-signers verify-tag "$tag" || {
+    echo "Nobody from deploy/release-signers has signed $tag." >&2
+    return 1
+  }
 }
