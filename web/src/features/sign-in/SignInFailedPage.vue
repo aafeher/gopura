@@ -11,6 +11,8 @@ const route = useRoute();
 // The reasons of internal/api/sign_in.go.
 const reason = computed(() => {
   switch (route.query["reason"]) {
+    case "busy":
+      return t("signIn.failed.busy");
     case "expired":
       return t("signIn.failed.expired");
     case "unavailable":

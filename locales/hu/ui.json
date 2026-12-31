@@ -514,6 +514,7 @@
     "action": "Bejelentkezés",
     "again": "Próbáld újra",
     "failed": {
+      "busy": "Most túl sokan jelentkeznek be a hálózatodból. Várj egy percet, és próbáld újra.",
       "expired": "Túl sokáig tartott, vagy közben egy másikat kezdtél. Próbáld újra.",
       "failed": "Nálunk történt hiba. Próbáld újra. Ha megint előfordul, szólj az adminisztrátornak.",
       "title": "Nem sikerült a bejelentkezés",

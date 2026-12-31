@@ -44,6 +44,7 @@ const (
 	codeRefused            Code = "request.refused"
 	codeTimeout            Code = "request.timeout"
 	codeTooLarge           Code = "request.too_large"
+	codeTooMany            Code = "request.too_many"
 	codeUnsupportedType    Code = "request.unsupported_type"
 	codeServerFailed       Code = "server.failed"
 	codeOtherPerson        Code = "session.other_person"
@@ -85,6 +86,7 @@ var codes = []struct {
 	{codeRefused, http.StatusBadRequest},
 	{codeTimeout, http.StatusRequestTimeout},
 	{codeTooLarge, http.StatusRequestEntityTooLarge},
+	{codeTooMany, http.StatusTooManyRequests},
 	{codeUnsupportedType, http.StatusUnsupportedMediaType},
 	{codeServerFailed, http.StatusInternalServerError},
 	{codeSessionMissing, http.StatusUnauthorized},

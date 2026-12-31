@@ -36,6 +36,7 @@
     "not_found": "This does not exist or is no longer available. Go back and try again.",
     "refused": "The portal could not process this request. Reload the page and try again.",
     "timeout": "Sending took too long. Check your connection and try again.",
+    "too_many": "That was a lot in a short time. Wait a minute and try again.",
     "too_large": "This is too much at once. Shorten it and try again.",
     "unsupported_type": "The portal does not know this format. Reload the page and try again."
   },

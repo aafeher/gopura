@@ -514,6 +514,7 @@
     "action": "Sign in",
     "again": "Try again",
     "failed": {
+      "busy": "Too many people are signing in from your network at the moment. Wait a minute and try again.",
       "expired": "It took too long, or you started another one in the meantime. Try again.",
       "failed": "Something went wrong on our side. Try again. If it happens again, tell your administrator.",
       "title": "The sign-in did not work",

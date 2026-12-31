@@ -21,6 +21,7 @@ const (
 
 // The reasons on the page for a failed sign-in.
 const (
+	reasonBusy        = "busy"
 	reasonExpired     = "expired"
 	reasonFailed      = "failed"
 	reasonUnavailable = "unavailable"
@@ -59,6 +60,7 @@ func (s *server) registerSignIn() {
 		summary:    "Go to the sign-in page",
 		permission: permissionPublic,
 		status:     http.StatusSeeOther,
+		page:       true,
 	}, s.beginSignIn)
 	register(s, operation{
 		id:         "finish-sign-in",
@@ -67,6 +69,7 @@ func (s *server) registerSignIn() {
 		summary:    "Come back from the sign-in page",
 		permission: permissionPublic,
 		status:     http.StatusSeeOther,
+		page:       true,
 		foreign:    true,
 	}, s.finishSignIn)
 	register(s, operation{
@@ -88,6 +91,9 @@ func failedSignIn(reason string, task keycloak.Task, outcome keycloak.Outcome) *
 }
 
 func (s *server) beginSignIn(ctx context.Context, input *beginInput) (*redirect, error) {
+	if busy(ctx) {
+		return failedSignIn(reasonBusy, keycloak.Task(input.Task), keycloak.OutcomeFailed), nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
 	address, begun, err := s.sessions.engine.BeginSignIn(ctx, input.Language, keycloak.Task(input.Task))
@@ -116,6 +122,10 @@ func pageAfter(task keycloak.Task, outcome keycloak.Outcome) string {
 
 // finishSignIn answers a person, not a script. So every failure leads to a page.
 func (s *server) finishSignIn(ctx context.Context, input *answerInput) (*redirect, error) {
+	if busy(ctx) {
+		// The engine may have changed something already.
+		return failedSignIn(reasonBusy, s.sessions.recall(input.Attempt).Task, keycloak.OutcomeUnknown), nil
+	}
 	next, err := s.signInWith(ctx, input)
 	if err != nil {
 		s.logger.Error("a sign-in failed", "error", err)

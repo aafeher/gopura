@@ -37,6 +37,12 @@ const (
 // The key of the permission in the metadata of an operation.
 const permissionKey = "permission"
 
+// The same for two more properties of an operation.
+const (
+	pageKey      = "page"
+	unlimitedKey = "unlimited"
+)
+
 // session is the person who sends a request.
 type session struct {
 	personID      string
@@ -50,6 +56,7 @@ type session struct {
 type (
 	loggerKey  struct{}
 	sessionKey struct{}
+	busyKey    struct{}
 )
 
 // identify returns the session of a request, or nil if there is none.
@@ -63,6 +70,7 @@ type server struct {
 	applications *Applications
 	access       *Access
 	log          *Log
+	limits       limits
 	mux          *http.ServeMux
 	huma         huma.API
 }
@@ -108,7 +116,7 @@ func newServer(logger *slog.Logger, identify identify) *server {
 	cfg.Formats = map[string]huma.Format{"application/json": huma.DefaultJSONFormat, "json": huma.DefaultJSONFormat}
 	cfg.RejectUnknownQueryParameters = true
 
-	s := &server{logger: logger, identify: identify, mux: http.NewServeMux()}
+	s := &server{logger: logger, identify: identify, limits: newLimits(), mux: http.NewServeMux()}
 	s.huma = humago.New(s.mux, cfg)
 	s.huma.UseMiddleware(s.authorize)
 	// Also for a known path with another method: the client is generated, so nobody needs a 405.
@@ -125,6 +133,8 @@ type operation struct {
 	permission permission
 	status     int   // Of a success, if it is not the usual one.
 	foreign    bool  // Somebody else chooses the parameters.
+	page       bool  // A person sees the answer, so it leads to a page itself if it is busy.
+	unlimited  bool  // Works after any number of requests.
 	errors     []int // Statuses of its own failures, besides those that every operation can have.
 }
 
@@ -142,7 +152,7 @@ func register[I, O any](s *server, op operation, handle func(context.Context, *I
 		DefaultStatus:      op.status,
 		SkipValidateParams: op.foreign,
 		Errors:             failures(op, reflect.TypeFor[I]()),
-		Metadata:           map[string]any{permissionKey: op.permission},
+		Metadata:           map[string]any{permissionKey: op.permission, pageKey: op.page, unlimitedKey: op.unlimited},
 	}, func(ctx context.Context, input *I) (*O, error) {
 		output, err := handle(ctx, input)
 		if err == nil {
@@ -159,6 +169,9 @@ func register[I, O any](s *server, op operation, handle func(context.Context, *I
 // failures lists the statuses that the description of an operation names besides success.
 func failures(op operation, input reflect.Type) []int {
 	statuses := append([]int{http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusInternalServerError}, op.errors...)
+	if !op.page && !op.unlimited {
+		statuses = append(statuses, http.StatusTooManyRequests)
+	}
 	if op.permission != permissionPublic {
 		statuses = append(statuses, http.StatusUnauthorized)
 	}
@@ -178,7 +191,7 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 	needed, _ := ctx.Operation().Metadata[permissionKey].(permission)
 	switch needed {
 	case permissionPublic:
-		next(ctx)
+		s.limitVisitor(ctx, next)
 	case permissionSignedIn, permissionAdministrator:
 		request, w := humago.Unwrap(ctx)
 		current, err := s.identify(request)
@@ -189,6 +202,9 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 		}
 		if current == nil {
 			fail(codeSessionMissing).write(w)
+			return
+		}
+		if !s.limitSession(ctx, current) {
 			return
 		}
 		if needed == permissionAdministrator && !current.administrator {

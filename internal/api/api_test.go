@@ -43,7 +43,7 @@ func call(t *testing.T, handler http.Handler, method, path, body string, header 
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	for i := 0; i < len(header); i += 2 {
+	for i := 0; i+1 < len(header); i += 2 {
 		request.Header.Set(header[i], header[i+1])
 	}
 	response := httptest.NewRecorder()
@@ -346,10 +346,10 @@ func TestTheDescriptionNamesEveryAnswer(t *testing.T) {
 		operation *huma.Operation
 		want      string
 	}{
-		"read":     {paths["/api/v1/read"].Get, "204 400 422 500"},
-		"read-own": {paths["/api/v1/read-own"].Get, "204 400 401 422 500"},
-		"end":      {paths["/api/v1/end"].Delete, "204 400 401 403 422 500"},
-		"change":   {paths["/api/v1/change"].Post, "204 400 401 403 408 413 415 422 500"},
+		"read":     {paths["/api/v1/read"].Get, "204 400 422 429 500"},
+		"read-own": {paths["/api/v1/read-own"].Get, "204 400 401 422 429 500"},
+		"end":      {paths["/api/v1/end"].Delete, "204 400 401 403 422 429 500"},
+		"change":   {paths["/api/v1/change"].Post, "204 400 401 403 408 413 415 422 429 500"},
 	} {
 		var got []string
 		for status := range test.operation.Responses {

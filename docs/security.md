@@ -86,7 +86,15 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - SQL only through generated, parameterized queries.
 - Texts from users are always escaped. No Markdown and no HTML in version 1.
 - Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter.
-- Planned with M2.7: rate limits per session and per address, also for the addresses of the sign-in below `/api/v1/sign-in`, which are open to everybody.
+- **Rate limits.** Too many requests are refused with 429, and `Retry-After` says for how long. Somebody who is signing in sees a page instead. Signing out always works.
+
+  | Counted                                         | At once | Then, per second |
+  | ----------------------------------------------- | ------- | ---------------- |
+  | Per session: everything                         | 600     | 10               |
+  | Per session: changes, which can send e-mails    | 120     | 2                |
+  | Per address: the start and the end of a sign-in | 600     | 10               |
+
+  A whole office can share one address, so the pages of the portal are counted by session only. A change of the password or the second factor begins like a sign-in, and counts by address. Of an IPv6 address the network counts (`/64`), as far as the proxy [sees it](operations.md#settings-of-the-installation). Requests with a wrong session are refused but not counted, so the limits do not replace protection against a flood of requests in front of the server. The sign-in engine protects its own pages against guessed passwords. The counters are in the memory of the portal, and a restart clears them.
 
 ## Containers and network
 
