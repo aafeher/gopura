@@ -24,14 +24,18 @@ func NewKey() (private, public string, err error) {
 	return identity.String(), identity.Recipient().String(), nil
 }
 
-// Encrypt writes what it reads so that only the private key opens it.
-func Encrypt(w io.Writer, r io.Reader, public string) error {
-	// The error of the library can contain the key. Somebody may have mixed up the two.
-	recipient, err := age.ParseHybridRecipient(strings.TrimSpace(public))
-	if err != nil {
-		return errors.New("this is not a public key for backups")
+// Encrypt writes what it reads so that only the private keys of these public ones open it, each on its own.
+func Encrypt(w io.Writer, r io.Reader, public ...string) error {
+	recipients := make([]age.Recipient, len(public))
+	for i, key := range public {
+		recipient, err := age.ParseHybridRecipient(strings.TrimSpace(key))
+		if err != nil {
+			// The error of the library can contain the key. Somebody may have mixed up the two.
+			return errors.New("this is not a public key for backups")
+		}
+		recipients[i] = recipient
 	}
-	encrypted, err := age.Encrypt(w, recipient)
+	encrypted, err := age.Encrypt(w, recipients...)
 	if err != nil {
 		return fmt.Errorf("encrypt: %w", err)
 	}

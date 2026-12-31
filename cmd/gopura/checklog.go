@@ -25,6 +25,8 @@ type known struct {
 	earlier []ed25519.PublicKey
 	// kept are hashes by position, from lines of the log of the portal.
 	kept map[int64][]byte
+	// anyKey accepts signatures of unknown keys too, as the portal does every hour.
+	anyKey bool
 }
 
 func parseKnown(args []string) (known, error) {
@@ -46,6 +48,7 @@ func parseKnown(args []string) (known, error) {
 		k.kept[at] = hash
 		return nil
 	})
+	flags.BoolVar(&k.anyKey, "any-key", false, "")
 	if err := flags.Parse(args); err != nil {
 		return known{}, err
 	}
@@ -93,7 +96,7 @@ func checkLog(ctx context.Context, cfg config.CheckLog, k known, stdout io.Write
 	if seen < len(k.kept) {
 		return fmt.Errorf("%w: it ends at position %d, before one that was kept", audit.ErrBroken, end.Position)
 	}
-	if foreign > 0 {
+	if foreign > 0 && !k.anyKey {
 		return fmt.Errorf("%d signatures come from another key. If the key of the installation was replaced, give the earlier public key with --earlier-key. "+
 			"Otherwise somebody has changed the log", foreign)
 	}

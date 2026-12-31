@@ -695,5 +695,6 @@ Ready. Next:
   docker compose up --detach --wait     start, the first time takes a few minutes
   https://$host
 $sign_in$hint
-Make a backup with ./backup.sh as soon as it runs, and later regularly. See "Backup and restore" in docs/operations.md.
+As soon as it runs, let the server make a backup every night: sudo ./backup.sh --schedule
+See "Backup and restore" in docs/operations.md.
 EOF

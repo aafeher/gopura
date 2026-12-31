@@ -107,11 +107,11 @@
     },
     "never": {
       "text": "The portal knows of no backup of this installation.",
-      "fix": "Make one: ./backup.sh"
+      "fix": "Let the server make one every night: sudo ./backup.sh --schedule"
     },
     "old": {
       "text": "The last backup is older than two days: {date}",
-      "fix": "Make one: ./backup.sh. Then see why the regular one did not run."
+      "fix": "Make one: ./backup.sh. If the server makes them by itself, look at why it did not: systemctl status gopura-backup. Otherwise: sudo ./backup.sh --schedule"
     },
     "failed": {
       "text": "Nobody can tell when the last backup was made.",
