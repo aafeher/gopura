@@ -124,6 +124,9 @@ services:
       <<: *keycloak-environment
       KC_HOSTNAME: https://${GOPURA_HOST:?}
       KC_PROXY_HEADERS: xforwarded
+      # As delivered, it writes down every failed sign-in, with the address of the visitor and with what was typed as the
+      # name. That can be a password.
+      KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__ERROR_LEVEL: debug
     secrets:
       # Only secrets are in it.
       - source: keycloak.conf

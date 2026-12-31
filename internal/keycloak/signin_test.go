@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -322,7 +323,7 @@ func TestAPasswordAloneDoesNotSignIn(t *testing.T) {
 	if direct(nil) == nil {
 		t.Error("an application that sends the password itself gets in for a person without a second factor")
 	}
-	// Other tasks wait: they could change the address, for example.
+	// Other tasks wait.
 	do(t, a, http.MethodPut, person, object{"requiredActions": []string{"UPDATE_PROFILE", "VERIFY_EMAIL", "UPDATE_PASSWORD"}}, nil)
 	address, _, err := s.BeginSignIn(t.Context(), "", "")
 	if err != nil {
@@ -377,6 +378,58 @@ func TestATaskOpensInTheEngine(t *testing.T) {
 		if err != nil || person.Outcome != OutcomeCancelled {
 			t.Errorf("%s: outcome = %q, %v, want cancelled", task, person.Outcome, err)
 		}
+	}
+}
+
+// Everybody can write the address of the sign-in, with any task in it.
+func TestNobodyChangesTheirOwnNameOrAddress(t *testing.T) {
+	s, a, id := withJane(t)
+	try := func() object {
+		for _, task := range []string{"UPDATE_PROFILE", "VERIFY_PROFILE", "UPDATE_EMAIL"} {
+			address, _, err := s.BeginSignIn(t.Context(), "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := browse(t, s)
+			page := request(http.MethodPost, form(t, request(http.MethodGet, address+"&kc_action="+task, nil)), jane)
+			page = request(http.MethodPost, form(t, page), url.Values{"otp": {code()}})
+			// The way leads back to the portal, or to a page with a form.
+			for page.StatusCode == http.StatusFound {
+				_ = page.Body.Close()
+				location, err := page.Location()
+				if err != nil {
+					t.Fatalf("%s: %v", task, err)
+				}
+				if strings.HasPrefix(location.String(), testPortal+callbackPath) {
+					break
+				}
+				page = request(http.MethodGet, location.String(), nil)
+			}
+			if page.StatusCode == http.StatusFound {
+				continue
+			}
+			t.Logf("%s opens a page", task)
+			page = request(http.MethodPost, form(t, page), url.Values{
+				"email": {"boss@example.org"}, "firstName": {"The"}, "lastName": {"Boss"},
+			})
+			_ = page.Body.Close()
+		}
+		var person object
+		do(t, a, http.MethodGet, "/admin/realms/gopura/users/"+id, nil, &person)
+		return object{"username": person["username"], "email": person["email"], "firstName": person["firstName"], "lastName": person["lastName"]}
+	}
+	want := object{"username": "jane", "email": "jane@example.org", "firstName": "Jane", "lastName": "Doe"}
+	if have := try(); !reflect.DeepEqual(have, want) {
+		t.Errorf("the person is now %v, want %v", have, want)
+	}
+	// The second lock holds alone: the page opens, and changes nothing.
+	const task = "/admin/realms/gopura/authentication/required-actions/UPDATE_PROFILE"
+	var settings object
+	do(t, a, http.MethodGet, task, nil, &settings)
+	settings["enabled"] = true
+	do(t, a, http.MethodPut, task, settings, nil)
+	if have := try(); !reflect.DeepEqual(have, want) {
+		t.Errorf("with the page open the person is now %v, want %v", have, want)
 	}
 }
 

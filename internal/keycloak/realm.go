@@ -394,6 +394,9 @@ func (s *Service) correct(ctx context.Context, own *session) error {
 	if err := s.correctSecondFactor(ctx, own); err != nil {
 		return err
 	}
+	if err := s.correctProfile(ctx, own); err != nil {
+		return err
+	}
 	var present object
 	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm, nil, &present); err != nil {
 		return err
@@ -643,12 +646,13 @@ var secondFactor = []struct {
 // computer that was left alone would be enough.
 var recently = object{"max_auth_age": strconv.Itoa(int((5 * time.Minute).Seconds()))}
 
-// secondFactorActions are the tasks of the engine around the password and the second factor.
-var secondFactorActions = []struct {
+// ownTasks are the tasks of the engine that people can open for themselves. The address of the sign-in names one, and
+// everybody can write such an address.
+var ownTasks = []struct {
 	alias    string
 	settings object
 }{
-	// Before every other task: whoever knows only the password must not change the address, for example.
+	// Before every other task: whoever knows only the password must not choose a new password, for example.
 	{"CONFIGURE_TOTP", object{"enabled": true, "priority": 1, "config": recently}},
 	{"UPDATE_PASSWORD", object{"enabled": true, "config": recently}},
 	{"webauthn-register-passwordless", object{"enabled": true, "config": recently}},
@@ -657,6 +661,52 @@ var secondFactorActions = []struct {
 	// The sign-in accepts neither of them.
 	{"webauthn-register", object{"enabled": false}},
 	{"CONFIGURE_RECOVERY_AUTHN_CODES", object{"enabled": false}},
+	// Names and addresses come from the portal.
+	{"UPDATE_PROFILE", object{"enabled": false}},
+}
+
+// profile is what the engine knows about a person, and applications receive.
+var profile = []string{"username", "email", "firstName", "lastName"}
+
+// correctProfile lets nobody change the own name or address in the engine, on whatever page. An application could take
+// somebody with the address of another person for that person.
+func (s *Service) correctProfile(ctx context.Context, own *session) error {
+	const path = "/admin/realms/" + realm + "/users/profile"
+	var settings object
+	if err := own.call(ctx, http.MethodGet, path, nil, &settings); err != nil {
+		return err
+	}
+	attributes, _ := settings["attributes"].([]any)
+	found, changed := 0, false
+	for _, entry := range attributes {
+		attribute, _ := entry.(object)
+		name, _ := attribute["name"].(string)
+		if !slices.Contains(profile, name) {
+			continue
+		}
+		found++
+		permissions, _ := attribute["permissions"].(object)
+		if permissions == nil {
+			permissions = object{"view": []any{"admin", "user"}}
+		}
+		if reflect.DeepEqual(permissions["edit"], []any{"admin"}) {
+			continue
+		}
+		permissions["edit"] = []any{"admin"}
+		attribute["permissions"] = permissions
+		changed = true
+	}
+	if found != len(profile) {
+		return fmt.Errorf("the sign-in engine has %d of the %d fields of a person", found, len(profile))
+	}
+	if !changed {
+		return nil
+	}
+	if err := own.call(ctx, http.MethodPut, path, settings, nil); err != nil {
+		return err
+	}
+	s.logger.Info("corrected who can change names and addresses in the sign-in engine")
+	return nil
 }
 
 // correctSecondFactor makes everybody use a passkey, or a password and a code.
@@ -666,7 +716,7 @@ func (s *Service) correctSecondFactor(ctx context.Context, own *session) error {
 			return err
 		}
 	}
-	for _, wanted := range secondFactorActions {
+	for _, wanted := range ownTasks {
 		path := authentication + "/required-actions/" + wanted.alias
 		var action object
 		if err := own.call(ctx, http.MethodGet, path, nil, &action); err != nil {
@@ -679,7 +729,7 @@ func (s *Service) correctSecondFactor(ctx context.Context, own *session) error {
 		if err := own.call(ctx, http.MethodPut, path, action, nil); err != nil {
 			return err
 		}
-		s.logger.Info("corrected a task for the password or the second factor", "task", wanted.alias)
+		s.logger.Info("corrected a task for the password, the second factor or the profile", "task", wanted.alias)
 	}
 	return nil
 }
