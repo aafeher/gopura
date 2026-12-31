@@ -206,7 +206,7 @@ watch postgres
 # Again, in case the first start was interrupted.
 begin exec --no-TTY postgres /docker-entrypoint-initdb.d/init.sh >/dev/null
 finish postgres
-begin up --detach --wait keycloak
+begin up --detach --wait keycloak mail
 
 GOPURA_PROXY_CERTIFICATE=behind-proxy GOPURA_PROXY_HOST=localhost GOPURA_PROXY_HTTP_PORT=$port \
   GOPURA_PROXY_BIND=127.0.0.1 \

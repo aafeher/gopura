@@ -10,7 +10,8 @@ setup() {
 #!/usr/bin/env bash
 if [[ $1 == info ]]; then exit "${DOCKER_ANSWERS:-0}"; fi
 echo "docker $*" >>"$CALLS"
-if [[ "$*" == *" ps "* ]]; then echo "container-of-${*: -1}"; fi
+# Like the real one, it knows only containers that a start has named.
+if [[ "$*" == *" ps "* ]] && grep -q "^docker .* up .* ${*: -1}\( \|$\)" "$CALLS"; then echo "container-of-${*: -1}"; fi
 if [[ "$*" == "volume inspect "* ]]; then exit "${VOLUME_MISSING:-1}"; fi
 if [[ -n ${DOCKER_FAILS:-} && "$*" == *$DOCKER_FAILS* ]]; then exit 1; fi
 if [[ "$*" == "wait "* ]]; then exec "$PROGRAM" "docker $*"; fi
