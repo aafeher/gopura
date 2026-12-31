@@ -432,6 +432,11 @@ sign_in_first() {
 @test "the network has IPv6, or all visitors over IPv6 would have one address" {
   # Connections from this computer say nothing: Docker always passes those on itself.
   [ "$(docker network inspect --format '{{.EnableIPv6}}' "$outside")" = true ]
+  # The proxy listens there too.
+  local address
+  address=$(inspect proxy '{{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}')
+  [[ $address == *:* ]]
+  docker compose exec -T proxy nc -z -w 5 "$address" 443
 }
 
 @test "every container runs without rights and without a writable file system" {
@@ -680,7 +685,7 @@ EOF
 # Whether the sign-in engine has seen a visitor with the address $1.
 seen() { [[ $(docker compose logs keycloak) == *"$1"* ]]; }
 
-@test "an automatic certificate comes from the public authority, for which port 80 or 443 is enough" {
+@test "an automatic certificate comes from the public authority" {
   # The same protocol, under the name of the public authority, but only in this network.
   certify acme-v02.api.letsencrypt.org public
   cat >"$BATS_FILE_TMPDIR/public.conf" <<'EOF'

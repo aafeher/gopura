@@ -109,7 +109,7 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 | `GOPURA_MAIL_USER`                                     | no user              | User name at the mail server. Not possible with `none`.                                                                                                                |
 | `GOPURA_MAIL_FROM`                                     | asked                | Address of the sender                                                                                                                                                  |
 
-The network also has IPv6 addresses, which Docker chooses, so that visitors keep their own address over IPv6 too. The [rate limits](security.md#input-and-output) and the log of the sign-in engine need it. A server without IPv6 needs no change.
+The network also has IPv6 addresses, which Docker chooses, so that visitors keep their own address over IPv6 too. The [rate limits](security.md#input-and-output) and the log of the sign-in engine need it. A server without IPv6 needs no change. With a Docker that passes connections on itself, for example without root, all visitors still have one address, and one of them can use up the limits of all.
 
 ## Settings of the portal
 
@@ -186,7 +186,7 @@ In an installation `compose.yaml` passes the settings of `.env` to the proxy. Th
 
 - **Automatic:** the certificate comes from Let's Encrypt, which must reach port 80 or 443 under the host name. The host name then appears in public lists of certificates.
 - **Own certificate:** `setup.sh` copies the files to `certificate.pem` and `key.pem` in `secrets/certificate/`. The proxy reads them when it starts. To renew them, replace both files there and run `docker compose restart proxy`. If the certificate is for another name, no browser accepts it; the proxy does not ask an authority, nor any other host.
-- **Behind a proxy:** that proxy must pass on the host name unchanged, set `X-Forwarded-Proto`, and add the address of the visitor to `X-Forwarded-For`. Gopura then listens on HTTP only, so nobody else may reach that port. With the answer `local` it listens on `127.0.0.1:8080`, for a proxy that runs on the same server outside of a container.
+- **Behind a proxy:** that proxy must pass on the host name unchanged, set `X-Forwarded-Proto`, and add the address of the visitor to `X-Forwarded-For`. Gopura then listens on HTTP only, so nobody else may reach that port. Docker opens it past the ordinary rules of the firewall on the server: give `GOPURA_HTTP_PORT` an address that only the other proxy reaches, or use the chain `DOCKER-USER` or a firewall in front. With the answer `local` it listens on `127.0.0.1:8080`, for a proxy that runs on the same server outside of a container.
 
 Browsers that have visited the installation once use only HTTPS for its host name for a year. Other names below it are not affected.
 
