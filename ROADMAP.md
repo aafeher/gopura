@@ -53,7 +53,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 - [ ] **M2.1 Update script** as specified in [operations](docs/operations.md#update), including rollback.
 - [x] **M2.2 Signed releases.** Images for amd64 and arm64, signatures, SBOM and provenance. License notices of everything in the binary.
 - [x] **M2.3 Deployment variants.** Automatic certificate, own certificate, behind an existing reverse proxy.
-- [ ] **M2.4 Health.** `doctor` command, status page for administrators, Prometheus metrics on the internal network.
+- [x] **M2.4 Health.** `doctor` command, status page for administrators, Prometheus metrics on the internal network.
 - [ ] **M2.5 Scheduled backups** with retention and an automatic restore test.
 - [ ] **M2.6 Upgrade tests** in CI: previous release to current, plus a forced failure that must roll back.
 - [x] **M2.7 Rate limits** per session and per address, also for the open addresses of the sign-in.

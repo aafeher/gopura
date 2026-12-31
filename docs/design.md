@@ -73,7 +73,8 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 | People, Applications | List and detail. Every right with its source and approver.                                            |
 | Tasks                | Manual work for administrators                                                                        |
 | Audit log            | Timeline with filters, detail beside it                                                               |
-| Settings             | My profile, sign-in security, language, theme. Administrators also see the installation.              |
+| Status               | Whether the installation has a problem, then what helps                                               |
+| Settings             | My profile, sign-in security, language, theme                                                         |
 | Sign-in              | Split screen: short introduction on the left, form on the right. Same tokens and fonts as the portal. |
 
 **Characteristic element:** wherever an access appears, a thin bar shows its life: granted, now, end. Teal, amber in the last 14 days, gray after the end. It appears the same way in lists, details, approvals and reports.

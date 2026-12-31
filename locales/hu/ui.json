@@ -541,5 +541,25 @@
     "discard": "Elvetés",
     "stay": "Vissza az űrlaphoz",
     "title": "Elveted, amit beírtál?"
+  },
+  "status": {
+    "title": "Állapot",
+    "description": "Működik-e minden, amire a Gopurának szüksége van.",
+    "again": "Újraellenőrzés",
+    "checkedAt": "Ellenőrizve: {time}",
+    "fix": "Ami segít",
+    "allWell": "Az ellenőrzések nem találtak hibát",
+    "warnings": "Semmi sem romlott el, de valami figyelmet kér",
+    "problems": {
+      "one": "{count} hiba",
+      "other": "{count} hiba"
+    },
+    "state": {
+      "ok": "Rendben",
+      "warning": "Figyelmet kér",
+      "problem": "Hiba"
+    },
+    "reason": "A pontos ok arra tartozik, aki a szervert üzemelteti. Ott ez a parancs írja ki:",
+    "command": "a parancs"
   }
 }

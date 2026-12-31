@@ -19,6 +19,7 @@ import InvitePerson from "./features/people/InvitePerson.vue";
 import PeoplePage from "./features/people/PeoplePage.vue";
 import PersonDetail from "./features/people/PersonDetail.vue";
 import SettingsPage from "./features/settings/SettingsPage.vue";
+import StatusPage from "./features/status/StatusPage.vue";
 import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
 import SignInFailedPage from "./features/sign-in/SignInFailedPage.vue";
 import { t } from "./i18n";
@@ -139,6 +140,12 @@ export const router = createRouter({
         { path: "", name: "log", components: {} },
         { path: ":id", name: "log-entry", component: LogEntry },
       ],
+    },
+    {
+      path: "/status",
+      name: "status",
+      component: StatusPage,
+      meta: { title: () => t("status.title"), administrator: true },
     },
     {
       path: "/settings",

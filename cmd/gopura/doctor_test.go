@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/health"
 	"github.com/aafeher/gopura/internal/store/storetest"
 	"github.com/aafeher/gopura/locales"
@@ -107,6 +108,15 @@ func TestEveryResultHasItsTexts(t *testing.T) {
 		used[result[1]+"."+result[2]] = true
 		if texts[result[1]][result[2]] == nil || texts[result[1]]["title"] == nil {
 			t.Errorf("%s.%s has no text", result[1], result[2])
+		}
+	}
+	description, err := api.Description()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range used {
+		if !strings.Contains(string(description), "- "+name+"\n") {
+			t.Errorf("the API does not know %s", name)
 		}
 	}
 	for check, codes := range texts {

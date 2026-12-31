@@ -86,8 +86,9 @@ func TestHealthIsNotOnThePublicAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.metrics = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	stop, result := start(t, s)
-	for _, path := range []string{"/health/live", "/health/ready"} {
+	for _, path := range []string{"/health/live", "/health/ready", "/metrics"} {
 		if code, err := get(t, s.public.Addr(), path); err != nil || code != http.StatusNotFound {
 			t.Errorf("public %s = %d, %v, want 404", path, code, err)
 		}
@@ -354,7 +355,7 @@ func TestTheAPIIsOnThePublicAddressOnly(t *testing.T) {
 // portal is the public handler with a small interface, so that the tests do not need a build.
 func portal(t *testing.T) http.Handler {
 	t.Helper()
-	handler, err := publicHandler(quiet(), api.New(quiet(), nil, nil, nil, nil, nil), fstest.MapFS{"index.html": {Data: []byte(`<html lang="en">`)}}, "en")
+	handler, err := publicHandler(quiet(), api.New(quiet(), nil, nil, nil, nil, nil, nil), fstest.MapFS{"index.html": {Data: []byte(`<html lang="en">`)}}, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +374,7 @@ func TestTheSecurityHeadersAreOnEveryPublicAnswer(t *testing.T) {
 
 func TestWithoutTheInterfaceTheAPIStillWorks(t *testing.T) {
 	var log bytes.Buffer
-	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), api.New(quiet(), nil, nil, nil, nil, nil), fstest.MapFS{}, "en")
+	handler, err := publicHandler(slog.New(slog.NewTextHandler(&log, nil)), api.New(quiet(), nil, nil, nil, nil, nil, nil), fstest.MapFS{}, "en")
 	if err != nil {
 		t.Fatal(err)
 	}

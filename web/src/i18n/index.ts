@@ -113,6 +113,10 @@ export function textOf(texts: Record<string, string>): string {
   );
 }
 
+/** Whether there is a text with this key. */
+export const hasText = (key: string): key is TextKey =>
+  i18n.global.te(key, "en");
+
 /** What to tell a person about a failed request. */
 export function errorText({ code }: Pick<Problem, "code">): string {
   const key = `errors.${code}` as const;

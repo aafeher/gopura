@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> "Update" and the metrics in "Monitoring" are the specification that these parts are built to, and do not exist yet. The rest works. There is no release either.
+> "Update" is the specification that this part is built to, and does not exist yet. The rest works. There is no release either.
 
 ## Requirements
 
@@ -127,8 +127,8 @@ The `gopura` program reads its settings from environment variables. Instead of `
 | `GOPURA_ADMINISTRATOR_PASSWORD_FILE` | with an administrator | File with the start password of the first administrator                                                                                                                                                    |
 | `GOPURA_URL`                         | required              | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. The sign-in engine must have the same public address. `http` works only for `localhost`. |
 | `GOPURA_LISTEN`                      | `127.0.0.1:8080`      | Address for the proxy                                                                                                                                                                                      |
-| `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
-| `GOPURA_PROXY`                       | none                  | Host name of the proxy for the portal. Only for `gopura doctor`, like the next two.                                                                                                                        |
+| `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks and [metrics](#metrics). Must not be reachable from outside.                                                                                                                     |
+| `GOPURA_PROXY`                       | none                  | Host name of the proxy for the portal. Only for the [checks](#find-out-what-is-wrong), like the next two. Without them the checks of the entrance, the certificate and the backup are missing.             |
 | `GOPURA_CERTIFICATE`                 | with `GOPURA_PROXY`   | The type of certificate, as above                                                                                                                                                                          |
 | `GOPURA_STATUS_FOLDER`               | none                  | Folder in which `backup.sh` writes when the last backup was made                                                                                                                                           |
 | `GOPURA_LOG_LEVEL`                   | `info`                | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
@@ -344,7 +344,7 @@ If the log was changed, do not repair it. Keep a copy of the database, look for 
 
 - `gopura doctor` says what is wrong and what helps, see below.
 - Every service has a health check. The one of the sign-in engine does not notice a lost database, the one of the portal does.
-- Metrics in Prometheus format, on the internal network only.
+- [Metrics](#metrics) in the format of Prometheus.
 - Logs as JSON on standard output.
 
 Worth an alert: a service is unhealthy, the last backup is older than two days, work has failed five times and for more than ten minutes, the log chain is broken, the certificate ends within 14 days.
@@ -357,7 +357,34 @@ docker compose run --rm --no-deps gopura doctor
 
 It works while the portal is down too. It uses the settings in `.env`, which the running portal has only after `docker compose up --detach`. It checks the settings, the database, the sign-in engine, the mail server, the way through the proxy, the certificate, the background work, the log and the age of the last backup. Each line begins with `ok`, `warning` or `problem`. The exit code is 1 if there is a problem.
 
+Administrators see the same on the page "Status" of the portal, without the reasons.
+
 It does not check whether browsers trust the authority of the certificate, because only they know it. With the type `behind-proxy` it does not see the certificate, because the other proxy has it.
+
+### Metrics
+
+The portal answers `/metrics` on `GOPURA_INTERNAL_LISTEN`, which nobody but itself reaches at first. To let Prometheus in, run it as a container in the network `inside`, and open the address in `compose.override.yaml`:
+
+```yaml
+services:
+  gopura:
+    environment:
+      GOPURA_INTERNAL_LISTEN: :8081
+```
+
+Prometheus then finds the metrics at `http://gopura:8081/metrics`. The other services of Gopura reach that address too, and visitors do not: the proxy never leads there.
+
+| Metric                                     | Meaning                                                                                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `gopura_problem{check="…"}`                | 1 if this check of `gopura doctor` finds a problem: `database`, `jobs`, `log`, `sign_in`, `certificate`, `entrance`, `backup` |
+| `gopura_jobs_failing`                      | Work that has failed five times or more, for more than ten minutes                                                            |
+| `gopura_jobs_given_up`                     | Work of the last days that is not tried any more, such as an e-mail that was not sent. Missing while work fails.              |
+| `gopura_log_checked_timestamp_seconds`     | When the portal last checked the log                                                                                          |
+| `gopura_certificate_end_timestamp_seconds` | When the certificate ends                                                                                                     |
+| `gopura_backup_timestamp_seconds`          | When the last backup was made                                                                                                 |
+| `gopura_info{version="…"}`                 | Always 1                                                                                                                      |
+
+The values are up to a minute old. What is not known is missing. A check that takes longer than five seconds counts as a problem here, while the doctor waits for ten. The mail server has no metric: an e-mail that cannot be sent is work that fails, and after about three days work that was given up.
 
 ## Emergencies
 
