@@ -98,7 +98,7 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 | `GOPURA_MAIL_USER`                 | no user            | User name at the mail server. Not possible with `none`.                                                                                                                |
 | `GOPURA_MAIL_FROM`                 | asked              | Address of the sender                                                                                                                                                  |
 
-A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself.
+A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself. So all of them count as one address for the [rate limits](security.md#input-and-output), and one of them can keep the others from signing in. If that matters, give the host name no IPv6 address, or put a proxy in front that passes the address on.
 
 ## Settings of the portal
 
@@ -159,19 +159,19 @@ On `SIGTERM` the program waits up to 8 seconds for running requests and open con
 
 In an installation `compose.yaml` passes the settings of `.env` to the proxy. The proxy itself reads these environment variables. If a required one is missing it does not start.
 
-| Variable                        | Default  | Meaning                                                                                                                  |
-| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `GOPURA_PROXY_CERTIFICATE`      | required | `automatic`, `own` or `behind-proxy`                                                                                     |
-| `GOPURA_PROXY_HOST`             | required | Host name of the installation, without `https://`. Requests for other names are refused.                                 |
-| `GOPURA_PROXY_PORTAL`           | required | Host and port of the portal                                                                                              |
-| `GOPURA_PROXY_KEYCLOAK`         | required | Host and port of the sign-in engine                                                                                      |
-| `GOPURA_PROXY_CERTIFICATE_FILE` | none     | With `own`: the certificate and its intermediates, as PEM                                                                |
-| `GOPURA_PROXY_KEY_FILE`         | none     | With `own`: the private key, as PEM                                                                                      |
-| `GOPURA_PROXY_TRUSTED`          | none     | With `behind-proxy`: addresses or networks of that proxy, separated by spaces. Without it forwarded headers are ignored. |
-| `GOPURA_PROXY_TLS_MIN`          | `tls1.3` | `tls1.2` lets old applications connect                                                                                   |
-| `GOPURA_PROXY_BIND`             | all      | Network addresses to listen on, separated by spaces                                                                      |
-| `GOPURA_PROXY_HTTP_PORT`        | `80`     | Port for HTTP, for development                                                                                           |
-| `GOPURA_PROXY_HTTPS_PORT`       | `443`    | Port for HTTPS, for development. Redirects always lead to 443.                                                           |
+| Variable                        | Default  | Meaning                                                                                                                                                         |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_PROXY_CERTIFICATE`      | required | `automatic`, `own` or `behind-proxy`                                                                                                                            |
+| `GOPURA_PROXY_HOST`             | required | Host name of the installation, without `https://`. Requests for other names are refused.                                                                        |
+| `GOPURA_PROXY_PORTAL`           | required | Host and port of the portal                                                                                                                                     |
+| `GOPURA_PROXY_KEYCLOAK`         | required | Host and port of the sign-in engine                                                                                                                             |
+| `GOPURA_PROXY_CERTIFICATE_FILE` | none     | With `own`: the certificate and its intermediates, as PEM                                                                                                       |
+| `GOPURA_PROXY_KEY_FILE`         | none     | With `own`: the private key, as PEM                                                                                                                             |
+| `GOPURA_PROXY_TRUSTED`          | none     | With `behind-proxy`: addresses or networks of that proxy, separated by spaces. Without it forwarded headers are ignored, and all visitors count as one address. |
+| `GOPURA_PROXY_TLS_MIN`          | `tls1.3` | `tls1.2` lets old applications connect                                                                                                                          |
+| `GOPURA_PROXY_BIND`             | all      | Network addresses to listen on, separated by spaces                                                                                                             |
+| `GOPURA_PROXY_HTTP_PORT`        | `80`     | Port for HTTP, for development                                                                                                                                  |
+| `GOPURA_PROXY_HTTPS_PORT`       | `443`    | Port for HTTPS, for development. Redirects always lead to 443.                                                                                                  |
 
 - **Automatic:** the certificate comes from Let's Encrypt, which must reach port 80 or 443 under the host name. The host name then appears in public lists of certificates.
 - **Own certificate:** `setup.sh` copies the files to `certificate.pem` and `key.pem` in `secrets/certificate/`. The proxy reads them when it starts. To renew them, replace both files there and run `docker compose restart proxy`. If the certificate is for another name, no browser accepts it; the proxy does not ask an authority, nor any other host.

@@ -36,6 +36,7 @@
     "not_found": "Ez nem létezik, vagy már nem érhető el. Lépj vissza, és próbáld újra.",
     "refused": "A portál nem tudta feldolgozni a kérést. Töltsd újra az oldalt, és próbáld újra.",
     "timeout": "Túl sokáig tartott a küldés. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "too_many": "Ez rövid idő alatt sok volt. Várj egy percet, és próbáld újra.",
     "too_large": "Ez egyszerre túl sok. Rövidítsd le, és próbáld újra.",
     "unsupported_type": "A portál nem ismeri ezt a formátumot. Töltsd újra az oldalt, és próbáld újra."
   },

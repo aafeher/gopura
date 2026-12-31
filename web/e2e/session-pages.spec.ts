@@ -257,6 +257,7 @@ test("a failed sign-in explains itself and can be repeated", async ({
   page,
 }) => {
   for (const [reason, text] of [
+    ["busy", "Too many people are signing in from your network"],
     ["expired", "It took too long"],
     ["unavailable", "Nobody can sign in at the moment."],
     ["failed", "Something went wrong on our side."],

@@ -80,6 +80,7 @@ func (s *server) registerSession() {
 		path:       "/session",
 		summary:    "Sign out",
 		permission: permissionSignedIn,
+		unlimited:  true,
 	}, func(ctx context.Context, _ *struct{}) (*signedOutOutput, error) {
 		everywhere, err := s.sessions.end(ctx, currentSession(ctx))
 		if err != nil {

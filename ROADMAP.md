@@ -56,7 +56,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 - [ ] **M2.4 Health.** `doctor` command, status page for administrators, Prometheus metrics on the internal network.
 - [ ] **M2.5 Scheduled backups** with retention and an automatic restore test.
 - [ ] **M2.6 Upgrade tests** in CI: previous release to current, plus a forced failure that must roll back.
-- [ ] **M2.7 Rate limits** per session and per address, also for the open addresses of the sign-in.
+- [x] **M2.7 Rate limits** per session and per address, also for the open addresses of the sign-in.
 
 **Done when** an installation of 0.1 updates to 0.2 with one command, and a deliberately broken release leaves the server running the old version with its data intact.
 
