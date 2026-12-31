@@ -471,7 +471,11 @@ finish() {
   trap '' INT TERM HUP PIPE
   set +e
   if [[ $back == yes && -e $work/state ]]; then
-    echo "The update did not work, see above." >&2
+    echo "The update did not work, see above." >&2 || {
+      # Nobody reads any more. The old Bash of macOS keeps what it could not write, and would put it into the next file.
+      exec >/dev/null 2>&1
+      echo
+    }
     if go_back; then
       echo "The old version runs again, with its data." >&2
       code=2
