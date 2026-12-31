@@ -18,6 +18,7 @@ echo "\$*" >>"$BATS_TEST_TMPDIR/calls"
 case "\$*" in *" verify "*) cat "$BATS_TEST_TMPDIR/signed" 2>/dev/null || { echo "no signature"; exit 1; } >&2; exit ;; esac
 if [ "\$1" = pull ] && [ -e "$BATS_TEST_TMPDIR/no-download" ]; then echo "no route" >&2; exit 1; fi
 case "\$1 \$2" in
+  "version --format") cat "$BATS_TEST_TMPDIR/version" 2>/dev/null || echo 29.1.0 ;;
   "volume inspect") [ -e "$BATS_TEST_TMPDIR/volume-\$3" ] ;;
   "compose build") [ ! -e "$BATS_TEST_TMPDIR/broken" ] || { echo "no such base image"; exit 1; } ;;
   # Otherwise Docker writes the private key into its own logs.
@@ -772,4 +773,15 @@ signature() { printf '[{"critical":{"image":{"docker-manifest-digest":"%s"}}}]\n
   sed -i.old /GOPURA_KEYCLOAK_IMAGE/d "$top/.env" && rm "$top/.env.old"
   run prepare
   [[ $status == 1 && $output == *"belong together"* ]]
+}
+
+@test "a Docker that is too old is refused" {
+  for version in 26.1.4 20.10.5+dfsg1; do
+    echo "$version" >"$BATS_TEST_TMPDIR/version"
+    run prepare --host gopura.test --certificate automatic
+    [[ $status == 1 && $output == *"$version is too old"* ]]
+    nothing_made
+  done
+  echo 27.0.1 >"$BATS_TEST_TMPDIR/version"
+  prepare --host gopura.test --certificate automatic
 }

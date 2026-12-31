@@ -69,6 +69,10 @@ umask 077
 command -v docker >/dev/null || fail "Docker is missing. Install Docker Engine: https://docs.docker.com/engine/install/"
 docker compose version >/dev/null 2>&1 || fail "The Compose plugin of Docker is missing: https://docs.docker.com/compose/install/linux/"
 docker info >/dev/null 2>&1 || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
+docker_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)
+if [[ $docker_version =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 27)); then
+  fail "Docker $docker_version is too old, 27 is needed. Update it: https://docs.docker.com/engine/install/"
+fi
 
 # Prints the value of a setting in .env.
 setting() { if [[ -f .env ]]; then sed -n "s/^$1=//p" .env | tail -n 1; fi; }
@@ -270,8 +274,8 @@ fi
 
 http_port=$(setting GOPURA_HTTP_PORT) https_port=$(setting GOPURA_HTTPS_PORT)
 if [[ $certificate == behind-proxy ]]; then
-  # Visitors over IPv6 come from the same address as the server itself. If they reached the port, they could pretend to
-  # have any address.
+  # Docker gives some visitors the same address as the server itself. If they reached the port, they could pretend to have
+  # any address.
   local_proxy=no
   if [[ " $trusted_proxy " == *" $gateway "* ]]; then local_proxy=yes; fi
   if [[ $local_proxy == yes ]]; then http_port=${http_port:-127.0.0.1:8080}; fi

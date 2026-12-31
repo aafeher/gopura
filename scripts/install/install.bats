@@ -53,7 +53,8 @@ EOF
   install -m 644 "$BATS_FILE_TMPDIR/authority.pem" secrets/authority.pem
   # On a server the image is missing and is built. Here an older one may exist.
   start --build
-  export mail=$COMPOSE_PROJECT_NAME-mail
+  export mail=$COMPOSE_PROJECT_NAME-mail front=$COMPOSE_PROJECT_NAME-front authority=$COMPOSE_PROJECT_NAME-authority
+  export outside=${COMPOSE_PROJECT_NAME}_outside
   docker run --detach --name "$mail" --network "${COMPOSE_PROJECT_NAME}_outside" --network-alias mail.gopura.test \
     --publish 127.0.0.1::8025 --volume "$BATS_FILE_TMPDIR/mail.pem:/mail.pem:ro" \
     --volume "$BATS_FILE_TMPDIR/mail-key.pem:/mail-key.pem:ro" --env MP_DISABLE_VERSION_CHECK=true \
@@ -63,7 +64,7 @@ EOF
 }
 
 teardown_file() {
-  docker rm --force "$mail" >/dev/null 2>&1
+  docker rm --force "$mail" "$front" "$authority" >/dev/null 2>&1
   if cd "$BATS_FILE_TMPDIR/other" 2>/dev/null; then
     COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME-other docker compose down --volumes --timeout 5 >/dev/null 2>&1
   fi
@@ -94,24 +95,24 @@ wait_until() {
   done
 }
 
+# Where the browser comes in, the authority that it trusts, and its own address. The last tests change them.
+entrance() { docker compose port proxy 443; }
+trusted=$BATS_FILE_TMPDIR/certificate.pem
+visitor=127.0.0.1
+
 # Prints the status that the path $1 answers through the proxy.
 status() {
-  local port
-  port=$(docker compose port proxy 443)
-  port=${port##*:}
-  curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' \
-    --cacert "$BATS_FILE_TMPDIR/certificate.pem" --resolve "gopura.test:$port:127.0.0.1" "https://gopura.test:$port$1"
+  curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' --cacert "$trusted" \
+    --connect-to "gopura.test:443:$(entrance)" "https://gopura.test$1"
 }
 
 answers() { [ "$(status "$1")" = "$2" ]; }
 
 # Opens a page as a browser does, with its cookies.
 browse() {
-  local port
-  port=$(docker compose port proxy 443)
   curl --silent --fail --location --max-time 20 --cookie "$BATS_TEST_TMPDIR/cookies" \
-    --cookie-jar "$BATS_TEST_TMPDIR/cookies" --cacert "$BATS_FILE_TMPDIR/certificate.pem" \
-    --connect-to "gopura.test:443:127.0.0.1:${port##*:}" "$@"
+    --cookie-jar "$BATS_TEST_TMPDIR/cookies" --cacert "$trusted" --interface "$visitor" \
+    --connect-to "gopura.test:443:$(entrance)" "$@"
 }
 
 # Sends the form of the page $1 with the other arguments as its fields.
@@ -266,14 +267,15 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
 }
 
-@test "the first administrator signs in with the start password, which works only once" {
-  administrator_exists() {
-    [ "$(sql "select role from portal_role join person on person.id = person_id where username = 'jane'")" = administrator ]
-  }
-  wait_until 60 administrator_exists
+administrator_exists() {
+  [ "$(sql "select role from portal_role join person on person.id = person_id where username = 'jane'")" = administrator ]
+}
+
+# The first sign-in of the first administrator, from the start password to a session.
+sign_in_first() {
   local page secret start
+  wait_until 60 administrator_exists
   start=$(<secrets/administrator-password)
-  [[ $(browse https://gopura.test/) == *'data-default-language="hu"'* ]]
   page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=$start")
   session_is 401
   secret=$(sed -n 's/.*name="totpSecret" value="\([^"]*\)".*/\1/p' <<<"$page")
@@ -282,9 +284,15 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   session_is 401
   submit "$page" "password-new=correct horse battery" "password-confirm=correct horse battery" >/dev/null
   session_is 200
+}
+
+@test "the first administrator signs in with the start password, which works only once" {
+  local page
+  [[ $(browse https://gopura.test/) == *'data-default-language="hu"'* ]]
+  sign_in_first
 
   rm "$BATS_TEST_TMPDIR/cookies"
-  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=$start")
+  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=$(<secrets/administrator-password)")
   [[ $page == *'name="password"'* ]]
   # The next start brings nothing back.
   docker compose restart gopura
@@ -419,6 +427,11 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
     [ "$(inspect "$service" '{{len .HostConfig.PortBindings}}')" = 0 ]
   done
   [ "$count" -eq 7 ]
+}
+
+@test "the network has IPv6, or all visitors over IPv6 would have one address" {
+  # Connections from this computer say nothing: Docker always passes those on itself.
+  [ "$(docker network inspect --format '{{.EnableIPv6}}' "$outside")" = true ]
 }
 
 @test "every container runs without rights and without a writable file system" {
@@ -614,4 +627,99 @@ EOF
   answers /api/v1/session 401
   wait_until 60 answers /realms/gopura/.well-known/openid-configuration 200
   wait_until 30 no_temporary_access
+}
+
+# Puts the setting $1 with the value $2 into .env.
+set_to() { sed -i "/^$1=/d" .env && echo "$1=$2" >>.env; }
+
+# The image of the proxy, as a tool of the tests.
+caddy() { sed -n 's/^    image: \(caddy:.*\)/\1/p' compose.yaml; }
+
+# Makes a certificate for $1, signed by the authority of the company, as $2.pem and $2-key.pem.
+certify() {
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$1" -keyout "$BATS_FILE_TMPDIR/$2-key.pem" 2>/dev/null |
+    openssl x509 -req -CA "$BATS_FILE_TMPDIR/authority.pem" -CAkey "$BATS_FILE_TMPDIR/authority-key.pem" -days 2 \
+      -set_serial "0x$(openssl rand -hex 8)" -extfile <(echo "subjectAltName=DNS:$1") -out "$BATS_FILE_TMPDIR/$2.pem" 2>/dev/null
+  chmod 644 "$BATS_FILE_TMPDIR/$2.pem" "$BATS_FILE_TMPDIR/$2-key.pem"
+}
+
+@test "behind another proxy on the same server everything works, and the address of the visitor arrives" {
+  local port=$((RANDOM % 4000 + 24000))
+  # The settings that setup.sh writes for the answers "behind-proxy" and "local".
+  set_to GOPURA_CERTIFICATE behind-proxy
+  set_to GOPURA_TRUSTED_PROXY "${GOPURA_SUBNET%.*}.17"
+  ./setup.sh </dev/null
+  start
+  certify gopura.test front
+  cat >"$BATS_FILE_TMPDIR/front.conf" <<EOF
+{
+  auto_https off
+  admin off
+}
+https://gopura.test:$port {
+  bind 127.0.0.1
+  tls /front.pem /front-key.pem
+  reverse_proxy $(docker compose port proxy 80)
+}
+EOF
+  docker run --detach --name "$front" --network host \
+    --volume "$BATS_FILE_TMPDIR/front.conf:/etc/caddy/Caddyfile:ro" --volume "$BATS_FILE_TMPDIR/front.pem:/front.pem:ro" \
+    --volume "$BATS_FILE_TMPDIR/front-key.pem:/front-key.pem:ro" "$(caddy)" >/dev/null
+  entrance() { echo "127.0.0.1:$port"; }
+  trusted=$BATS_FILE_TMPDIR/authority.pem
+  wait_until 30 answers / 200
+  answers /admin/ 404
+  sign_in_first
+  # The whole network 127.0.0.0/8 is this computer, so a visitor can have an address of their own.
+  rm "$BATS_TEST_TMPDIR/cookies"
+  visitor=127.0.0.7
+  submit "$(browse https://gopura.test/api/v1/sign-in)" username=nobody password=wrong >/dev/null
+  wait_until 10 seen 127.0.0.7
+}
+
+# Whether the sign-in engine has seen a visitor with the address $1.
+seen() { [[ $(docker compose logs keycloak) == *"$1"* ]]; }
+
+@test "an automatic certificate comes from the public authority, for which port 80 or 443 is enough" {
+  # The same protocol, under the name of the public authority, but only in this network.
+  certify acme-v02.api.letsencrypt.org public
+  cat >"$BATS_FILE_TMPDIR/public.conf" <<'EOF'
+{
+  admin off
+  skip_install_trust
+}
+https://acme-v02.api.letsencrypt.org {
+  tls /public.pem /public-key.pem
+  rewrite /directory /acme/local/directory
+  acme_server
+}
+EOF
+  docker run --detach --name "$authority" --network "$outside" \
+    --network-alias acme-v02.api.letsencrypt.org --volume "$BATS_FILE_TMPDIR/public.conf:/etc/caddy/Caddyfile:ro" \
+    --volume "$BATS_FILE_TMPDIR/public.pem:/public.pem:ro" --volume "$BATS_FILE_TMPDIR/public-key.pem:/public-key.pem:ro" \
+    "$(caddy)" >/dev/null
+  # It must find this server under its name, and be trusted like the real one.
+  cat >>compose.override.yaml <<'EOF'
+  proxy:
+    networks:
+      outside:
+        aliases: [gopura.test]
+    volumes:
+      - ./secrets/authority.pem:/etc/ssl/certs/authority.pem:ro
+EOF
+  set_to GOPURA_CERTIFICATE automatic
+  sed -i "/^GOPURA_TRUSTED_PROXY=/d" .env
+  ./setup.sh </dev/null
+  start
+  trusted=$BATS_FILE_TMPDIR/issuer.pem
+  docker cp "$authority:/data/caddy/pki/authorities/local/root.crt" "$trusted"
+  wait_until 60 answers / 200
+  answers /admin/ 404
+  [[ $(submit "$(browse https://gopura.test/api/v1/sign-in)" username=jane password=wrong) == *'name="password"'* ]]
+  [ "$(curl --silent --max-time 10 --header "Host: gopura.test" --output /dev/null --write-out '%{redirect_url}' \
+    "http://$(docker compose port proxy 80)/x")" = https://gopura.test/x ]
+  # It is kept, so that a restart asks for none.
+  docker rm --force "$authority" >/dev/null
+  docker compose up --detach --wait --force-recreate proxy
+  wait_until 30 answers / 200
 }
