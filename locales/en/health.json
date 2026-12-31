@@ -1,0 +1,121 @@
+{
+  "database": {
+    "title": "Database",
+    "ok": {
+      "text": "The database answers."
+    },
+    "failed": {
+      "text": "The database does not work for the portal.",
+      "fix": "See whether it runs: docker compose ps --all postgres migrate. Then read its log: docker compose logs postgres migrate"
+    }
+  },
+  "jobs": {
+    "title": "Background work",
+    "ok": {
+      "text": "Nothing fails again and again. Jobs that wait: {count}"
+    },
+    "failing": {
+      "text": "Jobs that have failed five times or more, for more than ten minutes: {count}. The portal goes on trying.",
+      "fix": "Repair what else is reported here first. The log of the portal names the reason: docker compose logs gopura"
+    },
+    "given_up": {
+      "text": "E-mails that could not be sent for about three days, and are given up: {count}. What they were about is in the portal.",
+      "fix": "If the e-mail is reported here too, repair that. Otherwise the mail server refuses single addresses, and the log of the portal says so: docker compose logs gopura"
+    }
+  },
+  "log": {
+    "title": "Log of what happened",
+    "ok": {
+      "text": "The log was intact when it was last checked: {date}"
+    },
+    "never": {
+      "text": "The portal has not checked the log yet, or not for a day. It does that right after its start and every hour.",
+      "fix": "See whether the portal runs: docker compose ps gopura. Then read its log: docker compose logs gopura"
+    },
+    "late": {
+      "text": "The log should be checked every hour, and the last check did not end well or is too long ago: {date}",
+      "fix": "See whether the portal runs: docker compose ps gopura. Then read its log: docker compose logs gopura"
+    },
+    "broken": {
+      "text": "Somebody has changed the log in the database. Found: {date}",
+      "fix": "Do not repair it. Follow \"Check the log\" in docs/operations.md."
+    }
+  },
+  "sign_in": {
+    "title": "Sign-in",
+    "ok": {
+      "text": "People can sign in."
+    },
+    "failed": {
+      "text": "The sign-in engine does not work for the portal. Nobody can sign in, and changes of access wait.",
+      "fix": "See whether it runs: docker compose ps keycloak. Then read its log: docker compose logs keycloak"
+    }
+  },
+  "mail": {
+    "title": "E-mail",
+    "ok": {
+      "text": "The mail server can be reached, and lets the portal in."
+    },
+    "none": {
+      "text": "There is no mail server, so nobody gets an e-mail."
+    },
+    "failed": {
+      "text": "The mail server cannot be reached or does not let the portal in. Invitations and messages do not go out.",
+      "fix": "Compare the lines that begin with GOPURA_MAIL_ in .env, and the password in secrets/mail-password, with what your mail server wants."
+    }
+  },
+  "certificate": {
+    "title": "Certificate",
+    "ok": {
+      "text": "The certificate is for this address. It ends: {date}"
+    },
+    "ends_soon": {
+      "text": "The certificate ends soon: {date}",
+      "fix": "Copy a new one over the files in secrets/certificate, then: docker compose restart proxy. If the certificate is automatic, the log says why there is no new one: docker compose logs proxy"
+    },
+    "ended": {
+      "text": "The certificate has ended, and browsers refuse the portal: {date}",
+      "fix": "Copy a new one over the files in secrets/certificate, then: docker compose restart proxy. If the certificate is automatic, the log says why there is no new one: docker compose logs proxy"
+    },
+    "not_yet": {
+      "text": "The certificate is not valid yet. It begins: {date}",
+      "fix": "Compare the clock of the server with the right time."
+    },
+    "other_host": {
+      "text": "The certificate is not for the address of the portal, and browsers refuse it.",
+      "fix": "Compare GOPURA_HOST in .env with the names in the certificate."
+    },
+    "failed": {
+      "text": "The proxy has no certificate that works.",
+      "fix": "Read its log: docker compose logs proxy. For an automatic certificate the internet has to reach this server at port 80 or 443."
+    }
+  },
+  "entrance": {
+    "title": "Entrance",
+    "ok": {
+      "text": "The proxy leads to the portal and to the sign-in."
+    },
+    "failed": {
+      "text": "Visitors do not get through the proxy to the portal or to the sign-in.",
+      "fix": "See whether all three run: docker compose ps proxy gopura keycloak. Then read their logs: docker compose logs proxy gopura keycloak"
+    }
+  },
+  "backup": {
+    "title": "Backup",
+    "ok": {
+      "text": "The last backup was made: {date}"
+    },
+    "never": {
+      "text": "The portal knows of no backup of this installation.",
+      "fix": "Make one: ./backup.sh"
+    },
+    "old": {
+      "text": "The last backup is older than two days: {date}",
+      "fix": "Make one: ./backup.sh. Then see why the regular one did not run."
+    },
+    "failed": {
+      "text": "Nobody can tell when the last backup was made.",
+      "fix": "Make one: ./backup.sh. That writes the time again."
+    }
+  }
+}

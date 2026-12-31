@@ -549,10 +549,14 @@ EOF
 }
 
 @test "the log of what happened shows whether somebody has changed it" {
-  check_log() { docker compose exec -T gopura /usr/local/bin/gopura check-log; }
-  run check_log
-  [[ $status == 0 && $output == *"The log is intact"* && $output == *"Signed up to position"* ]]
+  # The portal signs soon after a start, then once an hour.
+  docker compose restart --timeout 10 gopura
+  # The command of the guide.
+  wait_until 60 bash -c "docker compose exec -T gopura /usr/local/bin/gopura check-log | grep 'Signed up to position'"
   local first action
+  # The portal checks the log too, and would remember what it finds in this moment.
+  docker compose stop --timeout 10 gopura
+  check_log() { docker compose run --rm --no-deps -T gopura check-log; }
   first=$(sql "select sequence from audit_link where position = 1")
   action=$(sql "select action from audit_event where sequence = $first")
   sql "update audit_event set action = 'nothing' where sequence = $first"
@@ -560,6 +564,8 @@ EOF
   [[ $status == 1 && $output == *"the entry is not what it was at position 1"* ]]
   sql "update audit_event set action = '$action' where sequence = $first"
   check_log
+  docker compose start gopura
+  wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
 }
 
 @test "a backup comes back on another server, with an intact log" {
@@ -576,12 +582,25 @@ EOF
   start_page() { submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=correct horse battery"; }
   before=$(known)
   run ! grep -qx 0 <<<"$(sessions)"
+  # The guide has the same command.
+  doctor() { docker compose run --rm --no-deps -T gopura doctor; }
+  run doctor
+  echo "$output"
+  [[ $status == 1 && $(grep -c "^problem" <<<"$output") == 1 && $output == *"problem  Backup: The portal knows of no backup"* ]]
   ./backup.sh
+  run doctor
+  echo "$output"
+  [[ $status == 0 && $(grep -c "^ok" <<<"$output") == 8 && $output != *"What helps"* ]]
   archive=$(echo "$PWD"/backups/gopura-*.tar.age)
   [ -f "$archive" ]
   run ! grep -qaF "$(<secrets/database-app)" "$archive"
   # What comes later is not in it.
   sql "create table later ()"
+  # It works while the portal is down too, and then says so.
+  docker compose stop --timeout 10 gopura
+  run doctor
+  echo "$output"
+  [[ $status == 1 && $(grep -c "^problem" <<<"$output") == 1 && $output == *"problem  Entrance:"*"the answer is 502"* ]]
   # Otherwise the network stays, and the other installation has the same addresses.
   docker network disconnect "${COMPOSE_PROJECT_NAME}_outside" "$mail"
   docker compose down --timeout 10

@@ -198,13 +198,33 @@ func (s *Service) EnsureRealm(ctx context.Context) error {
 		return err
 	}
 	own, err := s.signIn(ctx)
+	if err != nil {
+		return explained(err)
+	}
+	return s.correct(ctx, own)
+}
+
+// Check finds out whether people can sign in: the engine answers, it has the address of the portal, and it accepts the portal.
+func (s *Service) Check(ctx context.Context) error {
+	issuer, err := s.client.issuer(ctx, realm)
+	if err != nil {
+		return explained(err)
+	}
+	if issuer != s.issuer {
+		return fmt.Errorf("the sign-in engine has the address %s, and the portal expects %s", issuer, s.issuer)
+	}
+	return explained(s.tryAccount(ctx))
+}
+
+// PublicPath is a path of the engine that the proxy lets every visitor reach.
+const PublicPath = realmPath + "/.well-known/openid-configuration"
+
+// explained says where to read on if the engine refuses the portal.
+func explained(err error) error {
 	if refused(err) {
 		return fmt.Errorf("the sign-in engine refuses the portal, see \"The portal is refused\" in docs/operations.md: %w", err)
 	}
-	if err != nil {
-		return err
-	}
-	return s.correct(ctx, own)
+	return err
 }
 
 // refused says that the engine works, but does not accept the account or the realm.

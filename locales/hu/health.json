@@ -1,0 +1,121 @@
+{
+  "database": {
+    "title": "Adatbázis",
+    "ok": {
+      "text": "Az adatbázis válaszol."
+    },
+    "failed": {
+      "text": "Az adatbázis nem működik a portál számára.",
+      "fix": "Nézd meg, fut-e: docker compose ps --all postgres migrate. Aztán olvasd el a naplóját: docker compose logs postgres migrate"
+    }
+  },
+  "jobs": {
+    "title": "Háttérmunka",
+    "ok": {
+      "text": "Semmi sem hibázik újra és újra. Várakozó feladatok: {count}"
+    },
+    "failing": {
+      "text": "Legalább ötször és több mint tíz perce sikertelen feladatok: {count}. A portál tovább próbálkozik.",
+      "fix": "Előbb javítsd, amit itt még látsz. Az okot a portál naplója mondja meg: docker compose logs gopura"
+    },
+    "given_up": {
+      "text": "E-mailek, amelyeket nagyjából három napig nem sikerült elküldeni, és a portál feladta: {count}. Amiről szóltak, az a portálon megvan.",
+      "fix": "Ha itt az e-mail is hibás, azt javítsd ki. Különben a levelezőszerver egyes címeket utasít el, és ezt a portál naplója megmondja: docker compose logs gopura"
+    }
+  },
+  "log": {
+    "title": "Eseménynapló",
+    "ok": {
+      "text": "A napló sértetlen volt az utolsó ellenőrzéskor: {date}"
+    },
+    "never": {
+      "text": "A portál még nem ellenőrizte a naplót, vagy egy napja nem. Ezt az indulása után rögtön, majd óránként megteszi.",
+      "fix": "Nézd meg, fut-e a portál: docker compose ps gopura. Aztán olvasd el a naplóját: docker compose logs gopura"
+    },
+    "late": {
+      "text": "A naplót óránként ellenőrizni kell, de az utolsó ellenőrzés nem sikerült, vagy túl régi: {date}",
+      "fix": "Nézd meg, fut-e a portál: docker compose ps gopura. Aztán olvasd el a naplóját: docker compose logs gopura"
+    },
+    "broken": {
+      "text": "Valaki megváltoztatta a naplót az adatbázisban. Észlelve: {date}",
+      "fix": "Ne javítsd ki. Kövesd a docs/operations.md „Check the log” részét."
+    }
+  },
+  "sign_in": {
+    "title": "Belépés",
+    "ok": {
+      "text": "Be lehet lépni."
+    },
+    "failed": {
+      "text": "A beléptető nem működik a portál számára. Senki sem tud belépni, és a hozzáférések változásai várnak.",
+      "fix": "Nézd meg, fut-e: docker compose ps keycloak. Aztán olvasd el a naplóját: docker compose logs keycloak"
+    }
+  },
+  "mail": {
+    "title": "E-mail",
+    "ok": {
+      "text": "A levelezőszerver elérhető, és beengedi a portált."
+    },
+    "none": {
+      "text": "Nincs levelezőszerver, ezért senki sem kap e-mailt."
+    },
+    "failed": {
+      "text": "A levelezőszerver nem érhető el, vagy nem engedi be a portált. A meghívók és az üzenetek nem mennek ki.",
+      "fix": "Vesd össze a .env GOPURA_MAIL_ kezdetű sorait és a secrets/mail-password jelszavát azzal, amit a levelezőszervered vár."
+    }
+  },
+  "certificate": {
+    "title": "Tanúsítvány",
+    "ok": {
+      "text": "A tanúsítvány ehhez a címhez tartozik. Lejár: {date}"
+    },
+    "ends_soon": {
+      "text": "A tanúsítvány hamarosan lejár: {date}",
+      "fix": "Másolj újat a secrets/certificate fájljai helyére, aztán: docker compose restart proxy. Ha a tanúsítvány automatikus, a napló megmondja, miért nincs új: docker compose logs proxy"
+    },
+    "ended": {
+      "text": "A tanúsítvány lejárt, és a böngészők elutasítják a portált: {date}",
+      "fix": "Másolj újat a secrets/certificate fájljai helyére, aztán: docker compose restart proxy. Ha a tanúsítvány automatikus, a napló megmondja, miért nincs új: docker compose logs proxy"
+    },
+    "not_yet": {
+      "text": "A tanúsítvány még nem érvényes. Kezdete: {date}",
+      "fix": "Vesd össze a szerver óráját a pontos idővel."
+    },
+    "other_host": {
+      "text": "A tanúsítvány nem a portál címéhez tartozik, és a böngészők elutasítják.",
+      "fix": "Vesd össze a .env GOPURA_HOST sorát a tanúsítványban lévő nevekkel."
+    },
+    "failed": {
+      "text": "A proxynak nincs működő tanúsítványa.",
+      "fix": "Olvasd el a naplóját: docker compose logs proxy. Az automatikus tanúsítványhoz az internetnek el kell érnie ezt a szervert a 80-as vagy a 443-as porton."
+    }
+  },
+  "entrance": {
+    "title": "Bejárat",
+    "ok": {
+      "text": "A proxy a portálhoz és a belépéshez vezet."
+    },
+    "failed": {
+      "text": "A látogatók nem jutnak át a proxyn a portálhoz vagy a belépéshez.",
+      "fix": "Nézd meg, fut-e mindhárom: docker compose ps proxy gopura keycloak. Aztán olvasd el a naplójukat: docker compose logs proxy gopura keycloak"
+    }
+  },
+  "backup": {
+    "title": "Mentés",
+    "ok": {
+      "text": "Az utolsó mentés ideje: {date}"
+    },
+    "never": {
+      "text": "A portál nem tud mentésről ehhez a telepítéshez.",
+      "fix": "Készíts egyet: ./backup.sh"
+    },
+    "old": {
+      "text": "Az utolsó mentés két napnál régebbi: {date}",
+      "fix": "Készíts egyet: ./backup.sh. Aztán nézd meg, miért nem futott le a rendszeres."
+    },
+    "failed": {
+      "text": "Nem tudni, mikor készült az utolsó mentés.",
+      "fix": "Készíts egyet: ./backup.sh. Az újra felírja az időpontot."
+    }
+  }
+}

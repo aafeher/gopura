@@ -94,6 +94,7 @@ An application may keep its own session a little longer, so every application gu
 | `internal/backup/`                                                                 | Encryption of backups                                                                  |
 | `internal/audit/`                                                                  | Check and signature of the log                                                         |
 | `internal/config/`                                                                 | Settings from environment and files                                                    |
+| `internal/health/`                                                                 | Checks of what the installation depends on                                             |
 | `internal/jobs/`                                                                   | Background jobs                                                                        |
 | `internal/keycloak/`                                                               | The **only** package that talks to Keycloak                                            |
 | `internal/mail/`                                                                   | E-mail                                                                                 |

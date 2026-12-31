@@ -2,8 +2,9 @@ version: "2"
 sql:
   - engine: postgresql
     schema:
-      # The migration tool creates its own table, so no migration describes it.
+      # The migration tool and the job queue create their own tables, so no migration describes them.
       - internal/store/goose.sql
+      - internal/store/river.sql
       - migrations
     queries: internal/store/queries
     strict_function_checks: true

@@ -501,10 +501,12 @@ if [[ ! -s secrets/portal-key ]] && docker volume inspect "$volume" >/dev/null 2
   echo "Bring it back from a copy, or see \"The portal is refused\" in docs/operations.md." >&2
 fi
 
-mkdir -p secrets/certificate data/proxy
+mkdir -p secrets/certificate data/proxy data/status
 # Only the owner may enter the folder. The files in it are readable, because every service runs as a user of its own and
 # gets only its files.
 chmod 700 secrets data
+# The portal reads there what the scripts have done.
+if [[ -O data/status ]]; then chmod 755 data/status; fi
 for name in database-postgres database-owner database-app database-keycloak keycloak-setup portal-key; do
   if [[ ! -s secrets/$name ]]; then
     create "secrets/$name" 644 < <(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')

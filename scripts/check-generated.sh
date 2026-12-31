@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/internal/store"
 cp sqlc.yaml "$work/"
 cp -R migrations "$work/"
-cp -R internal/store/goose.sql internal/store/queries "$work/internal/store/"
+cp -R internal/store/goose.sql internal/store/river.sql internal/store/queries "$work/internal/store/"
 (cd "$work" && sqlc generate)
 
 scripts/generate-api.sh "$work"
