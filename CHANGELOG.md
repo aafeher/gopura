@@ -4,4 +4,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-[Unreleased]: https://github.com/aafeher/gopura/commits/main
+## [0.1.0] - 2026-12-31
+
+The first release. People ask for access to an application, the right person decides, and the access ends on its day.
+
+**It is an early version.** Use it for applications that can live without it for a while. The [roadmap](https://github.com/aafeher/gopura/blob/main/ROADMAP.md) shows what is missing, for example several steps of approval, deputies, access reviews and SAML.
+
+### Before you update
+
+There is no earlier release. Whoever has installed an earlier state of the repository must do this once, in this order:
+
+1. Update Docker Engine to 28 or newer, and the Compose plugin to 2.31 or newer.
+2. Run `docker compose down`, because the outer network is made anew, now with IPv6. Containers of others in this network must be detached first. The data stays.
+3. Run `./setup.sh`. It asks for what is new: the mail server, the first administrator, the time zone and the key for backups.
+4. If your mail server has an authority of your own, mount it into `gopura` too, see "An authority of your own" in the [guide](https://github.com/aafeher/gopura/blob/main/docs/operations.md).
+5. Run `docker compose up --detach --wait`.
+
+### Added
+
+- **Access:** a catalog of applications and roles, requests with a reason and a last day, decisions by a manager or the owner of an application, more time on request, and an end that comes by itself.
+- **People:** invitations by e-mail, administrators, and deactivation, which signs a person out and closes the sign-in to every application.
+- **Applications:** connected through OIDC, with their roles in the token. There is an example application and a guide.
+- **Sign-in:** a password and a code of an authenticator app, or a passkey, for everybody. Emergency access from the server if no administrator can sign in.
+- **Proof:** a log that only grows, is signed, and can be checked and searched.
+- **Interface:** English and Hungarian, dark and light, usable with the keyboard alone, with a command palette.
+- **Operation:** installation with two commands, certificates that renew themselves, an encrypted backup every night that is restored for a trial each time, a check that says what is wrong, metrics for a monitoring, and updates that go back by themselves if the new version does not work.
+- **Images** for amd64 and arm64, signed and with a list of their parts.
+
+[Unreleased]: https://github.com/aafeher/gopura/compare/v0.1.0...main
+[0.1.0]: https://github.com/aafeher/gopura/releases/tag/v0.1.0

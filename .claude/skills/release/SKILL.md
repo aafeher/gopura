@@ -24,7 +24,7 @@ Name what is missing and stop. Do not work around it.
 
 - Generate the changelog and edit it for readers: what changes for users, what operators must do. Breaking changes and manual steps come first.
 - Check the documentation for things that are no longer true.
-- Open a pull request `chore(release): X.Y.Z`.
+- Open a pull request `chore: prepare release X.Y.Z`.
 
 ## 3. Publish
 
