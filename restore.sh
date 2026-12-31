@@ -51,6 +51,7 @@ file=$(absolute "$file")
 if [[ -n $key_file ]]; then key_file=$(absolute "$key_file"); fi
 cd "$(dirname "${BASH_SOURCE[0]}")"
 umask 077
+. deploy/images.sh
 
 docker info >/dev/null 2>&1 || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
 
@@ -67,7 +68,7 @@ note() {
 }
 
 open_backup() {
-  local path key="" migration engine project volume
+  local path key="" migration engine project volume version image=gopura:local
   rm -rf "$work"
   for path in .env secrets compose.override.yaml; do
     [[ ! -e $path && ! -L $path ]] || fail "There is an installation here already: $path exists." \
@@ -82,11 +83,18 @@ open_backup() {
   fi
 
   mkdir -p "$files"
-  echo "Building the portal. The first time this takes a few minutes."
-  # The settings are still in the archive, and Compose wants some.
-  quietly env GOPURA_HOST=none GOPURA_CERTIFICATE=none GOPURA_TLS_MIN=none GOPURA_PROXY_USER=none GOPURA_HTTP_PORT=80 \
-    GOPURA_HTTPS_PORT=443 GOPURA_SUBNET=198.18.71.0/28 docker compose build gopura ||
-    fail "The portal could not be built. Nothing has changed."
+  version=$(checked_out_release) || exit 1
+  if [[ -n $version ]]; then
+    echo "Checking the signature of Gopura $version, and downloading it."
+    image=$(release_image gopura "$version") || fail "Nothing has changed."
+    quietly docker pull "$image" || fail "The portal could not be downloaded. Nothing has changed."
+  else
+    echo "Building the portal. The first time this takes a few minutes."
+    # The settings are still in the archive, and Compose wants some.
+    quietly env GOPURA_HOST=none GOPURA_CERTIFICATE=none GOPURA_TLS_MIN=none GOPURA_PROXY_USER=none GOPURA_HTTP_PORT=80 \
+      GOPURA_HTTPS_PORT=443 GOPURA_SUBNET=198.18.71.0/28 docker compose build gopura ||
+      fail "The portal could not be built. Nothing has changed."
+  fi
 
   echo "Opening the backup."
   # Without a log driver nothing of it gets into the logs of Docker. The owner of the files can be another number here.
@@ -94,7 +102,7 @@ open_backup() {
     printf '%s\n' "$key"
     cat "$file"
   } | docker run --rm --interactive --pull never --log-driver none --network none --read-only --cap-drop ALL \
-    gopura:local decrypt-backup |
+    "$image" decrypt-backup |
     tar -x -p --no-same-owner -f - -C "$files" || fail "The backup could not be opened, see above. Nothing has changed."
   for path in release .env secrets gopura.dump keycloak.dump; do
     [[ -e $files/$path ]] || fail "This is not a backup of an installation: $path is missing. Nothing has changed."
@@ -153,8 +161,9 @@ foreign() {
     "Use a fresh checkout for it, and delete $work here: it holds the content of the backup unencrypted."
 }
 if [[ -e $files/.env ]]; then
-  # The proxy ran as the owner of the old folder, which can be another number here.
-  sed '/^GOPURA_PROXY_USER=/d' "$files/.env" >"$work/env"
+  # The proxy ran as the owner of the old folder, which can be another number here. The images are those of this checkout,
+  # which can be newer. setup.sh finds both.
+  sed -E '/^GOPURA_(PROXY_USER|IMAGE|KEYCLOAK_IMAGE|PULL)=/d' "$files/.env" >"$work/env"
   if [[ -e .env ]]; then cmp -s "$work/env" .env || foreign .env; fi
   mv "$work/env" .env
   rm "$files/.env"

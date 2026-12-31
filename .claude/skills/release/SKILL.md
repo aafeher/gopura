@@ -12,10 +12,11 @@ Version: `$ARGUMENTS`. If empty, propose one from the commits since the last tag
 ## 1. Ready?
 
 - `main` is green, and the roadmap items of this release are ticked.
-- No known, reachable, fixable vulnerability of high severity.
+- `mise run scan` finds nothing, see "Supply chain" in `docs/security.md`.
 - Pinned versions are current: Keycloak, PostgreSQL, proxy, base images.
 - `/check-security` was done for everything since the last release.
-- An update from the previous release, a forced rollback, and a restore on an empty machine were tested with this version.
+- An update from the previous release, a forced rollback, and a restore on an empty machine were tested with this version. The first release has no update to test.
+- `deploy/release-signers` has the key of the maintainer, and a rule on GitHub protects the tags `v*`: only the maintainer creates them, nobody moves or deletes them.
 
 Name what is missing and stop. Do not work around it.
 
@@ -29,7 +30,8 @@ Name what is missing and stop. Do not work around it.
 
 Only after the maintainer has merged and explicitly says so:
 
-- Create the signed tag `vX.Y.Z` on `main` and push it. The release workflow builds, signs and publishes.
+- Create the signed tag `vX.Y.Z` on `main` and push it. `.github/workflows/release.yml` does the rest.
+- The first time the packages are private, so the job "Publish" stops at the check of the signatures. The maintainer makes both public, then runs that job again.
 - The maintainer's key signs. If it is not available, prepare the command to run.
 
 ## 4. Check from outside

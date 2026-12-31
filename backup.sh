@@ -76,11 +76,13 @@ migration=${migration##*/}
   sed -n 's/^FROM .*keycloak:\([0-9.]*\)@.*/engine=\1/p' keycloak/Dockerfile
 } >"$work/release"
 
+image=$(sed -n 's/^GOPURA_IMAGE=//p' .env | tail -n 1)
 files=(.env secrets)
 if [[ -e compose.override.yaml ]]; then files+=(compose.override.yaml); fi
 # A linked file goes in with its content. Without a log driver nothing of it gets into the logs of Docker.
 tar -c -h -f - "${files[@]}" -C "$work" release gopura.dump keycloak.dump |
-  docker run --rm --interactive --pull never --log-driver none --network none --read-only --cap-drop ALL gopura:local \
+  docker run --rm --interactive --pull never --log-driver none --network none --read-only --cap-drop ALL \
+    "${image:-gopura:local}" \
     encrypt-backup "$(<"$key")" >"$work/archive" || fail "The archive could not be made, see above. There is no new backup."
 
 file=backups/gopura-$(date -u +%Y-%m-%dT%H-%M-%SZ).tar.age

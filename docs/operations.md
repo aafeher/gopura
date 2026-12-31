@@ -14,9 +14,9 @@
 
 ## Install
 
-1. Clone the repository with Git. The build reads the version from its history, so an archive without it does not work.
-2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). Then it builds the image of the portal, which takes a few minutes and needs the internet, and shows the [private key for backups](#backup-and-restore) once. At the end it shows the start password of the administrator.
-3. Run `docker compose up --detach --wait`. The first time it also builds the image of the sign-in engine, which takes a few minutes. It ends when every service is healthy.
+1. Clone the newest [release](https://github.com/aafeher/gopura/releases) with Git: `git clone --branch vX.Y.Z https://github.com/aafeher/gopura.git`. An archive of it does not work.
+2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). Then it checks the [signatures](#images-of-a-release) of the images, downloads them, and shows the [private key for backups](#backup-and-restore) once. At the end it shows the start password of the administrator.
+3. Run `docker compose up --detach --wait`. The first time it also downloads the other images. It ends when every service is healthy.
 4. Open `https://` and the host name, and sign in with the start password.
 
 `setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
@@ -25,9 +25,19 @@
 ./setup.sh --host gopura.example.org --certificate own --certificate-file full-chain.pem --key-file key.pem
 ```
 
-Nobody is asked then, so the private key for backups needs a file: `--backup-key-file FILE`. Move that file away from the server. From the first release on, the images are downloaded instead of built (M2.2).
+Nobody is asked then, so the private key for backups needs a file: `--backup-key-file FILE`. Move that file away from the server.
 
 After an interruption run the same command again. If the very first start is killed in the seconds in which the database is created, the next one can fail. `docker compose logs postgres databases` then says why. As long as the installation has never worked, nothing is lost: run `docker compose down --volumes` and start again.
+
+### Images of a release
+
+A release has two images, for amd64 and arm64: `ghcr.io/aafeher/gopura` and `ghcr.io/aafeher/gopura-keycloak`. In the checkout of a release `setup.sh` checks that our release workflow has signed them for exactly this version, and downloads them. Then it writes their names into `.env`, with the digest that was signed, so Docker runs this content and no other. If something fails, nothing is made. An installation that was built on the server before changes to the images of the release this way.
+
+The server must reach these hosts: `ghcr.io` and `pkg-containers.githubusercontent.com` for the images, `tuf-repo-cdn.sigstore.dev` for the signatures, and Docker Hub for PostgreSQL and the proxy.
+
+A checkout that is not a release, for example of `main`, builds both images on the server instead. This takes a few minutes and needs the internet.
+
+You can repeat the check anywhere, see [verifying a release](../SECURITY.md#verifying-a-release).
 
 ### The first administrator
 
@@ -43,16 +53,16 @@ An installation that is older than these settings needs one run of `./setup.sh` 
 
 ## Everyday commands
 
-| Command                                     | Effect                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------- |
-| `docker compose ps`                         | Shows the services and their health                               |
-| `docker compose logs --follow gopura`       | Shows the log of a service                                        |
-| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                  |
-| `docker compose up --detach --wait --build` | The same after a change of the checkout: builds both images again |
-| `docker compose restart proxy`              | Reads new certificate files                                       |
-| `./backup.sh`                               | Makes a [backup](#backup-and-restore) in `backups/`               |
-| `docker compose down`                       | Stops everything and keeps the data                               |
-| `docker compose down --volumes`             | **Deletes the database for good**                                 |
+| Command                                     | Effect                                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `docker compose ps`                         | Shows the services and their health                                                 |
+| `docker compose logs --follow gopura`       | Shows the log of a service                                                          |
+| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                                    |
+| `docker compose up --detach --wait --build` | Not in a release: the same after a change of the checkout, builds both images again |
+| `docker compose restart proxy`              | Reads new certificate files                                                         |
+| `./backup.sh`                               | Makes a [backup](#backup-and-restore) in `backups/`                                 |
+| `docker compose down`                       | Stops everything and keeps the data                                                 |
+| `docker compose down --volumes`             | **Deletes the database for good**                                                   |
 
 After a restart of the server the services start by themselves. `migrate` and `databases` end after their work, so `exited (0)` is right for them.
 
@@ -76,27 +86,28 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 
 `setup.sh` writes these to `.env`. After a change run `docker compose up --detach --wait`.
 
-| Variable                           | Default            | Meaning                                                                                                                                                                |
-| ---------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOPURA_HOST`                      | asked              | Host name, without `https://` and port                                                                                                                                 |
-| `GOPURA_CERTIFICATE`               | asked              | `automatic`, `own` or `behind-proxy`                                                                                                                                   |
-| `GOPURA_TRUSTED_PROXY`             | asked              | With `behind-proxy`: addresses or networks of that proxy, separated by spaces                                                                                          |
-| `GOPURA_TLS_MIN`                   | `tls1.3`           | `tls1.2` lets old applications connect                                                                                                                                 |
-| `GOPURA_HTTP_PORT`                 | `80`               | Port on the server, also with an address in front: `192.0.2.1:80`                                                                                                      |
-| `GOPURA_HTTPS_PORT`                | `443`              | The same for HTTPS. Links always lead to 443, so another port only helps behind a port forwarding.                                                                     |
-| `GOPURA_SUBNET`                    | `198.18.71.0/28`   | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
-| `GOPURA_PROXY_USER`                | who ran `setup.sh` | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
-| `GOPURA_LANGUAGE`                  | `en`               | Language for whoever has not chosen one and whose browser asks for none that exists: `en` or `hu`                                                                      |
-| `GOPURA_TIME_ZONE`                 | that of the server | Time zone of the organization, for example `Europe/Budapest`. A day ends when it ends there. `setup.sh` writes it, and without the line it is UTC.                     |
-| `GOPURA_ADMINISTRATOR_USERNAME`    | asked              | User name of the [first administrator](#the-first-administrator): small letters, digits, dots, hyphens, underscores                                                    |
-| `GOPURA_ADMINISTRATOR_GIVEN_NAME`  | asked              | Their given name                                                                                                                                                       |
-| `GOPURA_ADMINISTRATOR_FAMILY_NAME` | asked              | Their family name                                                                                                                                                      |
-| `GOPURA_ADMINISTRATOR_EMAIL`       | asked              | Their e-mail address                                                                                                                                                   |
-| `GOPURA_MAIL_HOST`                 | asked              | Name of the mail server. Without it no e-mail is sent, and nobody can be invited.                                                                                      |
-| `GOPURA_MAIL_ENCRYPTION`           | `starttls`         | `starttls`, `tls` or `none`                                                                                                                                            |
-| `GOPURA_MAIL_PORT`                 | by encryption      | 587 with `starttls`, 465 with `tls`, 25 with `none`                                                                                                                    |
-| `GOPURA_MAIL_USER`                 | no user            | User name at the mail server. Not possible with `none`.                                                                                                                |
-| `GOPURA_MAIL_FROM`                 | asked              | Address of the sender                                                                                                                                                  |
+| Variable                                               | Default              | Meaning                                                                                                                                                                |
+| ------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOPURA_HOST`                                          | asked                | Host name, without `https://` and port                                                                                                                                 |
+| `GOPURA_CERTIFICATE`                                   | asked                | `automatic`, `own` or `behind-proxy`                                                                                                                                   |
+| `GOPURA_TRUSTED_PROXY`                                 | asked                | With `behind-proxy`: addresses or networks of that proxy, separated by spaces                                                                                          |
+| `GOPURA_TLS_MIN`                                       | `tls1.3`             | `tls1.2` lets old applications connect                                                                                                                                 |
+| `GOPURA_HTTP_PORT`                                     | `80`                 | Port on the server, also with an address in front: `192.0.2.1:80`                                                                                                      |
+| `GOPURA_HTTPS_PORT`                                    | `443`                | The same for HTTPS. Links always lead to 443, so another port only helps behind a port forwarding.                                                                     |
+| `GOPURA_SUBNET`                                        | `198.18.71.0/28`     | Network of the services on this server. Change it if it is already in use, and with a proxy on the same server also `GOPURA_TRUSTED_PROXY`: that is its first address. |
+| `GOPURA_PROXY_USER`                                    | who ran `setup.sh`   | User and group of the proxy. They own `data/proxy` and `secrets/certificate`. For root it is 65532.                                                                    |
+| `GOPURA_IMAGE`, `GOPURA_KEYCLOAK_IMAGE`, `GOPURA_PULL` | those of the release | See [images of a release](#images-of-a-release)                                                                                                                        |
+| `GOPURA_LANGUAGE`                                      | `en`                 | Language for whoever has not chosen one and whose browser asks for none that exists: `en` or `hu`                                                                      |
+| `GOPURA_TIME_ZONE`                                     | that of the server   | Time zone of the organization, for example `Europe/Budapest`. A day ends when it ends there. `setup.sh` writes it, and without the line it is UTC.                     |
+| `GOPURA_ADMINISTRATOR_USERNAME`                        | asked                | User name of the [first administrator](#the-first-administrator): small letters, digits, dots, hyphens, underscores                                                    |
+| `GOPURA_ADMINISTRATOR_GIVEN_NAME`                      | asked                | Their given name                                                                                                                                                       |
+| `GOPURA_ADMINISTRATOR_FAMILY_NAME`                     | asked                | Their family name                                                                                                                                                      |
+| `GOPURA_ADMINISTRATOR_EMAIL`                           | asked                | Their e-mail address                                                                                                                                                   |
+| `GOPURA_MAIL_HOST`                                     | asked                | Name of the mail server. Without it no e-mail is sent, and nobody can be invited.                                                                                      |
+| `GOPURA_MAIL_ENCRYPTION`                               | `starttls`           | `starttls`, `tls` or `none`                                                                                                                                            |
+| `GOPURA_MAIL_PORT`                                     | by encryption        | 587 with `starttls`, 465 with `tls`, 25 with `none`                                                                                                                    |
+| `GOPURA_MAIL_USER`                                     | no user              | User name at the mail server. Not possible with `none`.                                                                                                                |
+| `GOPURA_MAIL_FROM`                                     | asked                | Address of the sender                                                                                                                                                  |
 
 A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself. So all of them count as one address for the [rate limits](security.md#input-and-output), and one of them can keep the others from signing in. If that matters, give the host name no IPv6 address, or put a proxy in front that passes the address on.
 
@@ -286,7 +297,7 @@ Not in a backup:
 
 A restore never replaces an installation. If it fails or is interrupted, correct the problem, also in `.env`, and run the same command again: it goes on where it was. Until it is complete, `backups/.restore` holds the content of the backup unencrypted.
 
-`GOPURA_PROXY_USER` is worked out again for the new server. Everything else in `.env` stays as it was, also ports and addresses. If they do not fit, the message says so.
+`GOPURA_PROXY_USER` is worked out again for the new server, and the images are those of the checkout. Everything else in `.env` stays as it was, also ports and addresses. If they do not fit, the message says so.
 
 The two databases are read at the same moment, except for a fraction of a second. A change of access in exactly that moment can be in only one of them. Until the comparison of M3.5 exists, look at the last entries of the log after a restore.
 

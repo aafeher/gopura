@@ -10,9 +10,13 @@ setup() {
   mkdir -p "$top/deploy/proxy" "$top/deploy/postgres" "$top/locales/en" "$top/locales/hu"
   cp "$BATS_TEST_DIRNAME/../deploy/proxy/Caddyfile" "$top/deploy/proxy/"
   cp "$BATS_TEST_DIRNAME/../deploy/postgres/init.sh" "$top/deploy/postgres/"
+  cp "$BATS_TEST_DIRNAME/../deploy/images.sh" "$top/deploy/"
   # Docker answers. A file named like a volume makes that volume exist.
   cat >"$BATS_TEST_TMPDIR/bin/docker" <<EOF
 #!/bin/sh
+echo "\$*" >>"$BATS_TEST_TMPDIR/calls"
+case "\$*" in *" verify "*) cat "$BATS_TEST_TMPDIR/signed" 2>/dev/null || { echo "no signature"; exit 1; } >&2; exit ;; esac
+if [ "\$1" = pull ] && [ -e "$BATS_TEST_TMPDIR/no-download" ]; then echo "no route" >&2; exit 1; fi
 case "\$1 \$2" in
   "volume inspect") [ -e "$BATS_TEST_TMPDIR/volume-\$3" ] ;;
   "compose build") [ ! -e "$BATS_TEST_TMPDIR/broken" ] || { echo "no such base image"; exit 1; } ;;
@@ -685,4 +689,87 @@ EOF
     # Many of them behave the same.
     if ((++tried == 6)); then break; fi
   done
+}
+
+# Makes the checkout one of Git, with the tags $@.
+tagged() {
+  git -C "$top" init --quiet
+  git -C "$top" -c user.name=x -c user.email=x@gopura.test -c commit.gpgsign=false commit --quiet --allow-empty --message x
+  local tag
+  for tag in "$@"; do git -C "$top" -c tag.gpgsign=false tag "$tag"; done
+}
+
+digest() { printf "sha256:%064d" "$1"; }
+
+signature() { printf '[{"critical":{"image":{"docker-manifest-digest":"%s"}}}]\n' "$(digest "$1")"; }
+
+@test "a release without a good signature makes nothing" {
+  tagged v1.2.3
+  run prepare --host gopura.test --certificate automatic
+  echo "$output"
+  [[ $status == 1 && $output == *"no signature"* && $output == *"could not be checked"* ]]
+  nothing_made
+  # An answer with two contents, or with none.
+  for answer in "$(signature 1 && signature 2)" '[]'; do
+    echo "$answer" >"$BATS_TEST_TMPDIR/signed"
+    run prepare --host gopura.test --certificate automatic
+    [[ $status == 1 && $output == *"not clear"* ]]
+    nothing_made
+  done
+}
+
+@test "a release uses exactly the images that are signed for it" {
+  tagged v1.2.3 v1.2.3-rc.1 other
+  { signature 7 && signature 7; } >"$BATS_TEST_TMPDIR/signed"
+  prepare --host gopura.test --certificate automatic --backup-key-file "$BATS_TEST_TMPDIR/backup-key"
+  [ "$(setting GOPURA_IMAGE)" = "ghcr.io/aafeher/gopura:1.2.3@$(digest 7)" ]
+  [ "$(setting GOPURA_KEYCLOAK_IMAGE)" = "ghcr.io/aafeher/gopura-keycloak:1.2.3@$(digest 7)" ]
+  [ "$(setting GOPURA_PULL)" = missing ]
+  grep -qF -- "--certificate-identity https://github.com/aafeher/gopura/.github/workflows/release.yml@refs/tags/v1.2.3 " "$BATS_TEST_TMPDIR/calls"
+  for name in gopura gopura-keycloak; do
+    grep -qxF "pull --quiet ghcr.io/aafeher/$name:1.2.3@$(digest 7)" "$BATS_TEST_TMPDIR/calls"
+  done
+  # The key for backups comes from the same image.
+  grep "new-backup-key" "$BATS_TEST_TMPDIR/calls" | grep -qF "gopura:1.2.3@$(digest 7) "
+  run ! grep -q "compose build" "$BATS_TEST_TMPDIR/calls"
+
+  # It stays with them, also when another release is checked out.
+  git -C "$top" tag --delete v1.2.3
+  git -C "$top" -c tag.gpgsign=false tag v1.3.0
+  rm "$BATS_TEST_TMPDIR/signed"
+  before=$(state)
+  prepare
+  [ "$(state)" = "$before" ]
+}
+
+@test "a checkout that is not a release builds its images" {
+  tagged v1.2.3-rc.1 v1 1.2.3 other
+  prepare --host gopura.test --certificate automatic --backup-key-file "$BATS_TEST_TMPDIR/backup-key"
+  run ! grep -q "GOPURA_IMAGE\|GOPURA_PULL" "$top/.env"
+  grep -q "compose build gopura" "$BATS_TEST_TMPDIR/calls"
+  run ! grep -q " verify " "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "an installation that was built here changes to a release only as a whole" {
+  prepare --host gopura.test --certificate automatic --backup-key-file "$BATS_TEST_TMPDIR/backup-key"
+  tagged v1.2.3
+  signature 7 >"$BATS_TEST_TMPDIR/signed"
+  touch "$BATS_TEST_TMPDIR/no-download"
+  before=$(state)
+  run prepare
+  [[ $status == 1 && $output == *"no route"* ]]
+  [ "$(state)" = "$before" ]
+
+  rm "$BATS_TEST_TMPDIR/no-download"
+  : >"$BATS_TEST_TMPDIR/calls"
+  run prepare
+  [[ $status == 0 && $output == *"replaces the images that were built here"* ]]
+  [ "$(setting GOPURA_IMAGE)" = "ghcr.io/aafeher/gopura:1.2.3@$(digest 7)" ]
+  # A backup before the next start needs it.
+  grep -qxF "pull --quiet $(setting GOPURA_IMAGE)" "$BATS_TEST_TMPDIR/calls"
+
+  # Half of it would be a mixture.
+  sed -i.old /GOPURA_KEYCLOAK_IMAGE/d "$top/.env" && rm "$top/.env.old"
+  run prepare
+  [[ $status == 1 && $output == *"belong together"* ]]
 }

@@ -8,7 +8,8 @@ setup() {
   mkdir -p "$BATS_TEST_TMPDIR/bin" "$old" "$new"
   local top
   for top in "$old" "$new"; do
-    mkdir -p "$top/migrations" "$top/keycloak"
+    mkdir -p "$top/migrations" "$top/keycloak" "$top/deploy"
+    cp "$BATS_TEST_DIRNAME/../deploy/images.sh" "$top/deploy/"
     cp "$BATS_TEST_DIRNAME/../backup.sh" "$BATS_TEST_DIRNAME/../restore.sh" "$top/"
     touch "$top/migrations/00001_first.sql" "$top/migrations/00010_last.sql" "$top/migrations/migrations.go" "$calls"
     echo "FROM quay.io/keycloak/keycloak:26.8.4@sha256:0" >"$top/keycloak/Dockerfile"
@@ -30,6 +31,9 @@ here="$BATS_TEST_TMPDIR"
 echo "\$*" >>"\$here/calls"
 if [[ -s \$here/fail && "\$*" == *"\$(cat "\$here/fail")"* ]]; then echo "docker says no" >&2; exit 1; fi
 case "\$*" in
+  *" verify "*)
+    [[ -s \$here/signed ]] || { echo "no signature" >&2; exit 1; }
+    echo "\"docker-manifest-digest\":\"\$(cat "\$here/signed")\"" ;;
   *" ps --quiet --status running postgres") [[ -e \$here/stopped ]] || echo id ;;
   *" pg_dump "*) echo "content of \${*: -1}" ;;
   *" pg_restore "*) cat >>"\$here/restored" ;;
@@ -332,4 +336,24 @@ EOF
   run restore
   [[ $status == 1 && $output == *"The data is back, but its log is not intact"* ]]
   [ -e "$new/.env" ]
+}
+
+@test "a release encrypts and opens a backup with its own image" {
+  first=ghcr.io/aafeher/gopura:1.2.3@sha256:$(printf '%064d' 1)
+  printf 'GOPURA_IMAGE=%s\nGOPURA_KEYCLOAK_IMAGE=old\nGOPURA_PULL=missing\n' "$first" >>"$old/.env"
+  backup
+  grep -qF " $first encrypt-backup" "$calls"
+
+  # The new checkout is the next release.
+  git -C "$new" init --quiet
+  git -C "$new" -c user.name=x -c user.email=x@gopura.test -c commit.gpgsign=false commit --quiet --allow-empty --message x
+  git -C "$new" -c tag.gpgsign=false tag v1.3.0
+  run restore
+  [[ $status == 1 && $output == *"no signature"* && $output == *"Nothing has changed."* ]]
+  [[ ! -e $new/.env && ! -e $new/secrets && ! -e $new/backups/.restore ]]
+  printf 'sha256:%064d' 2 >"$BATS_TEST_TMPDIR/signed"
+  restore
+  grep -qF " ghcr.io/aafeher/gopura:1.3.0@sha256:$(printf '%064d' 2) decrypt-backup" "$calls"
+  # setup.sh, which is not the real one here, then names the images of this release.
+  run ! grep -q "GOPURA_IMAGE=\|GOPURA_KEYCLOAK_IMAGE=\|GOPURA_PULL=" "$new/.env"
 }
