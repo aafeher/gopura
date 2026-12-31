@@ -201,7 +201,7 @@ networks:
   # No way out, and the proxy is not in it.
   inside:
     internal: true
-  # Separate, because the engine accepts HTTP only from private addresses, and those of "outside" are not.
+  # Separate, because the engine accepts HTTP only from private addresses, and the IPv4 ones of "outside" are not.
   emergency:
 
 volumes:
