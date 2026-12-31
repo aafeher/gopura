@@ -113,7 +113,6 @@ So far `check` covers the pinned tools, formatting, Go code, generated code, the
 - An error that is not such a problem answers 500, and only the log contains it. Wrong input is named by its place, and its value is never repeated.
 - Lists use cursors, not page numbers. Only the applications come all at once: they are few, and the interface sorts them in the language of the reader. Filters are explicit parameters.
 - Changing an object requires its `version`. A conflict answers 409.
-- Creating can be repeated safely with an `Idempotency-Key`.
 - Every operation declares its permission. Without one the program does not start.
 - `mise run gen` writes the OpenAPI file `api/openapi.yaml` and the types of the client in `web/src/api/generated`. Both are committed. `mise run check` fails if they are outdated.
 
