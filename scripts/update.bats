@@ -82,7 +82,9 @@ EOF
 # release VERSION [NOTES]: publishes the state of the origin.
 release() {
   if [[ -n ${2:-} ]]; then
-    awk -v new="## [$1] - 2026-02-02" -v notes="$2" '{ print } /^## \[Unreleased\]/ { print "\n" new "\n\n" notes }' \
+    # Not with -v: the awk of macOS takes no line breaks there.
+    new="## [$1] - 2026-02-02" notes="$2" \
+      awk '{ print } /^## \[Unreleased\]/ { print "\n" ENVIRON["new"] "\n\n" ENVIRON["notes"] }' \
       "$origin/CHANGELOG.md" >"$here/part"
     mv "$here/part" "$origin/CHANGELOG.md"
   fi
@@ -415,6 +417,7 @@ unchanged() { [ "$(state)" = "$before" ] && run ! grep -E "docker (stop|compose 
   before=$(state)
   sed -i.bak "s|^case |if [[ \"\$*\" == *\"--remove-orphans gopura keycloak\" ]]; then touch \"\$here/waits\"; /bin/sleep 2; exit 1; fi\n&|" "$here/bin/docker"
   "$top/update.sh" --yes </dev/null 2>&1 3>&- | (until [ -e "$here/waits" ]; do /bin/sleep 0.1; done) 3>&- || true
+  tail -n 20 "$top"/data/update/* "$calls" || true
   [ ! -e "$top/data/update/state" ]
   [ "$(state)" = "$before" ]
 }
