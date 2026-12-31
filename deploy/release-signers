@@ -1,0 +1,2 @@
+# Whoever may sign a release tag, one key in a line: name namespaces="git" type key
+# The release workflow checks it, and anybody can: SECURITY.md, "Verifying a release".

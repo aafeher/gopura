@@ -80,22 +80,23 @@ The image of the portal is built with the same tools and the same task: `deploy/
 
 So far `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task                     | Does                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `mise run setup`         | Installs the Git hook for commit messages                                      |
-| `mise run dev`           | All services with hot reload                                                   |
-| `mise run dev:reset`     | Deletes the data of the development environment                                |
-| `mise run gen`           | Database code, OpenAPI file and TypeScript client                              |
-| `mise run check`         | Format, lint, types, links, secrets. Under a minute.                           |
-| `mise run scan`          | Known vulnerabilities and licenses, needs the internet                         |
-| `mise run fmt`           | Formats all files                                                              |
-| `mise run test`          | Unit and integration tests                                                     |
-| `mise run build`         | Static binary in `bin/`, with the interface                                    |
-| `mise run build:example` | The example application, in `bin/`                                             |
-| `mise run build:image`   | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.           |
-| `mise run test:image`    | Builds the images, and tests them and the proxy as an installation runs them   |
-| `mise run test:install`  | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker. |
-| `mise run e2e`           | Browser tests against the full set of services                                 |
+| Task                     | Does                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `mise run setup`         | Installs the Git hook for commit messages                                       |
+| `mise run dev`           | All services with hot reload                                                    |
+| `mise run dev:reset`     | Deletes the data of the development environment                                 |
+| `mise run gen`           | Database code, OpenAPI file and TypeScript client                               |
+| `mise run check`         | Format, lint, types, links, secrets. Under a minute.                            |
+| `mise run scan`          | Known vulnerabilities and licenses, needs the internet                          |
+| `mise run fmt`           | Formats all files                                                               |
+| `mise run test`          | Unit and integration tests                                                      |
+| `mise run build`         | Static binary in `bin/`, with the interface                                     |
+| `mise run build:example` | The example application, in `bin/`                                              |
+| `mise run build:image`   | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.            |
+| `mise run test:image`    | Builds the images, and tests them and the proxy as an installation runs them    |
+| `mise run test:install`  | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker.  |
+| `mise run test:release`  | Builds and publishes the images like a release, on this computer. Needs Docker. |
+| `mise run e2e`           | Browser tests against the full set of services                                  |
 
 ## Backend conventions
 
@@ -187,7 +188,7 @@ One does not run yet: 5 with M2.6, because it needs a release.
 - A package whose content ends up in the built interface belongs to `dependencies`, not `devDependencies`: the license check skips the latter.
 - The interface carries the license texts of everything in the program: `scripts/licenses` collects them after the interface is built, and the settings link to them. The build stops if a package has no text.
 - Known vulnerabilities are looked up every night too, on `main`. GitHub stops such runs after 60 days without a commit.
-- Workflows get no secret and may only read. `mise run check` checks them with actionlint and zizmor.
+- Workflows get no secret and may only read, except the one for a release. `mise run check` checks them with actionlint and zizmor.
 - After a merge everything except "Title and commits" runs on `main` again. Only there the tests of the scripts also run on macOS, with the Bash 3.2 that it ships and on Intel, because these machines are scarce and those with ARM even more so. Look at the result after changing a script. A pull request does not have to be based on the newest `main`.
 
 ## Dependencies
@@ -203,6 +204,7 @@ One does not run yet: 5 with M2.6, because it needs a release.
 - One `main` branch, always releasable. A release is a signed tag on `main`. There are no release branches.
 - The changelog is generated from the commits, then edited for readers.
 - A release contains the source, images for both architectures, SBOM, signatures and provenance.
+- A pushed tag `vX.Y.Z` starts `.github/workflows/release.yml`. It stops unless a key in `deploy/release-signers` has signed the tag, the commit is on `main` with all checks passed, and the changelog has a section for the version. Then it builds each image on its own architecture, signs both, checks the signatures as a server does, and publishes the notes. A published release is never replaced. The steps are in `scripts/release/release.sh`.
 - Images: `ghcr.io/aafeher/gopura` and `ghcr.io/aafeher/gopura-keycloak`, with the same version number.
 - A security release of Keycloak, PostgreSQL or the proxy is followed by a Gopura release. Target: 3 working days for critical, 14 days for other vulnerabilities.
 

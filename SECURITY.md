@@ -20,6 +20,17 @@ Until 1.0 only the latest release gets security fixes. A fix for the built-in Ke
 
 ## Verifying a release
 
-Release tags and container images are signed. The update script checks both. See [operations](docs/operations.md#update).
+Release tags and container images are signed. `setup.sh` checks the images, and the update script will check both. See [operations](docs/operations.md#images-of-a-release).
+
+- **Images:** signed by the release workflow of this repository, without a key that somebody could lose. With [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+
+  ```sh
+  cosign verify ghcr.io/aafeher/gopura:X.Y.Z \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-identity https://github.com/aafeher/gopura/.github/workflows/release.yml@refs/tags/vX.Y.Z
+  ```
+
+- **Content and origin:** `docker buildx imagetools inspect ghcr.io/aafeher/gopura:X.Y.Z --format '{{ json .SBOM }}'` lists what is in an image, `{{ json .Provenance }}` tells how it was built. The signature covers both.
+- **Tag:** signed by the maintainer. The keys are in [`deploy/release-signers`](deploy/release-signers): `git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=deploy/release-signers verify-tag --format='%(tag)' vX.Y.Z`. It must print the same version.
 
 The security design is described in [docs/security.md](docs/security.md).

@@ -64,6 +64,7 @@ start=$PWD
 absolute() { if [[ $1 == /* ]]; then printf '%s' "$1"; else printf '%s/%s' "$start" "$1"; fi; }
 cd "$(dirname "${BASH_SOURCE[0]}")"
 umask 077
+. deploy/images.sh
 
 command -v docker >/dev/null || fail "Docker is missing. Install Docker Engine: https://docs.docker.com/engine/install/"
 docker compose version >/dev/null 2>&1 || fail "The Compose plugin of Docker is missing: https://docs.docker.com/compose/install/linux/"
@@ -454,6 +455,29 @@ if [[ ! -s secrets/database-postgres ]] && docker volume inspect "$volume" >/dev
     "Only if you do not need the old data: docker volume rm $volume"
 fi
 
+# Before anything is made, because this can fail. An installation with images of a release keeps them: another release is an
+# update.
+image="" keycloak_image="" pull=""
+present=0
+for name in GOPURA_IMAGE GOPURA_KEYCLOAK_IMAGE GOPURA_PULL; do
+  if [[ -n $(setting "$name") ]]; then present=$((present + 1)); fi
+done
+if ((present == 0)); then
+  version=$(checked_out_release) || exit 1
+  if [[ -n $version ]]; then
+    echo "Checking and downloading the images of Gopura $version."
+    if ! image=$(release_image gopura "$version") || ! keycloak_image=$(release_image gopura-keycloak "$version") ||
+      ! docker pull --quiet "$image" >/dev/null || ! docker pull --quiet "$keycloak_image" >/dev/null; then
+      fail "The images are not here, see above. Nothing has been made or changed. Run ./setup.sh again when the problem is solved."
+    fi
+    pull=missing
+    if [[ -f .env ]]; then echo "The next \"docker compose up --detach --wait\" replaces the images that were built here by those of the release."; fi
+  fi
+elif ((present < 3)); then
+  fail "Of GOPURA_IMAGE, GOPURA_KEYCLOAK_IMAGE and GOPURA_PULL only some are in .env, and they belong together." \
+    "Remove them, then run ./setup.sh again."
+fi
+
 # Writes standard input into a file that does not exist yet. An interrupted run leaves no half-written file.
 part=""
 trap 'if [[ -n $part ]]; then rm -f "$part"; fi' EXIT
@@ -552,6 +576,11 @@ add GOPURA_SUBNET "$subnet" "Network between the services. Change it if your net
 add GOPURA_PROXY_USER "$proxy_user" "User and group that own data/proxy and secrets/certificate."
 add GOPURA_LANGUAGE "$language" "Language for whoever has not chosen one: $languages."
 add GOPURA_TIME_ZONE "$time_zone" "Time zone of the organization. Access ends at midnight there."
+if [[ -n $image ]]; then
+  add GOPURA_IMAGE "$image" "The images of this release. Without these three lines they are built here."
+  add GOPURA_KEYCLOAK_IMAGE "$keycloak_image" "The sign-in engine."
+  add GOPURA_PULL "$pull" "When they are downloaded."
+fi
 new_administrator=no
 if [[ -n $administrator_username && -z $(setting GOPURA_ADMINISTRATOR_USERNAME) ]]; then new_administrator=yes; fi
 add GOPURA_ADMINISTRATOR_USERNAME "$administrator_username" \
@@ -572,15 +601,21 @@ docker compose config --quiet || fail "Docker Compose refuses the settings, see 
 
 # The program of the portal makes the key, so that nothing has to be installed on the server. Prints both keys.
 new_backup_key() {
-  local log
-  echo "Building the portal, which also makes the key for backups. The first time this takes a few minutes." >&2
+  local log image
+  local -a get=(docker compose build gopura)
+  image=$(setting GOPURA_IMAGE)
+  if [[ -n $image ]]; then
+    get=(docker pull "$image")
+  else
+    echo "Building the portal, which also makes the key for backups. The first time this takes a few minutes." >&2
+  fi
   # In a variable, because a person needs it only after a failure.
-  log=$(docker compose build gopura 2>&1) || {
+  log=$("${get[@]}" 2>&1) || {
     tail -n 20 <<<"$log" >&2
     return 1
   }
   # Without a log driver the private key does not get into the logs of Docker.
-  docker run --rm --pull never --log-driver none --network none --read-only --cap-drop ALL gopura:local new-backup-key
+  docker run --rm --pull never --log-driver none --network none --read-only --cap-drop ALL "${image:-gopura:local}" new-backup-key
 }
 if [[ -s $backup_key && -n $backup_key_file ]]; then
   echo "There is a key for backups already, so nothing was written to \"$backup_key_file\". For a new one delete $backup_key first."

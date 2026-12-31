@@ -1,0 +1,128 @@
+name: Release
+
+# The only workflow that may write. GitHub runs this file as it is in the tag, so the rule that protects the tags "v*" is
+# what keeps others from publishing. The checks below are against mistakes. docs/decisions.md, D-34.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The checkout above replaces a signed tag by its commit.
+      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - id: version
+        run: |
+          scripts/release/release.sh check "${GITHUB_REF_NAME#v}"
+          echo "version=${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
+      - run: scripts/release/release.sh passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    name: Images for ${{ matrix.architecture }}
+    needs: [check]
+    strategy:
+      matrix:
+        include:
+          - { architecture: amd64, runner: ubuntu-26.04 }
+          - { architecture: arm64, runner: ubuntu-26.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      gopura-amd64: ${{ steps.build.outputs.gopura-amd64 }}
+      gopura-arm64: ${{ steps.build.outputs.gopura-arm64 }}
+      gopura-keycloak-amd64: ${{ steps.build.outputs.gopura-keycloak-amd64 }}
+      gopura-keycloak-arm64: ${{ steps.build.outputs.gopura-keycloak-arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: build
+        run: scripts/release/release.sh build ghcr.io/aafeher "$VERSION" >>"$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+      - name: The program knows its version
+        run: |
+          answer=$(docker run --rm "ghcr.io/aafeher/gopura@$DIGEST" version)
+          echo "$answer"
+          [[ $answer == "gopura v$VERSION "* ]]
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          DIGEST: ${{ steps.build.outputs[format('gopura-{0}', matrix.architecture)] }}
+
+  publish:
+    name: Publish
+    needs: [check, build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+      # For the signature: it tells the signing service which workflow this is.
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Here and not at the beginning, because GitHub can run single jobs again.
+      - run: scripts/release/release.sh unpublished "$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Join and sign
+        run: |
+          for name in gopura gopura-keycloak; do
+            amd64=$name-amd64 arm64=$name-arm64
+            digest=$(scripts/release/release.sh join ghcr.io/aafeher "$VERSION" "$name" \
+              "$(jq -er ".\"$amd64\"" <<<"$DIGESTS")" "$(jq -er ".\"$arm64\"" <<<"$DIGESTS")")
+            scripts/release/release.sh sign "ghcr.io/aafeher/$name@$digest"
+          done
+        env:
+          DIGESTS: ${{ toJSON(needs.build.outputs) }}
+      # Without the login above, so this fails as long as the packages are private.
+      - name: Check the signatures as a server does
+        run: |
+          . deploy/images.sh
+          release_image gopura "$VERSION"
+          release_image gopura-keycloak "$VERSION"
+      - name: Publish the notes
+        run: |
+          scripts/release/release.sh notes "$VERSION" >"$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Gopura $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

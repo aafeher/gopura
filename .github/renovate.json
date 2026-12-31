@@ -17,6 +17,17 @@
   "vulnerabilityAlerts": {
     "commitMessageSuffix": ""
   },
+  "customManagers": [
+    {
+      "description": "Images that scripts and their tests name.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.(sh|bats)$/"],
+      "matchStrings": [
+        "(?:^|[\\s=])(?<depName>[a-z][a-z0-9./-]+):(?<currentValue>v?[0-9][^\\s@]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Short titles: they become the commit on main, at most 72 characters.",

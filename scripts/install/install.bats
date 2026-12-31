@@ -16,6 +16,10 @@ setup_file() {
     tar -c --null --files-from -) | tar -x -C "$top"
 
   cd "$top" || return
+  # The images of this checkout, not published ones.
+  # In a worktree .git is only a file, and the tags would be those of the real one.
+  [[ -d .git ]] || return
+  git tag --points-at HEAD | while read -r tag; do git tag --delete "$tag"; done
   # As if the person who cloned it lets nobody else read their files.
   chmod -R go-rwx .
   openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=gopura.test -addext subjectAltName=DNS:gopura.test \

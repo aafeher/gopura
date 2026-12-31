@@ -13,10 +13,11 @@ x-postgres: &postgres
   read_only: true
 
 x-gopura: &gopura
-  image: gopura:local
-  # Never from a registry. It is built if it is missing, or with "docker compose up --build". Building at every start
-  # would replace the running portal every time.
-  pull_policy: never
+  # In a release setup.sh names the published image, after it has checked the signature. In every other checkout the image
+  # is built if it is missing, or with "docker compose up --build". Building at every start would replace the running
+  # portal every time.
+  image: ${GOPURA_IMAGE:-gopura:local}
+  pull_policy: ${GOPURA_PULL:-never}
   read_only: true
 
 x-keycloak-environment: &keycloak-environment
@@ -106,9 +107,9 @@ services:
 
   keycloak: &keycloak
     <<: *hardened
-    image: gopura-keycloak:local
+    image: ${GOPURA_KEYCLOAK_IMAGE:-gopura-keycloak:local}
     build: keycloak
-    pull_policy: never
+    pull_policy: ${GOPURA_PULL:-never}
     read_only: true
     # Without the second one it waits half a minute at every start for a log of transactions. Nothing in it must survive:
     # the only database is PostgreSQL.

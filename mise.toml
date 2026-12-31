@@ -101,6 +101,10 @@ run = "bats scripts/image"
 description = "Install a copy of this checkout with Docker, and try what a server goes through"
 run = "bats scripts/install"
 
+[tasks."test:release"]
+description = "Build the images as a release does, and publish them to a registry on this computer"
+run = "bats scripts/release"
+
 [tasks.e2e]
 description = "Test the built program and the sign-in pages in a browser"
 # By default the installation deletes browsers of other projects.

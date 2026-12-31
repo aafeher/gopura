@@ -51,7 +51,7 @@ A colleague asks for a role in an application, their manager approves, they sign
 M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a published release.
 
 - [ ] **M2.1 Update script** as specified in [operations](docs/operations.md#update), including rollback.
-- [ ] **M2.2 Signed releases.** Images for amd64 and arm64, signatures, SBOM and provenance. License notices of everything in the binary.
+- [x] **M2.2 Signed releases.** Images for amd64 and arm64, signatures, SBOM and provenance. License notices of everything in the binary.
 - [ ] **M2.3 Deployment variants.** Automatic certificate, own certificate, behind an existing reverse proxy.
 - [ ] **M2.4 Health.** `doctor` command, status page for administrators, Prometheus metrics on the internal network.
 - [ ] **M2.5 Scheduled backups** with retention and an automatic restore test.
