@@ -70,13 +70,14 @@ type server struct {
 	applications *Applications
 	access       *Access
 	log          *Log
+	status       *Status
 	limits       limits
 	mux          *http.ServeMux
 	huma         huma.API
 }
 
 // New returns the API. It answers everything below /api/.
-func New(logger *slog.Logger, sessions *Sessions, people *People, applications *Applications, access *Access, log *Log) http.Handler {
+func New(logger *slog.Logger, sessions *Sessions, people *People, applications *Applications, access *Access, log *Log, status *Status) http.Handler {
 	s := newServer(logger, func(r *http.Request) (*session, error) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
@@ -84,7 +85,7 @@ func New(logger *slog.Logger, sessions *Sessions, people *People, applications *
 		}
 		return sessions.find(r.Context(), c.Value)
 	})
-	s.sessions, s.people, s.applications, s.access, s.log = sessions, people, applications, access, log
+	s.sessions, s.people, s.applications, s.access, s.log, s.status = sessions, people, applications, access, log, status
 	s.registerAll()
 	return s.handler()
 }
@@ -104,6 +105,7 @@ func (s *server) registerAll() {
 	s.registerApplications()
 	s.registerAccess()
 	s.registerLog()
+	s.registerStatus()
 	s.registerDecisions()
 }
 

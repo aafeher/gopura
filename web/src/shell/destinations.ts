@@ -53,6 +53,13 @@ const all = [
     administrator: true,
   },
   {
+    name: "status",
+    title: () => t("status.title"),
+    icon: "i-lucide-activity",
+    keys: undefined,
+    administrator: true,
+  },
+  {
     name: "settings",
     title: () => t("settings.title"),
     icon: "i-lucide-settings",

@@ -79,7 +79,7 @@ services:
       GOPURA_URL: https://${GOPURA_HOST:?}
       GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
       GOPURA_KEY_FILE: /run/secrets/portal-key
-      # For the command doctor.
+      # For the checks of the whole installation: gopura doctor, the page "Status" and the metrics.
       GOPURA_PROXY: proxy
       GOPURA_CERTIFICATE: ${GOPURA_CERTIFICATE:?}
       GOPURA_STATUS_FOLDER: /run/status

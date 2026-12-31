@@ -8,6 +8,14 @@ export function formatTime(time: string): string {
   }).format(new Date(time));
 }
 
+/** The same with seconds, for something that somebody has just done. */
+export function formatMoment(time: string): string {
+  return new Intl.DateTimeFormat(language(), {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(new Date(time));
+}
+
 /** The day of a point in time, in the time zone of the browser. */
 export function formatDate(time: string): string {
   return new Intl.DateTimeFormat(language(), { dateStyle: "medium" }).format(

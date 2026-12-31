@@ -396,6 +396,68 @@ components:
         - today
         - applications
       type: object
+    CheckResult:
+      additionalProperties: false
+      properties:
+        at:
+          description: The moment that belongs to the result, such as the end of the certificate
+          format: date-time
+          type: string
+        check:
+          enum:
+            - database
+            - jobs
+            - log
+            - sign_in
+            - mail
+            - certificate
+            - entrance
+            - backup
+          type: string
+        code:
+          description: The check and what it has found
+          enum:
+            - backup.failed
+            - backup.never
+            - backup.ok
+            - backup.old
+            - certificate.ended
+            - certificate.ends_soon
+            - certificate.failed
+            - certificate.not_yet
+            - certificate.ok
+            - certificate.other_host
+            - database.failed
+            - database.ok
+            - entrance.failed
+            - entrance.ok
+            - jobs.failing
+            - jobs.given_up
+            - jobs.ok
+            - log.broken
+            - log.late
+            - log.never
+            - log.ok
+            - mail.failed
+            - mail.none
+            - mail.ok
+            - sign_in.failed
+            - sign_in.ok
+          type: string
+        count:
+          format: int64
+          type: integer
+        state:
+          enum:
+            - ok
+            - problem
+            - warning
+          type: string
+      required:
+        - check
+        - code
+        - state
+      type: object
     ClientSecret:
       additionalProperties: false
       properties:
@@ -1173,6 +1235,20 @@ components:
           type: boolean
       required:
         - everywhere
+      type: object
+    StatusReport:
+      additionalProperties: false
+      properties:
+        checkedAt:
+          format: date-time
+          type: string
+        checks:
+          items:
+            $ref: "#/components/schemas/CheckResult"
+          type: array
+      required:
+        - checkedAt
+        - checks
       type: object
 info:
   title: Gopura
@@ -3340,3 +3416,50 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: The sign-in engine says that a session has ended
+  /api/v1/status:
+    get:
+      operationId: get-status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusReport"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Whether everything works that the installation depends on

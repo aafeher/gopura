@@ -14,6 +14,7 @@ import (
 	"github.com/aafeher/gopura/internal/api"
 	"github.com/aafeher/gopura/internal/audit"
 	"github.com/aafeher/gopura/internal/config"
+	"github.com/aafeher/gopura/internal/health"
 	"github.com/aafeher/gopura/internal/jobs"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/mail"
@@ -32,6 +33,7 @@ func publicHandler(logger *slog.Logger, api http.Handler, files fs.FS, language 
 	mux.Handle("/api/", api)
 	// Otherwise the page would answer 200, and a monitor with the wrong address would always see a healthy portal.
 	mux.Handle("/health/", http.NotFoundHandler())
+	mux.Handle("/metrics", http.NotFoundHandler())
 	pages, err := ui.New(files, language)
 	switch {
 	case errors.Is(err, ui.ErrNotBuilt):
@@ -70,8 +72,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	sessions := api.NewSessions(logger, db, engine, box)
+	checker, err := newChecker(cfg, db, engine, sender)
+	if err != nil {
+		return err
+	}
 	routes := api.New(logger, sessions, api.NewPeople(logger, db, engine, cfg.Mail.Host != ""),
-		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone), api.NewLog(db, cfg.TimeZone))
+		api.NewApplications(logger, db, engine, cfg.Language), api.NewAccess(db, cfg.TimeZone), api.NewLog(db, cfg.TimeZone), api.NewStatus(*checker))
 	public, err := publicHandler(logger, routes, web.Files(), cfg.Language)
 	if err != nil {
 		return err
@@ -80,6 +86,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	s.metrics = health.NewMetrics(*checker, version())
 	// In the background: without the sign-in engine the open sessions still work.
 	working, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
@@ -139,11 +146,12 @@ func setUpSignIn(ctx context.Context, logger *slog.Logger, failure string, ensur
 	}
 }
 
-// servers are the public and the internal HTTP server. The internal one answers health checks and has an address of
+// servers are the public and the internal HTTP server. The internal one answers health checks and metrics, and has an address of
 // its own, so that no mistake in the proxy can make it reachable from outside.
 type servers struct {
 	logger           *slog.Logger
 	health           *api.Health
+	metrics          http.Handler
 	public, internal net.Listener
 	publicHandler    http.Handler
 	stopTimeout      time.Duration
@@ -181,7 +189,12 @@ func (s *servers) close() {
 // run serves until the context ends or a server fails. Then it finishes the running requests.
 func (s *servers) run(ctx context.Context) error {
 	public := s.newServer(s.publicHandler)
-	internal := s.newServer(s.health.Handler())
+	own := http.NewServeMux()
+	own.Handle("/health/", s.health.Handler())
+	if s.metrics != nil {
+		own.Handle("GET /metrics", s.metrics)
+	}
+	internal := s.newServer(own)
 
 	failed := make(chan error, 2)
 	go func() { failed <- public.Serve(s.public) }()

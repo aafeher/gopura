@@ -435,6 +435,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether everything works that the installation depends on */
+        get: operations["get-status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -644,6 +661,24 @@ export interface components {
              * @description The day that it is for the organization
              */
             today: string;
+        };
+        CheckResult: {
+            /**
+             * Format: date-time
+             * @description The moment that belongs to the result, such as the end of the certificate
+             */
+            at?: string;
+            /** @enum {string} */
+            check: "database" | "jobs" | "log" | "sign_in" | "mail" | "certificate" | "entrance" | "backup";
+            /**
+             * @description The check and what it has found
+             * @enum {string}
+             */
+            code: "backup.failed" | "backup.never" | "backup.ok" | "backup.old" | "certificate.ended" | "certificate.ends_soon" | "certificate.failed" | "certificate.not_yet" | "certificate.ok" | "certificate.other_host" | "database.failed" | "database.ok" | "entrance.failed" | "entrance.ok" | "jobs.failing" | "jobs.given_up" | "jobs.ok" | "log.broken" | "log.late" | "log.never" | "log.ok" | "mail.failed" | "mail.none" | "mail.ok" | "sign_in.failed" | "sign_in.ok";
+            /** Format: int64 */
+            count?: number;
+            /** @enum {string} */
+            state: "ok" | "problem" | "warning";
         };
         ClientSecret: {
             /** @description With it the application proves itself to the service for signing in */
@@ -999,6 +1034,11 @@ export interface components {
         SignedOut: {
             /** @description False if the sign-in engine did not answer. Then closing the browser ends its session. */
             everywhere: boolean;
+        };
+        StatusReport: {
+            /** Format: date-time */
+            checkedAt: string;
+            checks: components["schemas"]["CheckResult"][];
         };
     };
     responses: never;
@@ -3936,6 +3976,80 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

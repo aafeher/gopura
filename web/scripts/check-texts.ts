@@ -202,9 +202,11 @@ function read(): Input {
       ),
     ]),
   );
-  const enumeration = /^ +code: ((?:"[\w.]+"(?: \| )?)+);/m.exec(
-    text("web/src/api/generated/schema.ts"),
-  )?.[1];
+  // Other types have a code too, so it must be the one of Problem.
+  const enumeration =
+    /^ +Problem: \{[^;]*? code: ((?:"[\w.]+"(?: \| )?)+);/m.exec(
+      text("web/src/api/generated/schema.ts"),
+    )?.[1];
   if (!enumeration) throw new Error("schema.ts lists no error codes");
   return {
     locales,

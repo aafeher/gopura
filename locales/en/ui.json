@@ -541,5 +541,25 @@
     "discard": "Discard",
     "stay": "Back to the form",
     "title": "Discard what you entered?"
+  },
+  "status": {
+    "title": "Status",
+    "description": "Whether everything works that Gopura depends on.",
+    "again": "Check again",
+    "checkedAt": "Checked: {time}",
+    "fix": "What helps",
+    "allWell": "The checks found no problem",
+    "warnings": "Nothing is broken, but something needs attention",
+    "problems": {
+      "one": "{count} problem",
+      "other": "{count} problems"
+    },
+    "state": {
+      "ok": "In order",
+      "warning": "Needs attention",
+      "problem": "Problem"
+    },
+    "reason": "The reason is for whoever runs the server. This command prints it there:",
+    "command": "the command"
   }
 }
