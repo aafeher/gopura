@@ -73,8 +73,7 @@ run = "go build -trimpath -o bin/ ./cmd/gopura"
 [tasks."build:web"]
 description = "Build the interface into web/dist/app"
 depends = ["deps"]
-dir = "web"
-run = "node_modules/.bin/vite build --logLevel warn"
+run = ["web/node_modules/.bin/vite build web --logLevel warn", "go run ./scripts/licenses web ./cmd/gopura"]
 
 [tasks."build:example"]
 description = "Build the example application into bin/"

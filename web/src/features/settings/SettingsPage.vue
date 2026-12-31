@@ -128,6 +128,14 @@ const languages = computed(() => [
           @update:model-value="preferences.setSingleKeys($event)"
         />
       </section>
+      <p class="text-muted">
+        {{ t("settings.licenses.text") }}
+        <a
+          href="/licenses.txt"
+          class="text-accent underline underline-offset-4"
+          >{{ t("settings.licenses.link") }}</a
+        >
+      </p>
     </div>
   </div>
 </template>

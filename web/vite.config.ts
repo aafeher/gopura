@@ -148,6 +148,8 @@ export default defineConfig({
   build: {
     // dist/ itself holds a file that keeps the folder in Git, because the Go code embeds it.
     outDir: "dist/app",
+    // scripts/licenses makes a page of it.
+    license: { fileName: "licenses.json" },
     // The content security policy allows no "data:" addresses.
     assetsInlineLimit: 0,
   },
