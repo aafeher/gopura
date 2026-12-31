@@ -5,7 +5,7 @@
 People ask for access in one portal, the right person approves it, it ends on time, and every step can be proven later.
 
 > [!NOTE]
-> **Status: under construction.** There is no release yet. People can be invited, applications can be connected, and access can be requested and approved and ends by itself. Every change is in a log, and there is an encrypted backup. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
+> **Status: early.** The first release covers one approval step and applications with OIDC. People can be invited, applications can be connected, and access can be requested and approved and ends by itself. Every change is in a log, there is an encrypted backup every night, and one command updates everything. This page describes the goal, the [roadmap](ROADMAP.md) shows the progress.
 
 ## What it does
 

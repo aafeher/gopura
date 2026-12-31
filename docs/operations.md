@@ -1,16 +1,13 @@
 # Operations
 
-> [!NOTE]
-> There is no release yet. Until then the parts about releases and updates cannot be used.
-
 ## Requirements
 
-|         |                                                                         |
-| ------- | ----------------------------------------------------------------------- |
-| System  | 64-bit Linux, amd64 or arm64                                            |
-| Docker  | Docker Engine 28 or newer with the Compose plugin                       |
-| Size    | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
-| Network | One host name, ports 80 and 443. An SMTP server for e-mails.            |
+|         |                                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------------- |
+| System  | 64-bit Linux, amd64 or arm64                                                                       |
+| Docker  | Docker Engine 28 or newer with the Compose plugin                                                  |
+| Size    | 2 cores, 4 GB memory, 20 GB disk. A new installation uses about 1 GB of memory and 1.5 GB of disk. |
+| Network | One host name, ports 80 and 443. An SMTP server for e-mails.                                       |
 
 ## Install
 
