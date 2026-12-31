@@ -174,3 +174,8 @@ A key for the images would have to be stored where the workflow can read it, and
 
 A container could do it on every system, but it would need either the socket of Docker, which is as much as root, or all secrets together with the database. The script needs neither: it runs on the server, as the person who installed it.
 **Consequence:** one more command after the installation, once, as root. `setup.sh` never asks for root, so it only names the command. A server without systemd needs a scheduler of its own. The portal says when there was no backup for two days, whoever makes them.
+
+### D-36 An update goes back with a copy of the database volume
+
+A migration cannot be undone, so a failed update needs the database from before it. The encrypted backup cannot serve for that, because its private key is not on the server. A copy of the volume of a stopped database is exact, needs no other tool, and holds the portal and the sign-in engine at the same moment.
+**Consequence:** the time without sign-in grows with the size of the database, and the disk needs room for the copy. Everybody waits outside until the new version is checked, because what happens after the copy is lost on the way back. Jobs that wait in the database survive the stop, so the script does not wait for them. What the new version has done before it was given up, for example an e-mail, happens again. The proxy starts for the last check. If that fails, the old version comes back at once. But an update that was interrupted after this start is never undone without a question.

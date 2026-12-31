@@ -95,6 +95,7 @@ So far `check` covers the pinned tools, formatting, Go code, generated code, the
 | `mise run build:image`   | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.            |
 | `mise run test:image`    | Builds the images, and tests them and the proxy as an installation runs them    |
 | `mise run test:install`  | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker.  |
+| `mise run test:update`   | Updates an installation to made-up releases, also to broken ones. Needs Docker. |
 | `mise run test:release`  | Builds and publishes the images like a release, on this computer. Needs Docker. |
 | `mise run e2e`           | Browser tests against the full set of services                                  |
 
@@ -202,7 +203,9 @@ One does not run yet: 5 with M2.6, because it needs a release.
 
 - [Semantic Versioning](https://semver.org/). Before 1.0 a minor release may break things, with instructions in the changelog.
 - One `main` branch, always releasable. A release is a signed tag on `main`. There are no release branches.
-- The changelog is generated from the commits, then edited for readers.
+- The changelog is generated from the commits, then edited for readers. What operators must do before an update stands under `### Before you update` in the section of the version: `update.sh --yes` stops there.
+- `deploy/update-from` names the oldest release that can be updated directly to this one. Raise it when a migration or a key of the maintainer needs a release in between.
+- `update.sh` starts in the installed release and continues in the new one. What the old part hands over must stay as it is: the variable `GOPURA_UPDATE_TO`, the options, and the files in `data/update`.
 - A release contains the source, images for both architectures, SBOM, signatures and provenance.
 - A pushed tag `vX.Y.Z` starts `.github/workflows/release.yml`. It stops unless a key in `deploy/release-signers` has signed the tag, the commit is on `main` with all checks passed, and the changelog has a section for the version. Then it builds each image on its own architecture, signs both, checks the signatures as a server does, and publishes the notes. A published release is never replaced. The steps are in `scripts/release/release.sh`.
 - Images: `ghcr.io/aafeher/gopura` and `ghcr.io/aafeher/gopura-keycloak`, with the same version number.

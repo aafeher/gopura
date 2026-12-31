@@ -31,7 +31,7 @@ scanner=docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a183455
 notes() {
   awk -v title="## [$1]" '
     index($0, title) == 1 { found = 1; next }
-    found && (/^## / || /^\[/) { exit }
+    found && (/^## / || /^\[[^]]*\]: /) { exit }
     found
   ' CHANGELOG.md | sed -e '/./,$!d'
 }
@@ -41,10 +41,7 @@ check() {
   [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "$version is not a version."
   [[ $(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") == "$(git rev-parse HEAD)" ]] ||
     fail "This checkout is not $tag."
-  # A signed tag also counts under another name, and then an old or unfinished version would become this one.
-  [[ $(git for-each-ref --format='%(tag)' "refs/tags/$tag") == "$tag" ]] || fail "The tag was not made as $tag."
-  git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=deploy/release-signers verify-tag "$tag" ||
-    fail "Nobody from deploy/release-signers has signed $tag."
+  check_tag "$version" || exit 1
   git merge-base --is-ancestor HEAD origin/main || fail "$tag is not on main."
   [[ -n $(notes "$version") ]] || fail "CHANGELOG.md says nothing about $version."
 }

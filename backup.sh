@@ -115,12 +115,13 @@ umask 077
   fail "A restore is not complete here, so there is not everything to back up yet. Run the same ./restore.sh again."
 key=secrets/backup-public-key
 [[ -s $key ]] || fail "There is no key for backups yet. Run ./setup.sh in a terminal, it makes one."
-# The timer lets it wait for both, some seconds.
+# The timer lets it wait for both, and for the end of an update.
 SECONDS=0
-until docker compose exec -T postgres pg_isready --quiet --host 127.0.0.1 </dev/null >/dev/null 2>&1; do
+until [[ ! -e data/update/state ]] && docker compose exec -T postgres pg_isready --quiet --host 127.0.0.1 </dev/null >/dev/null 2>&1; do
   ((SECONDS < ${GOPURA_BACKUP_WAIT:-0})) || break
   sleep 2
 done
+[[ ! -e data/update/state ]] || fail "An update is not complete here, so nobody knows which version stays. See ./update.sh --help."
 docker info >/dev/null 2>&1 || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
 [[ -n $(docker compose ps --quiet --status running postgres) ]] ||
   fail "The database does not run. Start it: docker compose up --detach --wait"
