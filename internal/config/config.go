@@ -542,7 +542,7 @@ func (r *reader) timeZone() *time.Location {
 		return time.UTC
 	}
 	zone, err := time.LoadLocation(value)
-	if err != nil || value == time.Local.String() { // The one of the server would change with the server.
+	if err != nil || value == "Local" { // The one of the server would change with the server.
 		r.fail("%s: %q is not a time zone such as Europe/Budapest", name, value)
 		return time.UTC
 	}
