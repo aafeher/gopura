@@ -1,7 +1,7 @@
 # Operations
 
 > [!NOTE]
-> "Update" and "Monitoring" are the specification that these parts are built to, and their commands do not exist yet. The rest works. There is no release either.
+> "Update" and the metrics in "Monitoring" are the specification that these parts are built to, and do not exist yet. The rest works. There is no release either.
 
 ## Requirements
 
@@ -53,16 +53,17 @@ An installation that is older than these settings needs one run of `./setup.sh` 
 
 ## Everyday commands
 
-| Command                                     | Effect                                                                              |
-| ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `docker compose ps`                         | Shows the services and their health                                                 |
-| `docker compose logs --follow gopura`       | Shows the log of a service                                                          |
-| `docker compose up --detach --wait`         | Starts everything, also after a change of `.env`                                    |
-| `docker compose up --detach --wait --build` | Not in a release: the same after a change of the checkout, builds both images again |
-| `docker compose restart proxy`              | Reads new certificate files                                                         |
-| `./backup.sh`                               | Makes a [backup](#backup-and-restore) in `backups/`                                 |
-| `docker compose down`                       | Stops everything and keeps the data                                                 |
-| `docker compose down --volumes`             | **Deletes the database for good**                                                   |
+| Command                                           | Effect                                                                              |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `docker compose ps`                               | Shows the services and their health                                                 |
+| `docker compose logs --follow gopura`             | Shows the log of a service                                                          |
+| `docker compose up --detach --wait`               | Starts everything, also after a change of `.env`                                    |
+| `docker compose up --detach --wait --build`       | Not in a release: the same after a change of the checkout, builds both images again |
+| `docker compose restart proxy`                    | Reads new certificate files                                                         |
+| `./backup.sh`                                     | Makes a [backup](#backup-and-restore) in `backups/`                                 |
+| `docker compose run --rm --no-deps gopura doctor` | [Says what is wrong](#find-out-what-is-wrong) and what helps                        |
+| `docker compose down`                             | Stops everything and keeps the data                                                 |
+| `docker compose down --volumes`                   | **Deletes the database for good**                                                   |
 
 After a restart of the server the services start by themselves. `migrate` and `databases` end after their work, so `exited (0)` is right for them.
 
@@ -73,7 +74,7 @@ After a restart of the server the services start by themselves. `migrate` and `d
 | `.env`                  | Settings that are not secret, each with a comment | You, `setup.sh`, `update.sh` |
 | `secrets/`              | Keys and passwords. Only the owner may enter.     | `setup.sh`                   |
 | `compose.override.yaml` | Your own additions to the services                | You                          |
-| `data/`                 | Certificates and state of the scripts             | Services                     |
+| `data/`                 | Certificates and state of the scripts             | Services, `backup.sh`        |
 | `backups/`              | Encrypted archives                                | `backup.sh`                  |
 
 Everything else belongs to the release. Local changes to it stop the update. None of the paths above is tracked by Git.
@@ -127,6 +128,9 @@ The `gopura` program reads its settings from environment variables. Instead of `
 | `GOPURA_URL`                         | required              | Address of the portal in the browser, for example `https://gopura.example.org`, without anything behind the name. The sign-in engine must have the same public address. `http` works only for `localhost`. |
 | `GOPURA_LISTEN`                      | `127.0.0.1:8080`      | Address for the proxy                                                                                                                                                                                      |
 | `GOPURA_INTERNAL_LISTEN`             | `127.0.0.1:8081`      | Address for health checks. Must not be reachable from outside.                                                                                                                                             |
+| `GOPURA_PROXY`                       | none                  | Host name of the proxy for the portal. Only for `gopura doctor`, like the next two.                                                                                                                        |
+| `GOPURA_CERTIFICATE`                 | with `GOPURA_PROXY`   | The type of certificate, as above                                                                                                                                                                          |
+| `GOPURA_STATUS_FOLDER`               | none                  | Folder in which `backup.sh` writes when the last backup was made                                                                                                                                           |
 | `GOPURA_LOG_LEVEL`                   | `info`                | `debug`, `info`, `warn` or `error`                                                                                                                                                                         |
 
 `GOPURA_LANGUAGE`, `GOPURA_TIME_ZONE`, the four settings `GOPURA_ADMINISTRATOR_…` and the five settings `GOPURA_MAIL_…` of the installation belong to the portal too, with the same meaning. The four are given together or not at all. The portal passes those for mail on to the sign-in engine. The password for the mail server is in the file that `GOPURA_MAIL_PASSWORD_FILE` names. The portal reads it for every message, and so does the engine, from a file of its own. The setting is required with `GOPURA_MAIL_USER`.
@@ -338,12 +342,22 @@ If the log was changed, do not repair it. Keep a copy of the database, look for 
 
 ## Monitoring
 
-- `gopura doctor` checks configuration, connections, certificates, jobs, log chain and backup age, and says how to fix what it finds.
+- `gopura doctor` says what is wrong and what helps, see below.
 - Every service has a health check. The one of the sign-in engine does not notice a lost database, the one of the portal does.
 - Metrics in Prometheus format, on the internal network only.
 - Logs as JSON on standard output.
 
-Worth an alert: a service is unhealthy, the last backup is older than two days, a work item failed five times, the log chain is broken, the certificate ends within 14 days.
+Worth an alert: a service is unhealthy, the last backup is older than two days, work has failed five times and for more than ten minutes, the log chain is broken, the certificate ends within 14 days.
+
+### Find out what is wrong
+
+```sh
+docker compose run --rm --no-deps gopura doctor
+```
+
+It works while the portal is down too. It uses the settings in `.env`, which the running portal has only after `docker compose up --detach`. It checks the settings, the database, the sign-in engine, the mail server, the way through the proxy, the certificate, the background work, the log and the age of the last backup. Each line begins with `ok`, `warning` or `problem`. The exit code is 1 if there is a problem.
+
+It does not check whether browsers trust the authority of the certificate, because only they know it. With the type `behind-proxy` it does not see the certificate, because the other proxy has it.
 
 ## Emergencies
 

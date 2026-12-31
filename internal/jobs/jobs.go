@@ -300,7 +300,7 @@ func (w *checkpointWorker) Work(ctx context.Context, job *river.Job[store.Checkp
 	switch {
 	case errors.Is(err, audit.ErrBroken):
 		w.logger.Error("the log of what happened was changed in the database. Nothing is signed any more.", "error", err)
-		return nil // Another attempt finds the same. The next hour reports it again.
+		return river.JobCancel(err) // Another attempt finds the same. The next hour reports it again.
 	case err != nil && !errors.Is(err, context.Canceled): // The portal stops, and does it again after the start.
 		w.logger.Warn("the log of what happened could not be signed.", "attempt", job.Attempt, "error", err)
 	}

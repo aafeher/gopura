@@ -636,7 +636,9 @@ func TestOnlyALogThatIsIntactIsSigned(t *testing.T) {
 	} {
 		var said strings.Builder
 		w := &checkpointWorker{logger: slog.New(slog.NewTextHandler(&said, nil)), log: &test.log, signer: own}
-		if err := w.Work(t.Context(), &river.Job[store.CheckpointJob]{JobRow: &rivertype.JobRow{Attempt: 1}}); err != nil {
+		err := w.Work(t.Context(), &river.Job[store.CheckpointJob]{JobRow: &rivertype.JobRow{Attempt: 1}})
+		// The queue keeps it, so that the portal knows what the last check has found.
+		if broken := strings.Contains(test.says, "was changed"); broken != errors.Is(err, river.JobCancel(nil)) || !broken && err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if test.log.last.Position != test.signed || (test.says == "") != (said.Len() == 0) || !strings.Contains(said.String(), test.says) {

@@ -131,6 +131,9 @@ func TestLoadRefuses(t *testing.T) {
 		"unknown language":       {[]string{"GOPURA_LANGUAGE=de"}, "none of en, hu"},
 		"unknown log level":      {[]string{"GOPURA_LOG_LEVEL=loud"}, "GOPURA_LOG_LEVEL"},
 		"empty value":            {[]string{"GOPURA_LOG_LEVEL="}, "empty"},
+		"proxy without type":     {[]string{"GOPURA_PROXY=proxy"}, "GOPURA_CERTIFICATE: not set"},
+		"proxy with a port":      {[]string{"GOPURA_PROXY=proxy:443", "GOPURA_CERTIFICATE=own"}, "not a host name"},
+		"unknown certificate":    {[]string{"GOPURA_CERTIFICATE=none"}, "none of automatic, own, behind-proxy"},
 		"unknown setting":        {[]string{"GOPURA_LISTN=:80"}, "GOPURA_LISTN"},
 		"value and file":         {[]string{"GOPURA_LISTEN=:80", "GOPURA_LISTEN_FILE=" + existing}, "both set"},
 		"missing file":           {[]string{"GOPURA_LISTEN_FILE=/does/not/exist"}, "GOPURA_LISTEN_FILE"},
@@ -170,6 +173,15 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{URL: portalURL, Database: got.Database, Keycloak: got.Keycloak, Listen: "127.0.0.1:8080", InternalListen: "127.0.0.1:8081", LogLevel: slog.LevelInfo, Language: "en", TimeZone: time.UTC}
 	if got != want {
 		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoadReadsTheEntrance(t *testing.T) {
+	for certificate, encrypted := range map[string]bool{"automatic": true, "own": true, "behind-proxy": false} {
+		got, err := Load(withEverything(t, "GOPURA_PROXY=proxy", "GOPURA_CERTIFICATE="+certificate, "GOPURA_STATUS_FOLDER=/run/status"))
+		if want := (Entrance{Proxy: "proxy", TLS: encrypted}); err != nil || got.Entrance != want || got.StatusFolder != "/run/status" {
+			t.Errorf("%s: %+v, %q, %v", certificate, got.Entrance, got.StatusFolder, err)
+		}
 	}
 }
 

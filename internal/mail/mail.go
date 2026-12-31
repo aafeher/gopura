@@ -131,6 +131,32 @@ func anonymous(ctx context.Context, err error, address string) error {
 	return fmt.Errorf("send a message: %s", text)
 }
 
+// Check signs in at the mail server, and sends nothing.
+func (s *Sender) Check(ctx context.Context) error {
+	client, err := s.connection()
+	if err != nil {
+		return err
+	}
+	// The library looks at the context only until the connection is open. A server that then says nothing would hold it longer.
+	done := make(chan error, 1)
+	go func() {
+		err := client.DialWithContext(ctx)
+		if err == nil {
+			_ = client.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	if err != nil {
+		return fmt.Errorf("sign in at the mail server: %w", err)
+	}
+	return nil
+}
+
 func (s *Sender) write(message Message) (*mail.Msg, error) {
 	words, ok := s.texts[s.Language(message.Language)][message.Text]
 	if !ok {

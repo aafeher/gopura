@@ -79,6 +79,10 @@ services:
       GOPURA_URL: https://${GOPURA_HOST:?}
       GOPURA_KEYCLOAK_SETUP_SECRET_FILE: /run/secrets/keycloak-setup
       GOPURA_KEY_FILE: /run/secrets/portal-key
+      # For the command doctor.
+      GOPURA_PROXY: proxy
+      GOPURA_CERTIFICATE: ${GOPURA_CERTIFICATE:?}
+      GOPURA_STATUS_FOLDER: /run/status
       GOPURA_ADMINISTRATOR_PASSWORD_FILE: /run/secrets/administrator-password
       # Without a value: what is not in .env does not get into the container either.
       GOPURA_LANGUAGE:
@@ -102,6 +106,7 @@ services:
         mail-password,
         portal-key,
       ]
+    volumes: ["./data/status:/run/status:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 

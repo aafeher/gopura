@@ -134,6 +134,31 @@ func TestThePortalMayDoOnlyWhatItNeeds(t *testing.T) {
 	}
 }
 
+func TestTheEngineIsChecked(t *testing.T) {
+	cfg := fresh(t)
+	check := func(cfg config.Keycloak, portal string) error {
+		t.Helper()
+		s, err := New(cfg, portal, noMail, "hu", slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Check(t.Context())
+	}
+	if check(cfg, testPortal) == nil {
+		t.Error("an engine that is not set up yet passes")
+	}
+	mustEnsure(t, cfg)
+	if err := check(cfg, testPortal); err != nil {
+		t.Errorf("an engine that works: %v", err)
+	}
+	if err := check(cfg, "https://other.test"); err == nil || !strings.Contains(err.Error(), "https://other.test") {
+		t.Errorf("another address = %v, want it to be named", err)
+	}
+	if err := check(settings(t, strings.Repeat("b", 64)), testPortal); err == nil || !strings.Contains(err.Error(), "docs/operations.md") {
+		t.Errorf("another key = %v, want it to say where to read on", err)
+	}
+}
+
 func TestAnotherKeyIsRefused(t *testing.T) {
 	mustEnsure(t, fresh(t))
 	log, err := ensure(t, settings(t, strings.Repeat("b", 64)))

@@ -215,6 +215,42 @@ func TestEveryMessageUsesTheNewestPassword(t *testing.T) {
 	}
 }
 
+func TestACheckSignsInAndSendsNothing(t *testing.T) {
+	password := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(password, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := listen(t, config.MailStartTLS)
+	if err := s.sender(t, config.Mail{Encryption: config.MailStartTLS, User: "gopura", PasswordFile: password}).Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.messages) != 0 || len(s.logins) != 1 {
+		t.Errorf("messages = %d, logins = %d, want none and one", len(s.messages), len(s.logins))
+	}
+	if listen(t, config.MailNone).sender(t, config.Mail{Encryption: config.MailStartTLS}).Check(t.Context()) == nil {
+		t.Error("a server without the encryption that was asked for passes")
+	}
+}
+
+func TestACheckDoesNotWaitForAServerThatIsSilent(t *testing.T) {
+	// It accepts connections and never says a word.
+	listener, err := net.Listen("tcp", "127.0.0.1:0") //nolint:noctx // It listens as long as the test runs.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	s := &server{port: listener.Addr().(*net.TCPAddr).Port}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	err = s.sender(t, config.Mail{Encryption: config.MailStartTLS}).Check(ctx)
+	if took := time.Since(begin); !errors.Is(err, context.DeadlineExceeded) || took > 5*time.Second {
+		t.Errorf("Check() = %v after %s", err, took)
+	}
+}
+
 func TestAMessageThatWasAcceptedIsNotSentAgain(t *testing.T) {
 	for _, after := range []string{"closes", "busy", "drops"} {
 		s := listen(t, config.MailNone)

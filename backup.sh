@@ -87,4 +87,12 @@ tar -c -h -f - "${files[@]}" -C "$work" release gopura.dump keycloak.dump |
 
 file=backups/gopura-$(date -u +%Y-%m-%dT%H-%M-%SZ).tar.age
 mv "$work/archive" "$file"
+# For the portal, which says when the last one is too old. It runs as another user.
+if mkdir -p data/status && chmod 755 data/status && date -u +%Y-%m-%dT%H:%M:%SZ >"$work/status"; then
+  chmod 644 "$work/status"
+  mv -f "$work/status" data/status/backup
+else
+  echo "Warning: the folder data/status cannot be written, so the portal does not know about this backup." >&2
+  echo "Make it yours: sudo chown $(id -u) data/status" >&2
+fi
 echo "Made $file ($(du -h "$file" | cut -f 1)). Copy it to another place."

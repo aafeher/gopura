@@ -28,6 +28,7 @@ Commands:
   new-backup-key        Print a new private key for backups, and below it the public one
   encrypt-backup KEY    Encrypt standard input with the public key
   decrypt-backup        Decrypt standard input: a line with the private key, then the archive
+  doctor                Check everything that the portal depends on, and say what helps
   health                Ask the running portal whether it is ready
   version               Print the version
   help                  Print this text
@@ -74,6 +75,8 @@ func run(ctx context.Context, args, environ []string, stdin io.Reader, stdout, s
 		return report(stderr, backup.Encrypt(stdout, stdin, rest[0]))
 	case "decrypt-backup":
 		return report(stderr, backup.Decrypt(stdout, stdin))
+	case "doctor":
+		return runDoctor(ctx, environ, stdout, stderr)
 	case "health":
 		return runHealth(ctx, environ, stdout, stderr)
 	case "version":
@@ -117,6 +120,21 @@ func runCheckLog(ctx context.Context, args, environ []string, stdout, stderr io.
 	}
 	if err := checkLog(ctx, cfg, k, stdout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gopura: %v\n", err)
+		return exitFailure
+	}
+	return 0
+}
+
+func runDoctor(ctx context.Context, environ []string, stdout, stderr io.Writer) int {
+	cfg, err := config.Load(environ)
+	if err != nil {
+		return refuseSettings(stderr, err)
+	}
+	healthy, err := doctor(ctx, cfg, stdout)
+	if err != nil {
+		return report(stderr, err)
+	}
+	if !healthy {
 		return exitFailure
 	}
 	return 0

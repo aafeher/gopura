@@ -91,6 +91,7 @@ nothing_restored() {
     echo "$output"
     [[ $status == 1 && $output == *"docker says no"* && $output == *"no new backup"* ]]
     [ -z "$(ls -A "$old/backups")" ]
+    [ ! -e "$old/data/status/backup" ]
   done
 }
 
@@ -102,6 +103,9 @@ nothing_restored() {
   find "$archive" -perm 600 | grep -q .
   # Docker would write what comes out of a container into its own logs.
   grep encrypt-backup "$calls" | grep -q -- "--log-driver none"
+  # The portal reads when that was, as another user.
+  find "$old/data/status/backup" -perm 644 | grep -q .
+  [[ $(<"$old/data/status/backup") =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
   # What a killed run has left goes with a later one, but not that of one that still runs.
   [ ! -e "$old/backups/.part.old" ]
   [ -e "$old/backups/.part.new" ]

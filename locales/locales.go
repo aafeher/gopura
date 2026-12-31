@@ -7,3 +7,8 @@ import "embed"
 //
 //go:embed */mail.json
 var Mails embed.FS
+
+// Health has the texts of the command doctor, which speaks English like the others.
+//
+//go:embed en/health.json
+var Health []byte

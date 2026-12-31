@@ -30,6 +30,7 @@ var settings = []string{
 	"GOPURA_ADMINISTRATOR_GIVEN_NAME",
 	"GOPURA_ADMINISTRATOR_PASSWORD",
 	"GOPURA_ADMINISTRATOR_USERNAME",
+	"GOPURA_CERTIFICATE",
 	"GOPURA_DATABASE_PASSWORD",
 	"GOPURA_DATABASE_URL",
 	"GOPURA_INTERNAL_LISTEN",
@@ -46,6 +47,8 @@ var settings = []string{
 	"GOPURA_MAIL_PASSWORD",
 	"GOPURA_MAIL_PORT",
 	"GOPURA_MAIL_USER",
+	"GOPURA_PROXY",
+	"GOPURA_STATUS_FOLDER",
 	"GOPURA_TIME_ZONE",
 	"GOPURA_URL",
 }
@@ -100,6 +103,14 @@ type Administrator struct {
 	Username, Email, GivenName, FamilyName string
 	// Password works for the first sign-in only.
 	Password Secret
+}
+
+// Entrance says how visitors get to the portal. The portal needs it only to check that way.
+type Entrance struct {
+	// Proxy is the host name of the proxy for the portal. If it is empty, nothing is known about the way.
+	Proxy string
+	// TLS says that this proxy has the certificate, and not another one in front of it.
+	TLS bool
 }
 
 // Migrate holds the settings of the command migrate.
@@ -168,6 +179,9 @@ type Config struct {
 	Database       Database
 	Keycloak       Keycloak
 	Mail           Mail
+	Entrance       Entrance
+	// StatusFolder is where the scripts on the server say what they have done, or empty.
+	StatusFolder string
 	// Language is for everybody who has not chosen one and whose browser asks for none that exists.
 	Language string
 	// TimeZone is the one of the organization. A day ends when it ends there.
@@ -187,11 +201,13 @@ func Load(environ []string) (Config, error) {
 		Database:       r.database(),
 		Keycloak:       r.keycloak(),
 		Mail:           r.mail(),
+		Entrance:       r.entrance(),
 		Language:       r.language(),
 		TimeZone:       r.timeZone(),
 		Administrator:  r.administrator(),
 		LogLevel:       r.logLevel("GOPURA_LOG_LEVEL", slog.LevelInfo),
 	}
+	c.StatusFolder, _ = r.text("GOPURA_STATUS_FOLDER")
 	if c.Listen == c.InternalListen && !strings.HasSuffix(c.Listen, ":0") {
 		r.fail("GOPURA_LISTEN and GOPURA_INTERNAL_LISTEN must differ")
 	}
@@ -484,6 +500,27 @@ func (r *reader) mail() Mail {
 		r.fail("%s: %q is not an address like gopura@example.org", from, m.From)
 	}
 	return m
+}
+
+func (r *reader) entrance() Entrance {
+	const proxy, certificate = "GOPURA_PROXY", "GOPURA_CERTIFICATE"
+	var e Entrance
+	e.Proxy, _ = r.text(proxy)
+	if e.Proxy != "" && !hostName.MatchString(e.Proxy) {
+		r.fail("%s: %q is not a host name", proxy, e.Proxy)
+	}
+	switch value, ok := r.text(certificate); value {
+	case "automatic", "own":
+		e.TLS = true
+	case "behind-proxy":
+	default:
+		if ok {
+			r.fail("%s: %q is none of automatic, own, behind-proxy", certificate, value)
+		} else if e.Proxy != "" {
+			r.fail("%s: not set, but %s is", certificate, proxy)
+		}
+	}
+	return e
 }
 
 func (r *reader) language() string {
