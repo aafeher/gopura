@@ -193,6 +193,9 @@ services:
 
 networks:
   outside:
+    # Otherwise Docker passes on connections over IPv6 itself, and all these visitors have the same address. It chooses the
+    # addresses, and a server without IPv6 is fine too.
+    enable_ipv6: true
     ipam:
       config: [{ subnet: "${GOPURA_SUBNET:?}" }]
   # No way out, and the proxy is not in it.

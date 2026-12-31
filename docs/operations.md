@@ -8,7 +8,7 @@
 |         |                                                                         |
 | ------- | ----------------------------------------------------------------------- |
 | System  | 64-bit Linux, amd64 or arm64                                            |
-| Docker  | Current Docker Engine with the Compose plugin                           |
+| Docker  | Docker Engine 27 or newer with the Compose plugin                       |
 | Size    | 2 cores, 4 GB memory, 20 GB disk. To be confirmed by measurement in M2. |
 | Network | One host name, ports 80 and 443. An SMTP server for e-mails.            |
 
@@ -109,7 +109,7 @@ The files in `secrets/` are readable for every user, but the folder is not: each
 | `GOPURA_MAIL_USER`                                     | no user              | User name at the mail server. Not possible with `none`.                                                                                                                |
 | `GOPURA_MAIL_FROM`                                     | asked                | Address of the sender                                                                                                                                                  |
 
-A visitor who comes over IPv6 appears with the first address of `GOPURA_SUBNET`, because Docker passes these connections on itself. So all of them count as one address for the [rate limits](security.md#input-and-output), and one of them can keep the others from signing in. If that matters, give the host name no IPv6 address, or put a proxy in front that passes the address on.
+The network also has IPv6 addresses, which Docker chooses, so that visitors keep their own address over IPv6 too. The [rate limits](security.md#input-and-output) and the log of the sign-in engine need it. A server without IPv6 needs no change.
 
 ## Settings of the portal
 
