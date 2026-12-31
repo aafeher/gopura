@@ -108,6 +108,23 @@ func TestLoadNeedsTheEngine(t *testing.T) {
 	}
 }
 
+// A server without a time zone of its own calls it UTC, and the image of the portal is one.
+func TestLoadTimeZoneOfTheServer(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+	time.Local = time.UTC
+	got, err := Load(withEverything(t, "GOPURA_TIME_ZONE=UTC"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if zone := got.TimeZone.String(); zone != "UTC" {
+		t.Errorf("the time zone is %s", zone)
+	}
+	if _, err := Load(withEverything(t, "GOPURA_TIME_ZONE=Local")); err == nil {
+		t.Error("the time zone of the server is accepted")
+	}
+}
+
 func checkDatabase(t *testing.T, got Database) {
 	t.Helper()
 	if got.URL != databaseURL || got.Password.Reveal() != "hunter2" {
