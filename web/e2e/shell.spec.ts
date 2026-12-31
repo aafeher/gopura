@@ -213,11 +213,14 @@ test("the language changes at once, in other tabs too, and is remembered", async
 test("a lost connection is announced until it is back", async ({
   page,
   context,
+  problems,
 }) => {
   await page.goto("/");
   const notice = page.getByRole("status").getByText(/No connection/);
   await expect(h1(page)).toBeVisible();
   await expect(notice).toBeHidden();
+  // The page may be loading something at this moment.
+  problems.allow(/ERR_INTERNET_DISCONNECTED/);
   await context.setOffline(true);
   await expect(notice).toBeVisible();
   await context.setOffline(false);
