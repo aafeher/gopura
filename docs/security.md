@@ -86,7 +86,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - SQL only through generated, parameterized queries.
 - Texts from users are always escaped. No Markdown and no HTML in version 1.
 - Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter.
-- Rate limits per session and per address, also for the addresses of the sign-in below `/api/v1/sign-in`, which are open to everybody.
+- Planned with M2.7: rate limits per session and per address, also for the addresses of the sign-in below `/api/v1/sign-in`, which are open to everybody.
 
 ## Containers and network
 
