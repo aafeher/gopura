@@ -6,6 +6,8 @@ x-hardened: &hardened
   restart: unless-stopped
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  # As delivered, Docker keeps every line for ever. Strangers cause lines too, so they could fill the disk.
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 
 x-postgres: &postgres
   image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc

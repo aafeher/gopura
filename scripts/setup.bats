@@ -22,7 +22,7 @@ case "\$1 \$2" in
   "volume inspect") [ -e "$BATS_TEST_TMPDIR/volume-\$3" ] ;;
   "compose build") [ ! -e "$BATS_TEST_TMPDIR/broken" ] || { echo "no such base image"; exit 1; } ;;
   # Otherwise Docker writes the private key into its own logs.
-  "run --rm") case "\$*" in *"--log-driver none"*) ;; *) exit 1 ;; esac; echo AGE-SECRET-KEY-PQ-1TEST; echo age1pq1test ;;
+  "run --rm") if [ -e "$BATS_TEST_TMPDIR/plant" ]; then sh "$BATS_TEST_TMPDIR/plant"; fi; case "\$*" in *"--log-driver none"*) ;; *) exit 1 ;; esac; echo AGE-SECRET-KEY-PQ-1TEST; echo age1pq1test ;;
   "compose config") [ ! -e "$BATS_TEST_TMPDIR/refuse" ] ;;
   *) [ ! -e "$BATS_TEST_TMPDIR/down" ] ;;
 esac
@@ -222,6 +222,21 @@ EOF
   prepare --host gopura.test --certificate behind-proxy --trusted-proxy 192.0.2.0/24
   [ "$(setting GOPURA_HTTP_PORT)" = 80 ]
   [ "$(setting GOPURA_TRUSTED_PROXY)" = 192.0.2.0/24 ]
+}
+
+@test "a trusted network with the address of this server is refused, because visitors can have it too" {
+  local network
+  for network in 198.18.71.0/28 198.18.0.0/15 "128.0.0.0/1" 198.18.71.1/32; do
+    echo "$network"
+    run prepare --host gopura.test --certificate behind-proxy --trusted-proxy "$network"
+    [[ $status == 1 && $output == *"contains 198.18.71.1"* ]]
+    nothing_made
+  done
+  for network in 198.18.71.16/28 198.18.71.2 2001:db8::/32; do
+    echo "$network"
+    prepare --host gopura.test --certificate behind-proxy --trusted-proxy "$network"
+    rm "$top/.env"
+  done
 }
 
 @test "development and installation use the same images" {
@@ -615,6 +630,19 @@ with_administrator() {
   [ "$(<"$top/secrets/backup-public-key")" = age1pq1test ]
 }
 
+@test "the private key for backups never goes into a file of somebody else" {
+  local key=$BATS_TEST_TMPDIR/shared-key plant
+  # While the key is being made, somebody makes the file, or a link to one of theirs.
+  for plant in "touch $key; chmod 666 $key" "ln -s $key.theirs $key"; do
+    echo "$plant" >"$BATS_TEST_TMPDIR/plant"
+    run prepare --host gopura.test --certificate automatic --backup-key-file "$key"
+    echo "$output"
+    [[ $status == 1 && $output == *"somebody else"* && $output != *AGE-SECRET-KEY* ]]
+    [[ ! -s $key && ! -e $key.theirs && ! -s $top/secrets/backup-public-key ]]
+    rm "$key"
+  done
+}
+
 @test "if the key for backups cannot be made, everything else is ready" {
   touch "$BATS_TEST_TMPDIR/broken"
   run prepare --host gopura.test --certificate automatic --backup-key-file "$BATS_TEST_TMPDIR/key"
@@ -776,12 +804,12 @@ signature() { printf '[{"critical":{"image":{"docker-manifest-digest":"%s"}}}]\n
 }
 
 @test "a Docker that is too old is refused" {
-  for version in 26.1.4 20.10.5+dfsg1; do
+  for version in 27.5.1 20.10.5+dfsg1; do
     echo "$version" >"$BATS_TEST_TMPDIR/version"
     run prepare --host gopura.test --certificate automatic
     [[ $status == 1 && $output == *"$version is too old"* ]]
     nothing_made
   done
-  echo 27.0.1 >"$BATS_TEST_TMPDIR/version"
+  echo 28.0.0 >"$BATS_TEST_TMPDIR/version"
   prepare --host gopura.test --certificate automatic
 }

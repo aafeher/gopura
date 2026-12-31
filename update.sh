@@ -222,7 +222,7 @@ preflight() {
   local version architecture changed services service size docker_folder env yours
   echo "Checking this installation."
   version=$(docker version --format '{{.Server.Version}}') || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
-  if [[ $version =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 27)); then fail "Docker $version is too old, 27 is needed."; fi
+  if [[ $version =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 28)); then fail "Docker $version is too old, 28 is needed."; fi
   architecture=$(docker version --format '{{.Server.Arch}}')
   [[ $architecture == amd64 || $architecture == arm64 ]] || fail "There are no images for $architecture."
 

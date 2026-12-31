@@ -31,6 +31,11 @@ Release tags and container images are signed. `setup.sh` checks the images, and 
   ```
 
 - **Content and origin:** `docker buildx imagetools inspect ghcr.io/aafeher/gopura:X.Y.Z --format '{{ json .SBOM }}'` lists what is in an image, `{{ json .Provenance }}` tells how it was built. The signature covers both.
-- **Tag:** signed by the maintainer. The keys are in [`deploy/release-signers`](deploy/release-signers): `git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=deploy/release-signers verify-tag --format='%(tag)' vX.Y.Z`. It must print the same version.
+- **Tag:** signed by the maintainer. The keys are in [`deploy/release-signers`](deploy/release-signers): the command below must print the same version. It accepts no other kind of signature, because Git would trust every PGP key that you have.
+
+  ```sh
+  git -c gpg.ssh.allowedSignersFile=deploy/release-signers -c gpg.program=false -c gpg.openpgp.program=false \
+    -c gpg.x509.program=false verify-tag --format='%(tag)' vX.Y.Z
+  ```
 
 The security design is described in [docs/security.md](docs/security.md).

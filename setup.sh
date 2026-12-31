@@ -70,8 +70,9 @@ command -v docker >/dev/null || fail "Docker is missing. Install Docker Engine: 
 docker compose version >/dev/null 2>&1 || fail "The Compose plugin of Docker is missing: https://docs.docker.com/compose/install/linux/"
 docker info >/dev/null 2>&1 || fail "Docker does not answer. Is it running, and may $(id -un) use it?"
 docker_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)
-if [[ $docker_version =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 27)); then
-  fail "Docker $docker_version is too old, 27 is needed. Update it: https://docs.docker.com/engine/install/"
+if [[ $docker_version =~ ^([0-9]+)\. ]] && ((BASH_REMATCH[1] < 28)); then
+  # Before that, neighbors in the same network reach ports that are only for 127.0.0.1.
+  fail "Docker $docker_version is too old, 28 is needed. Update it: https://docs.docker.com/engine/install/"
 fi
 
 # Prints the value of a setting in .env.
@@ -272,6 +273,27 @@ elif [[ -n $trusted_proxy ]]; then
   fail "--trusted-proxy belongs only to the type behind-proxy, but this is $certificate."
 fi
 
+# number ADDRESS: an IPv4 address as a number.
+number() {
+  local a b c d
+  IFS=. read -r a b c d <<<"$1"
+  echo $(((10#$a << 24) + (10#$b << 16) + (10#$c << 8) + 10#$d))
+}
+
+# includes_gateway ADDRESSES: whether one of these addresses or networks is, or contains, the one of this server.
+includes_gateway() {
+  local entry bits mask here
+  here=$(number "$gateway")
+  for entry in $1; do
+    [[ $entry != *:* ]] || continue
+    bits=32
+    if [[ $entry == */* ]]; then bits=${entry#*/}; fi
+    mask=$(((0xffffffff << (32 - 10#$bits)) & 0xffffffff))
+    if ((($(number "${entry%/*}") & mask) == (here & mask))); then return; fi
+  done
+  return 1
+}
+
 http_port=$(setting GOPURA_HTTP_PORT) https_port=$(setting GOPURA_HTTPS_PORT)
 if [[ $certificate == behind-proxy ]]; then
   # Docker gives some visitors the same address as the server itself. If they reached the port, they could pretend to have
@@ -283,7 +305,11 @@ if [[ $certificate == behind-proxy ]]; then
     fail "With a proxy on this server nobody else may reach the port. Write into .env, then run ./setup.sh again:" \
       "GOPURA_HTTP_PORT=127.0.0.1:8080" "GOPURA_HTTPS_PORT=127.0.0.1:0"
   fi
-  if [[ $local_proxy == no && $http_port == 127.0.0.1:* ]]; then
+  if [[ $local_proxy == no && $http_port != 127.0.0.1:* ]] && includes_gateway "$trusted_proxy"; then
+    fail "The network that you trust contains $gateway, and Docker gives this address to some visitors too." \
+      "Name only the address of the other proxy."
+  fi
+  if [[ $local_proxy == no && $http_port == 127.0.0.1:* ]] && ! includes_gateway "$trusted_proxy"; then
     fail "Only this server reaches the port $http_port, but .env does not trust its address. Write into .env:" \
       "GOPURA_TRUSTED_PROXY=$gateway"
   fi
@@ -629,7 +655,11 @@ fi
 if [[ ! -s $backup_key && (-n $backup_key_file || (-t 0 && -t 1)) ]]; then
   if keys=$(new_backup_key) && [[ $keys == AGE-SECRET-KEY-*$'\n'age1* ]]; then
     if [[ -n $backup_key_file ]]; then
-      printf '%s\n' "${keys%%$'\n'*}" >"$backup_key_file"
+      # Meanwhile somebody else can have made a file there, and could read what is written into it.
+      if [[ -e $backup_key_file || -L $backup_key_file ]] ||
+        ! (set -o noclobber && printf '%s\n' "${keys%%$'\n'*}" >"$backup_key_file"); then
+        fail "\"$backup_key_file\" could not be made, or somebody else has made it meanwhile." "Nothing is lost, run ./setup.sh again."
+      fi
       echo "Made $backup_key_file. Move it to another place, and delete it here."
     else
       cat <<EOF

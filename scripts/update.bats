@@ -154,6 +154,19 @@ unchanged() { [ "$(state)" = "$before" ] && run ! grep -E "docker (stop|compose 
   git -C "$origin" tag --annotate --no-sign --message x v1.1.0
   run update --yes
   [[ $status == 1 && $output != *OWNED* ]]
+  # Git would also take a PGP signature of any key that this person has once imported.
+  if command -v gpg >/dev/null; then
+    export GNUPGHOME=$here/gnupg
+    mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --passphrase "" --quick-generate-key stranger@gopura.test ed25519 sign never
+    git -C "$origin" tag --delete v1.1.0
+    git -C "$origin" -c gpg.format=openpgp -c user.signingkey=stranger@gopura.test tag --sign --message x v1.1.0
+    git -C "$origin" verify-tag v1.1.0
+    run update --yes
+    gpgconf --kill all
+    echo "$output"
+    [[ $status == 1 && $output == *"has signed v1.1.0"* && $output != *OWNED* ]]
+  fi
   # An old release under a new name.
   git -C "$origin" update-ref refs/tags/v1.1.0 refs/tags/v1.0.0
   run update --yes
