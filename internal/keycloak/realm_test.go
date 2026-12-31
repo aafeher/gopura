@@ -444,6 +444,7 @@ func TestEverybodyNeedsASecondFactor(t *testing.T) {
 	tasks := map[string]bool{
 		"CONFIGURE_TOTP": true, "UPDATE_PASSWORD": true, "webauthn-register-passwordless": true,
 		"delete_credential": false, "webauthn-register": false, "CONFIGURE_RECOVERY_AUTHN_CODES": false,
+		"UPDATE_PROFILE": false,
 	}
 	// The last step of a name counts: an earlier group of the browser has a condition of the same name.
 	steps := func() map[key]object {
@@ -507,7 +508,7 @@ func TestEverybodyNeedsASecondFactor(t *testing.T) {
 		task["enabled"], task["config"] = !want, object{"max_auth_age": "36000"}
 		do(t, a, http.MethodPut, path+"/required-actions/"+alias, task, nil)
 	}
-	if log := mustEnsure(t, cfg); strings.Count(log, "second factor") != 14 {
+	if log := mustEnsure(t, cfg); strings.Count(log, "second factor") != 15 {
 		t.Errorf("log = %q, want all corrections", log)
 	}
 	check()

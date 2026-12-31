@@ -219,14 +219,6 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await send(page);
     await expect(mistake(page)).toBeVisible();
   },
-  "login-update-profile": (page) => task(page, "UPDATE_PROFILE"),
-  "login-update-profile with an error": async (page) => {
-    await task(page, "UPDATE_PROFILE");
-    await page.locator("#firstName").clear();
-    await page.locator("#email").fill("wrong");
-    await send(page);
-    await expect(mistake(page)).toBeVisible();
-  },
   "login-config-totp": (page) => task(page, "CONFIGURE_TOTP"),
   "login-config-totp at the first sign-in": async (page) => {
     await signIn(page, await person(withoutOtp));
@@ -342,6 +334,7 @@ const unreachable: Record<string, string[]> = {
     "register",
     "delete-account-confirm",
   ],
+  "names and addresses come from the portal": ["login-update-profile"],
   "no other place to sign in is connected": [
     "idp-review-user-profile",
     "link-idp-action",
@@ -591,6 +584,17 @@ test("nobody can remove the own second factor", async ({ page, problems }) => {
   });
   await page.waitForURL("**/signed-out?**");
   expect(await administer("GET", address)).toEqual(before);
+});
+
+test("nobody can change the own address", async ({ page, problems }) => {
+  problems.allow(/status of 401/);
+  await page.context().clearCookies();
+  const username = await person();
+  await enter(page, username, { kc_action: "UPDATE_PROFILE" });
+  await page.waitForURL("**/signed-out?**");
+  expect(await administer("GET", `/users?username=${username}`)).toMatchObject([
+    { email: addressOf(username) },
+  ]);
 });
 
 test("no page tells whether an account exists", async ({ page }) => {

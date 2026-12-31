@@ -489,6 +489,15 @@ EOF
   done
 }
 
+@test "who fails to sign in, and what they have typed, is not in the log" {
+  local typed=typed-into-the-wrong-field page
+  page=$(submit "$(browse https://gopura.test/api/v1/sign-in)" "username=$typed" password=wrong)
+  # It was refused, so there was something to write down.
+  [[ $page == *'id="username"'* && $page == *"$typed"* ]]
+  sleep 2
+  run ! grep -F -e "$typed" -e LOGIN_ERROR <(docker compose logs keycloak 2>&1)
+}
+
 @test "the same two commands again change nothing" {
   local before after
   before=$(
@@ -672,6 +681,8 @@ certify() {
   # The settings that setup.sh writes for the answers "behind-proxy" and "local".
   set_to GOPURA_CERTIFICATE behind-proxy
   set_to GOPURA_TRUSTED_PROXY "${GOPURA_SUBNET%.*}.17"
+  # Only here: the engine writes down the address of a visitor.
+  sed -i 's/^  keycloak:$/&\n    environment:\n      KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__ERROR_LEVEL: warn/' compose.override.yaml
   ./setup.sh </dev/null
   start
   certify gopura.test front
