@@ -95,7 +95,7 @@ So far `check` covers the pinned tools, formatting, Go code, generated code, the
 | `mise run build:image`   | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.            |
 | `mise run test:image`    | Builds the images, and tests them and the proxy as an installation runs them    |
 | `mise run test:install`  | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker.  |
-| `mise run test:update`   | Updates an installation to made-up releases, also to broken ones. Needs Docker. |
+| `mise run test:update`   | Updates the previous release to this checkout and to broken ones. Needs Docker. |
 | `mise run test:release`  | Builds and publishes the images like a release, on this computer. Needs Docker. |
 | `mise run e2e`           | Browser tests against the full set of services                                  |
 
@@ -181,7 +181,7 @@ A pull request can be merged only if all pass. The workflows only call `mise run
 9. No untranslated English or Hungarian text, no unused text
 10. Links in the documentation work
 
-One does not run yet: 5 with M2.6, because it needs a release.
+Number 5 updates an installation of the newest release before the commit, see `mise run test:update`. Until there is one, it begins with the same version.
 
 - The rule for `main` requires two checks: "All checks", which waits for the others, and "Title and commits". A new job in `check.yml` must be listed in `needs` of "All checks".
 - Gate 10 covers links between our documents. Links to other sites are checked once a week, because a failure there is rarely ours.

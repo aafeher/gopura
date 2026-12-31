@@ -102,7 +102,7 @@ description = "Install a copy of this checkout with Docker, and try what a serve
 run = "bats scripts/install"
 
 [tasks."test:update"]
-description = "Update an installation to releases that exist only here, also to broken ones"
+description = "Update an installation of the previous release to this checkout, and to a broken one"
 run = "bats scripts/update"
 
 [tasks."test:release"]

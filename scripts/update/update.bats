@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# Updates a real installation of this checkout to releases that exist only here: one that works, and two that do not.
+# Updates a real installation of the previous release to releases that exist only here: this checkout, which must work, one
+# that does not, and one that is interrupted. As long as there is no release, it begins with this checkout too.
 # Needs Docker. It has a project, a network, images and ports of its own, so an installation on the same computer is safe.
 # It cannot try the signatures of the images, because only GitHub can say who the workflow is, nor their download: Docker
 # takes none from a registry without encryption. So the images exist here already, and have no digest in their name.
@@ -20,8 +21,15 @@ setup_file() {
   git config --global user.signingkey "$BATS_FILE_TMPDIR/key"
   ssh-keygen -q -t ed25519 -N "" -C "" -f "$BATS_FILE_TMPDIR/key"
 
-  docker build --quiet --load --file "$source/deploy/portal/Dockerfile" --tag gopura:local "$source"
-  docker build --quiet --load --tag gopura-keycloak:local "$source/keycloak"
+  build local "$source"
+  # The newest release before this commit. Its images are built again, so nothing has to be published yet.
+  local previous
+  previous=$(git -C "$source" tag --merged HEAD --no-contains HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -v -m 1 -e -) || true
+  echo "The installation begins with ${previous:-this checkout, because there is no release before it}." >&3
+  if [[ -n $previous ]]; then
+    git clone --quiet --branch "$previous" "$source" "$BATS_FILE_TMPDIR/previous"
+    build previous "$BATS_FILE_TMPDIR/previous"
+  fi
   mkdir "$BATS_FILE_TMPDIR/bin"
   cat >"$BATS_FILE_TMPDIR/bin/docker" <<EOF
 #!/usr/bin/env bash
@@ -31,18 +39,16 @@ EOF
   chmod +x "$BATS_FILE_TMPDIR/bin/docker"
   PATH=$BATS_FILE_TMPDIR/bin:$PATH
 
-  mkdir "$origin"
-  (cd "$source" && git ls-files -z --cached --others --exclude-standard |
-    while IFS= read -r -d '' file; do if [[ -e $file ]]; then printf '%s\0' "$file"; fi; done |
-    tar -c --null --files-from -) | tar -x -C "$origin"
-  cd "$origin" || return
-  git init --quiet
-  echo "maintainer namespaces=\"git\" $(cat "$BATS_FILE_TMPDIR/key.pub")" >>deploy/release-signers
-  cat >>deploy/images.sh <<EOF
-release_images=$images
-release_image() { echo "$images/\$1:\$2"; }
-EOF
-  publish 90.0.1
+  git init --quiet "$origin"
+  if [[ -n $previous ]]; then
+    fill "$BATS_FILE_TMPDIR/previous"
+    base=previous publish 90.0.1
+    git -C "$origin" rm -r --quiet .
+    fill "$source"
+  else
+    fill "$source"
+    publish 90.0.1
+  fi
   git clone --quiet --branch v90.0.1 "$origin" "$top"
 
   cd "$top" || return
@@ -65,16 +71,35 @@ teardown_file() {
   cd "$top" && docker compose down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1
   docker volume rm "${COMPOSE_PROJECT_NAME}_database_before_update" >/dev/null 2>&1
   docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=$images/*" | xargs -n 1 docker image rm >/dev/null 2>&1
+  docker image rm gopura:previous gopura-keycloak:previous >/dev/null 2>&1
   return 0
 }
 
 setup() { cd "$top" || return; }
 
+# build TAG FOLDER: builds both images of a checkout.
+build() {
+  docker build --quiet --load --file "$2/deploy/portal/Dockerfile" --tag "gopura:$1" "$2"
+  docker build --quiet --load --tag "gopura-keycloak:$1" "$2/keycloak"
+}
+
+# fill FOLDER: makes the origin a copy of this checkout, with a key and images that exist only here.
+fill() {
+  (cd "$1" && git ls-files -z --cached --others --exclude-standard |
+    while IFS= read -r -d '' file; do if [[ -e $file ]]; then printf '%s\0' "$file"; fi; done |
+    tar -c --null --files-from -) | tar -x -C "$origin"
+  echo "maintainer namespaces=\"git\" $(cat "$BATS_FILE_TMPDIR/key.pub")" >>"$origin/deploy/release-signers"
+  cat >>"$origin/deploy/images.sh" <<EOF
+release_images=$images
+release_image() { echo "$images/\$1:\$2"; }
+EOF
+}
+
 # publish VERSION [LINE [LINE]]: makes a release of the origin. The lines go into the images of the portal and the engine.
 publish() {
   local name line=${2:-} version=$1
   for name in gopura gopura-keycloak; do
-    printf 'FROM %s:local\nLABEL test.version=%s\n%s\n' "$name" "$version" "$line" |
+    printf 'FROM %s:%s\nLABEL test.version=%s\n%s\n' "$name" "${base:-local}" "$version" "$line" |
       docker build --quiet --load --tag "$images/$name:$version" - >/dev/null
     line=${3:-}
   done
