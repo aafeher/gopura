@@ -84,6 +84,8 @@ func TestOnlyAdministratorsSeeAndAddApplications(t *testing.T) {
 		{http.MethodPut, nowhere + "/active", `{"active":false}`},
 		{http.MethodPost, nowhere + "/roles", `{"key":"boss","name":{"hu":"Főnök"},` + decided + `}`},
 		{http.MethodPut, nowhere + "/roles/0194d3a0-0000-7000-8000-000000000000", roleTexts},
+		{http.MethodPost, nowhere + "/exclusions", exclusion("0194d3a0-0000-7000-8000-000000000000", "0194d3a0-0000-7000-8000-000000000001", "x")},
+		{http.MethodDelete, nowhere + "/exclusions/0194d3a0-0000-7000-8000-000000000000", ""},
 		{http.MethodPost, nowhere + "/client-secret", ""},
 		{http.MethodPost, nowhere + "/client-secret/renewal", ""},
 	}

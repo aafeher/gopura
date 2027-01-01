@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
+import type { components } from "../src/api/generated/schema";
 import { administratorSession } from "./people";
 import { expect, settled, test } from "./test";
 
@@ -23,7 +24,7 @@ const close = (page: Page) =>
 const discard = (page: Page) =>
   question(page).getByRole("button", { name: "Discard", exact: true });
 
-const wiki = {
+const wiki: components["schemas"]["ApplicationDetails"] = {
   id: randomUUID(),
   key: "wiki",
   name: { en: "Wiki" },
@@ -34,6 +35,7 @@ const wiki = {
   signatureAlgorithm: "ES256",
   status: "active",
   ready: true,
+  issuer: "https://portal.test/auth/realms/gopura",
   version: "2026-12-30T10:00:00Z",
   roles: [
     {
@@ -45,6 +47,7 @@ const wiki = {
       approvers: [{ kind: "manager" }],
     },
   ],
+  exclusions: [],
 };
 /** Answers in the place of the portal, with one application. */
 async function pretend(page: Page) {

@@ -34,14 +34,27 @@ type Named struct {
 	Name Texts  `json:"name"`
 }
 
+// RoleName is exported for the same reason.
+type RoleName struct {
+	Named
+	Application Named `json:"application"`
+}
+
+// ExcludedBy is exported for the same reason.
+type ExcludedBy struct {
+	Role   RoleName `json:"role" doc:"A role that the person has"`
+	Reason string   `json:"reason" doc:"Why nobody may have both, as an administrator has written it"`
+}
+
 // RequestableRole is exported for the same reason.
 type RequestableRole struct {
 	Named
-	Description Texts  `json:"description" doc:"Empty if there is none"`
-	FirstDay    string `json:"firstDay" format:"date" doc:"The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today."`
-	LatestDay   string `json:"latestDay" format:"date" doc:"The latest last day that somebody can ask for today"`
-	PendingID   string `json:"pendingId,omitempty" doc:"The request of the person that waits for a decision, if there is one"`
-	HeldUntil   string `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now"`
+	Description Texts        `json:"description" doc:"Empty if there is none"`
+	FirstDay    string       `json:"firstDay" format:"date" doc:"The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today."`
+	LatestDay   string       `json:"latestDay" format:"date" doc:"The latest last day that somebody can ask for today"`
+	PendingID   string       `json:"pendingId,omitempty" doc:"The request of the person that waits for a decision, if there is one"`
+	HeldUntil   string       `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now"`
+	ExcludedBy  []ExcludedBy `json:"excludedBy" nullable:"false" doc:"Roles of the person because of which they cannot ask for this one"`
 }
 
 // RequestableApplication is exported for the same reason.
@@ -103,17 +116,18 @@ type AccessRequestPage struct {
 
 // Approval is exported for the same reason.
 type Approval struct {
-	ID          string      `json:"id"`
-	Person      PersonName  `json:"person" doc:"Who would get the role"`
-	Application Named       `json:"application"`
-	Role        Named       `json:"role"`
-	Reason      string      `json:"reason"`
-	LastDay     string      `json:"lastDay" format:"date"`
-	CreatedAt   time.Time   `json:"createdAt"`
-	HeldUntil   string      `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
-	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
-	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if somebody else would decide in the place of that person."`
-	As          string      `json:"as,omitempty" enum:"deputy,owner,administrator" doc:"Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision."`
+	ID          string       `json:"id"`
+	Person      PersonName   `json:"person" doc:"Who would get the role"`
+	Application Named        `json:"application"`
+	Role        Named        `json:"role"`
+	Reason      string       `json:"reason"`
+	LastDay     string       `json:"lastDay" format:"date"`
+	CreatedAt   time.Time    `json:"createdAt"`
+	HeldUntil   string       `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
+	Retired     bool         `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
+	ExcludedBy  []ExcludedBy `json:"excludedBy" nullable:"false" doc:"Roles of the person because of which nobody can approve the last step"`
+	InPlaceOf   *PersonName  `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if somebody else would decide in the place of that person."`
+	As          string       `json:"as,omitempty" enum:"deputy,owner,administrator" doc:"Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision."`
 	Progress
 }
 
@@ -229,7 +243,8 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 		list.Approvals[i] = Approval{
 			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
-			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), As: request.As, Progress: progressOf(request.AccessRequest),
+			CreatedAt: request.CreatedAt, Retired: request.Retired, ExcludedBy: excludedBy(request.ExcludedBy),
+			InPlaceOf: nameOf(request.InPlaceOf), As: request.As, Progress: progressOf(request.AccessRequest),
 		}
 		if request.HeldUntil != nil {
 			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)
@@ -264,7 +279,7 @@ func (a *Access) assignments(ctx context.Context, personID string) (*assignments
 		list.Assignments[i] = Assignment{
 			ID: one.ID, Application: Named{ID: one.ApplicationID, Name: one.ApplicationName}, URL: one.URL,
 			Role: Named{ID: one.RoleID, Name: one.RoleName}, Since: one.Since, LastDay: one.LastDay.Format(time.DateOnly), Status: assignmentStatus(one),
-			Extendable: one.Requestable && !one.Retired && !one.Pending && !access.FirstDay(today, &one.LastDay).After(access.LatestDay(today, one.MaxDays)),
+			Extendable: one.Requestable && !one.Retired && !one.Pending && !one.Excluded && !access.FirstDay(today, &one.LastDay).After(access.LatestDay(today, one.MaxDays)),
 		}
 	}
 	return &assignmentsOutput{Body: list}, nil
@@ -314,6 +329,7 @@ func (a *Access) catalog(ctx context.Context, personID string) (*catalogOutput, 
 			Named: Named{ID: role.ID, Name: role.Name}, Description: role.Description,
 			FirstDay:  access.FirstDay(today, role.HeldUntil).Format(time.DateOnly),
 			LatestDay: access.LatestDay(today, role.MaxDays).Format(time.DateOnly), PendingID: role.PendingID,
+			ExcludedBy: excludedBy(role.ExcludedBy),
 		}
 		if role.HeldUntil != nil {
 			requestable.HeldUntil = role.HeldUntil.Format(time.DateOnly)
@@ -405,6 +421,8 @@ func accessProblem(err error) error {
 		return fail(codeAlreadyRequested)
 	case errors.Is(err, store.ErrAlreadyHeld):
 		return fail(codeAlreadyHeld)
+	case errors.Is(err, access.ErrExcluded):
+		return fail(codeExcluded)
 	case errors.Is(err, access.ErrSelfApproval):
 		return fail(codeSelfApproval)
 	case errors.Is(err, access.ErrStepDecided):
@@ -419,4 +437,16 @@ func accessProblem(err error) error {
 		return invalid("body.lastDay")
 	}
 	return err
+}
+
+func roleNameOf(role store.RoleName) RoleName {
+	return RoleName{Named: Named{ID: role.ID, Name: role.Name}, Application: Named{ID: role.ApplicationID, Name: role.ApplicationName}}
+}
+
+func excludedBy(roles []store.ExcludedBy) []ExcludedBy {
+	excluded := make([]ExcludedBy, len(roles))
+	for i, one := range roles {
+		excluded[i] = ExcludedBy{Role: roleNameOf(one.Role), Reason: one.Reason}
+	}
+	return excluded
 }

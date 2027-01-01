@@ -2,6 +2,7 @@
   "access": {
     "already_held": "This role is held that long already. Load the page again to see until when.",
     "already_requested": "You have requested this role already. Wait for the decision, or take the request back.",
+    "excluded": "This person has a role that nobody may have together with this one. Load the page again to see which.",
     "nobody_decides": "Nobody could decide about this request, because nobody decides about their own access. Another administrator is needed first.",
     "not_requestable": "This role can no longer be requested.",
     "over": "The last day of this request has passed, so it can only be rejected.",
@@ -11,6 +12,7 @@
   },
   "application": {
     "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
+    "exclusion_exists": "These two roles exclude each other already.",
     "key_taken": "This key is already in use. Choose another one.",
     "not_ready": "This application is still being set up. Wait a moment, then try again."
   },

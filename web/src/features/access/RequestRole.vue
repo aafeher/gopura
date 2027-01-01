@@ -9,6 +9,7 @@ import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { RequestFailed } from "../../api/client";
+import ExcludedBy from "../../components/ExcludedBy.vue";
 import LoadFailed from "../../components/LoadFailed.vue";
 import { failureText, t, textOf } from "../../i18n";
 import { formatDay } from "../../i18n/format";
@@ -150,12 +151,27 @@ useShortcuts([
         />
         <span>
           {{ t("request.held", { day: formatDay(chosen.role.heldUntil) }) }}
-          <template v-if="!chosen.role.pendingId">{{
-            longer ? t("request.longer") : t("request.longest")
-          }}</template>
+          <template
+            v-if="!chosen.role.pendingId && !chosen.role.excludedBy.length"
+            >{{ longer ? t("request.longer") : t("request.longest") }}</template
+          >
         </span>
       </p>
-      <div v-if="chosen.role.pendingId || !longer" class="mt-4">
+      <ExcludedBy
+        v-if="chosen.role.excludedBy.length"
+        class="mt-4"
+        :roles="chosen.role.excludedBy"
+        :text="
+          (role) =>
+            chosen?.role.pendingId
+              ? t('request.excludedPending', { role })
+              : t('request.excluded', { role })
+        "
+      />
+      <div
+        v-if="chosen.role.pendingId || !longer || chosen.role.excludedBy.length"
+        class="mt-4"
+      >
         <p v-if="chosen.role.pendingId" class="mb-4 flex items-start gap-2">
           <UIcon
             name="i-lucide-clock"

@@ -16,6 +16,7 @@ type Code string
 const (
 	codeAlreadyHeld        Code = "access.already_held"
 	codeAlreadyRequested   Code = "access.already_requested"
+	codeExcluded           Code = "access.excluded"
 	codeNobodyDecides      Code = "access.nobody_decides"
 	codeNotRequestable     Code = "access.not_requestable"
 	codeOver               Code = "access.over"
@@ -24,6 +25,7 @@ const (
 	codeStepDecided        Code = "access.step_decided"
 	codeApplicationChanged Code = "application.changed"
 	codeKeyTaken           Code = "application.key_taken"
+	codeExclusionExists    Code = "application.exclusion_exists"
 	codeNotReady           Code = "application.not_ready"
 	codeAccountMissing     Code = "person.account_missing"
 	codeEmailTaken         Code = "person.email_taken"
@@ -59,6 +61,7 @@ var codes = []struct {
 }{
 	{codeAlreadyHeld, http.StatusConflict},
 	{codeAlreadyRequested, http.StatusConflict},
+	{codeExcluded, http.StatusConflict},
 	{codeNobodyDecides, http.StatusConflict},
 	{codeNotRequestable, http.StatusConflict},
 	{codeOver, http.StatusConflict},
@@ -67,6 +70,7 @@ var codes = []struct {
 	{codeStepDecided, http.StatusConflict},
 	{codeApplicationChanged, http.StatusConflict},
 	{codeKeyTaken, http.StatusConflict},
+	{codeExclusionExists, http.StatusConflict},
 	{codeNotReady, http.StatusConflict},
 	{codeMailMissing, http.StatusConflict},
 	{codePersonChanged, http.StatusConflict},

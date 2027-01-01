@@ -182,6 +182,7 @@ func TestWhatCanBeRequested(t *testing.T) {
 			later.Owner = absent("olga")
 			w.Steps, w.OtherAdministrator = append(w.Steps, later), false
 		}, ErrNobodyDecides},
+		"excluded":         {func(w *Wish) { w.Excluded = true }, ErrExcluded},
 		"no step":          {func(w *Wish) { w.Steps = nil }, ErrNobodyDecides},
 		"two steps":        {func(w *Wish) { w.Steps, w.OtherAdministrator = append(w.Steps, request(ApproverOwner)), false }, nil},
 		"today":            {func(w *Wish) { w.LastDay = w.Today }, nil},

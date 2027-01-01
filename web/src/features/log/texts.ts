@@ -31,6 +31,8 @@ export function actionText(action: Entry["action"]): string {
     "request.step_approved": t("log.action.requestStepApproved"),
     "role.added": t("log.action.roleAdded"),
     "role.changed": t("log.action.roleChanged"),
+    "role.exclusion_added": t("log.action.exclusionAdded"),
+    "role.exclusion_ended": t("log.action.exclusionEnded"),
   };
   return texts[action];
 }
@@ -55,6 +57,7 @@ export function fieldText(field: Change["field"]): string {
     lastDay: t("request.lastDay"),
     manager: t("log.field.manager"),
     maxDays: t("log.field.maxDays"),
+    otherRole: t("log.field.otherRole"),
     owner: t("applications.owner"),
     pkce: t("applications.form.pkce"),
     portalRole: t("log.field.portalRole"),
