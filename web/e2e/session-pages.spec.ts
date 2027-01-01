@@ -326,8 +326,8 @@ for (const locale of ["en-US", "hu-HU"])
         await signIn(page, (await person()).username);
         await expect(h1(page)).toBeVisible();
         await page.locator("nav button[aria-haspopup=menu]").click();
-        // On a phone it has the search and the settings too.
-        await expect(page.getByRole("menuitem")).toHaveCount(3);
+        // On a phone it has the search, the reviews and the settings too.
+        await expect(page.getByRole("menuitem")).toHaveCount(4);
         await look("menu");
         await page.keyboard.press("Escape");
         // On a phone it must not cover the bar.

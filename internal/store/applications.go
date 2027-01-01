@@ -47,6 +47,10 @@ type ApplicationSettings struct {
 	RedirectURIs       []string
 	PKCE               bool
 	SignatureAlgorithm string
+	// ReviewMonths is the time from one review of the access to the next. It is nil if there is none. A change counts from
+	// Today.
+	ReviewMonths *int32
+	Today        time.Time
 }
 
 // NewApplication is an application that is added, with its roles.
@@ -101,7 +105,14 @@ type ApplicationDetail struct {
 	SignatureAlgorithm string
 	// Roles are in the order in which they were added.
 	Roles []Role
-	// Version changes with every change of the application or one of its roles.
+	// ReviewMonths is the time from one review of the access to the next, and NextReview when that one begins. Both are nil if
+	// there is no schedule.
+	ReviewMonths *int32
+	NextReview   *time.Time
+	// OpenReview is the ID of the review that is under way, and ReviewUntil its last day. Otherwise both are nil.
+	OpenReview  *string
+	ReviewUntil *time.Time
+	// Version changes with every change of the application or one of its roles. The reviews do not count.
 	Version time.Time
 }
 
@@ -153,6 +164,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Ready: row.Ready,
 		},
 		Description: row.Description, RedirectURIs: row.RedirectUris, PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
+		ReviewMonths: row.ReviewMonths, NextReview: row.NextReviewOn, OpenReview: row.ReviewID, ReviewUntil: row.ReviewDueOn,
 		Roles: make([]Role, len(roles)), Version: row.UpdatedAt,
 	}
 	if row.OwnerID != nil {
@@ -196,8 +208,12 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 			after: map[string]any{
 				"key": application.Key, "url": application.URL, "owner_id": application.OwnerID, "redirect_uris": application.RedirectURIs,
 				"pkce": application.PKCE, "signature_algorithm": application.SignatureAlgorithm,
+				"review_months": application.ReviewMonths,
 			},
 		}); err != nil {
+			return err
+		}
+		if err := queries.SetReviewMonths(ctx, generated.SetReviewMonthsParams{ID: id, Months: application.ReviewMonths, Today: application.Today}); err != nil {
 			return err
 		}
 		for i, role := range application.Roles {
@@ -352,11 +368,18 @@ func (s *Store) EditApplication(
 		note(!slices.Equal(seen.RedirectUris, wanted.RedirectURIs), "redirect_uris", seen.RedirectUris, wanted.RedirectURIs)
 		note(seen.Pkce != wanted.PKCE, "pkce", seen.Pkce, wanted.PKCE)
 		note(seen.SignatureAlgorithm != wanted.SignatureAlgorithm, "signature_algorithm", seen.SignatureAlgorithm, wanted.SignatureAlgorithm)
+		newReviews := !equal(seen.ReviewMonths, wanted.ReviewMonths)
+		note(newReviews, "review_months", seen.ReviewMonths, wanted.ReviewMonths)
 		if len(texts) > 0 {
 			after["fields"] = texts
 		}
 		if len(after) == 0 {
 			return false, nil
+		}
+		if newReviews {
+			if err := queries.SetReviewMonths(ctx, generated.SetReviewMonthsParams{ID: id, Months: wanted.ReviewMonths, Today: wanted.Today}); err != nil {
+				return false, err
+			}
 		}
 		if newOwner {
 			if err := checkStays(ctx, queries, wanted.OwnerID, ErrNoOwner); err != nil {

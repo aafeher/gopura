@@ -38,6 +38,9 @@ const (
 	codeOwnRole            Code = "person.own_role"
 	codePersonChanged      Code = "person.changed"
 	codeUsernameTaken      Code = "person.username_taken"
+	codeReviewDecided      Code = "review.decided"
+	codeNothingToReview    Code = "review.nothing"
+	codeReviewOpen         Code = "review.open"
 	codeMailMissing        Code = "mail.missing"
 	codeEngineMissing      Code = "sign_in.unavailable"
 	codeForeignOrigin      Code = "request.foreign_origin"
@@ -73,6 +76,9 @@ var codes = []struct {
 	{codeKeyTaken, http.StatusConflict},
 	{codeExclusionExists, http.StatusConflict},
 	{codeNotReady, http.StatusConflict},
+	{codeReviewDecided, http.StatusConflict},
+	{codeNothingToReview, http.StatusConflict},
+	{codeReviewOpen, http.StatusConflict},
 	{codeMailMissing, http.StatusConflict},
 	{codePersonChanged, http.StatusConflict},
 	{codeAccountMissing, http.StatusConflict},

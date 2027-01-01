@@ -206,6 +206,9 @@ const applications: Details[] = [
     ],
     pkce: true,
     signatureAlgorithm: "ES256",
+    reviewMonths: 6,
+    nextReview: "2027-09-01",
+    openReview: { id: id(90), lastDay: "2027-03-22" },
     issuer: "https://access.example.org/realms/gopura",
     roles: [
       {
@@ -607,6 +610,7 @@ test("an application is added with its roles, and the engine has it", async ({
     redirectUris: ["https://shop.test/callback", "https://shop.test/other"],
     pkce: true,
     signatureAlgorithm: "ES256",
+    reviewMonths: 12,
     roles: [
       {
         key: "Viewer",

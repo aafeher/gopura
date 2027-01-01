@@ -313,7 +313,7 @@ func (s *Store) endAccessOf(ctx context.Context, tx pgx.Tx, id string, actorID *
 		return err
 	}
 	for _, assignment := range ended {
-		if err := s.passOnEnd(ctx, tx, endOf{assignment.ID, id, assignment.RoleID, "left"}, actorID, now); err != nil {
+		if err := s.passOnEnd(ctx, tx, endOf{assignment.ID, id, assignment.RoleID, "left", ""}, actorID, now); err != nil {
 			return err
 		}
 	}

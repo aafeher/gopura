@@ -4,6 +4,7 @@ package access
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -115,6 +116,64 @@ func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err
 		return decider, nil
 	}
 	return "", ErrNotApprover
+}
+
+// SomebodyMayDecide says whether there is anybody who could decide. These are all administrators.
+func (r Request) SomebodyMayDecide(administrators []string) bool {
+	return r.Decider() != "" || slices.ContainsFunc(administrators, func(id string) bool { return !r.concerns(id) })
+}
+
+// ReviewOf is the question whether somebody keeps a role. The owner of the application decides, and who may do so in their
+// place is the same as for a request.
+func ReviewOf(subjectID string, owner *Person, deputies map[string]string) Request {
+	return Request{RequesterID: subjectID, SubjectID: subjectID, ApproverKind: ApproverOwner, Owner: owner, Deputies: deputies}
+}
+
+// How long a review lasts, in days. Whoever does not decide is reminded, and before the end everybody who could decide is
+// warned.
+const (
+	ReviewDays       = 21
+	remindReviewDays = 7
+	warnReviewDays   = 3
+)
+
+// Review is a review that is under way. The days are those of Today.
+type Review struct {
+	FirstDay, LastDay time.Time
+	Reminded, Warned  bool
+}
+
+// ReviewStep is what has to happen with a review now.
+type ReviewStep int
+
+// The steps of a review.
+const (
+	ReviewGoesOn ReviewStep = iota
+	ReviewReminds
+	ReviewWarns
+	ReviewEnds
+)
+
+// Step says what has to happen on a day. A review never ends without a warning, even if the portal was off for weeks.
+func (r Review) Step(today time.Time) ReviewStep {
+	switch {
+	case r.Warned && today.After(r.LastDay):
+		return ReviewEnds
+	case !r.Warned && !today.Before(r.LastDay.AddDate(0, 0, -warnReviewDays)):
+		return ReviewWarns
+	case !r.Warned && !r.Reminded && !today.Before(r.FirstDay.AddDate(0, 0, remindReviewDays)):
+		return ReviewReminds
+	}
+	return ReviewGoesOn
+}
+
+// LastDayAfterWarning is the last day of a review if the warning goes out today. It can be later than planned, so that there
+// is time left.
+func (r Review) LastDayAfterWarning(today time.Time) time.Time {
+	if earliest := today.AddDate(0, 0, warnReviewDays); earliest.After(r.LastDay) {
+		return earliest
+	}
+	return r.LastDay
 }
 
 // Wish is a new request, before it is accepted.

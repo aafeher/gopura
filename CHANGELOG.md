@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Whoever does not decide for 3 days gets a reminder. After 7 days the owner of the application can decide too, and that person and the administrators get a message. After the update this happens at once for requests that wait that long already.
 - Administrators can say that nobody may have two certain roles together. Whoever has one cannot get the other, and reads why. Whoever has both already keeps them until their last day, and is named on the page of the application.
 - A person can have a last day. When it is over, the portal deactivates them.
+- The owner of an application confirms every 3, 6 or 12 months who still needs their access. What nobody confirms within three weeks ends. Applications that exist already have no schedule: set it in the settings of each one. Administrators can also begin a review at any time.
 
 ### Changed
 

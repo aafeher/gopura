@@ -80,6 +80,20 @@ func (ReminderJob) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: onlyOne.UniqueOpts}
 }
 
+// ReviewNoticeJob tells one person by e-mail about a review. Like every job it names only IDs, and the message is written when
+// it is sent.
+type ReviewNoticeJob struct {
+	Notice   string `json:"notice"`
+	ReviewID string `json:"review_id"`
+	PersonID string `json:"person_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (ReviewNoticeJob) Kind() string { return "review_notice" }
+
+// InsertOpts is the same as for a message about a request.
+func (ReviewNoticeJob) InsertOpts() river.InsertOpts { return NoticeJob{}.InsertOpts() }
+
 // CheckpointJob checks and signs what is new in the log.
 type CheckpointJob struct{}
 

@@ -23,6 +23,8 @@ export interface Settings {
   owner: Manager | undefined;
   pkce: boolean;
   signatureAlgorithm: Algorithm;
+  /** The months from one review to the next. 0 means no reviews. */
+  reviewMonths: 0 | NonNullable<Details["reviewMonths"]>;
 }
 
 type Role = Details["roles"][number];
@@ -54,6 +56,7 @@ export const newSettings = (): Settings => ({
   owner: undefined,
   pkce: true,
   signatureAlgorithm: "ES256",
+  reviewMonths: 12,
 });
 export const newStep = (): StepValues => ({
   kind: "manager",
@@ -84,6 +87,7 @@ export const settingsOf = (application: Details): Settings => ({
   owner: application.owner,
   pkce: application.pkce,
   signatureAlgorithm: application.signatureAlgorithm,
+  reviewMonths: application.reviewMonths ?? 0,
 });
 
 /** Without empty texts, and without signs that nobody sees. A description can have several lines. */
@@ -118,6 +122,7 @@ export const settingsBody = (settings: Settings) => ({
   ...(settings.owner && { ownerId: settings.owner.id }),
   pkce: settings.pkce,
   signatureAlgorithm: settings.signatureAlgorithm,
+  ...(settings.reviewMonths && { reviewMonths: settings.reviewMonths }),
 });
 
 export const roleSettingsBody = (role: RoleValues) => ({

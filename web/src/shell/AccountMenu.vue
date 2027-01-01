@@ -51,9 +51,7 @@ const items = computed(() => [
             },
           },
           ...destinations()
-            .filter(
-              (page) => page.name === "settings" || "administrator" in page,
-            )
+            .filter((page) => "inMenu" in page)
             .map(({ name, title, icon }) => ({
               label: title(),
               icon,

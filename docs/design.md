@@ -69,7 +69,7 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 | Request              | Catalog with search. The form opens beside it.                                                        |
 | My access            | Each role with a bar for the remaining time                                                           |
 | Approvals            | Oldest first: who, what, why, until when, and any conflict                                            |
-| Reviews              | Progress, then row by row: keep or remove                                                             |
+| Reviews              | Progress, then row by row: keep or remove. Only to remove asks first.                                 |
 | People, Applications | List and detail. Every right with its source and approver.                                            |
 | Tasks                | Manual work for administrators                                                                        |
 | Audit log            | Timeline with filters, detail beside it                                                               |

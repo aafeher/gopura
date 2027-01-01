@@ -53,6 +53,7 @@ test("the keyboard alone reaches the content and every entry", async ({
     "Request access",
     "My access",
     "Approvals",
+    "Reviews",
     "Search and commands",
     /theme/,
     "Settings",
@@ -598,6 +599,7 @@ test("the main pages have shortcuts", async ({ page }) => {
     ["r", "Request access"],
     ["m", "My access"],
     ["a", "Approvals"],
+    ["v", "Reviews"],
     ["h", "Home"],
   ] as const) {
     await page.keyboard.press("g");
@@ -617,6 +619,7 @@ test.describe("as an administrator on a phone", () => {
     await nav(page).getByRole("button", { name: "Your account" }).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "Search and commands",
+      "Reviews",
       "People",
       "Applications",
       "Audit log",

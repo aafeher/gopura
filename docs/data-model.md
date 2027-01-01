@@ -14,15 +14,15 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 ### Directory
 
-| Table            | Main columns                                                                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `left`), `former_status`, `invited_at`, `ends_on`, `locale`, `theme`                               |
-| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `keycloak_client_id`, `keycloak_version`, `status` (`active`, `retired`) |
-| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                            |
-| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                      |
-| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`, `ended_at`                                                                                                                                                                     |
-| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`, `ended_at`                                                                                                                                                                                        |
-| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                                                                          |
+| Table            | Main columns                                                                                                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `left`), `former_status`, `invited_at`, `ends_on`, `locale`, `theme`                                                                  |
+| `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `review_months`, `next_review_on`, `keycloak_client_id`, `keycloak_version`, `status` (`active`, `retired`) |
+| `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                                                               |
+| `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                                                         |
+| `deputy`         | `person_id`, `deputy_id`, `valid_from`, `valid_until`, `ended_at`                                                                                                                                                                                                        |
+| `role_exclusion` | `role_a_id`, `role_b_id`, `reason`, `ended_at`                                                                                                                                                                                                                           |
+| `portal_role`    | `person_id`, `role` (`administrator`, `auditor`), `ended_at`                                                                                                                                                                                                             |
 
 Empty fields have a meaning:
 
@@ -77,11 +77,17 @@ The `reason` and the `comment` are what people wrote, so they are in these table
 | Table              | Main columns                                                                                                      |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `drift`            | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
-| `review`           | `name`, `starts_on`, `due_on`, `closed_at`                                                                        |
+| `review`           | `application_id`, `starts_on`, `due_on`, `reminded_at`, `warned_at`, `closed_at`                                  |
 | `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                            |
 | `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`                             |
 | `audit_link`       | `position`, `sequence`, `previous_hash`, `hash`                                                                   |
 | `audit_checkpoint` | `position`, `hash`, `signature`, `key_id`, `at`                                                                   |
+
+**Reviews.** A `review` asks whether everybody who has access to an application still needs it. It begins every `review_months` (3, 6 or 12), or when an administrator wants one, and there is one open review of an application at a time. Every assignment that is active then gets a `review_item`. Whoever gets a role later comes into the next review. A retired application gets no new review.
+
+The owner of the application decides for each item, because a role has no owner of its own. Who may decide in their place is the same as for a request: the deputy and the administrators. Nobody decides about their own access, so that of the owner is for the administrators. If there is nobody else who could decide, as for the only administrator, the access stays as it is, and the item has no `result`. To remove an access ends its assignment in the same transaction. A decision is never changed. An access that ends in another way meanwhile needs none.
+
+A review lasts 21 days. After 7 days whoever still has something to decide gets a reminder. Three days before the end everybody who may decide is warned, the administrators too. What nobody has confirmed when the last day is over ends, and its item has `remove` without a `reviewer_id`. Nothing ends without that warning: if the portal was off and it goes out late, `due_on` moves, so that three days are left. The warning counts when its e-mails are in the queue. Whether a mail server takes them is on the page about the status. With the last decision, or after the last day, the review is closed. The times are days of the calendar and cannot be set.
 
 **The chain over the log.** Each entry has a link. Its `hash` is SHA-256 over the hash of the link before it and the entry as `audit_content` writes it. The first one begins with 32 zero bytes. The database adds the link at the very end of the transaction, so the links are in the order in which the transactions ended, and the `position` has no gaps. The running portal cannot write links. Once an hour it signs the newest one: that is a row in `audit_checkpoint`.
 

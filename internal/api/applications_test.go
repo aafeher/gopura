@@ -349,7 +349,7 @@ func TestTheClientSecret(t *testing.T) {
 	// The browser is gone, but the log has the entry already.
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	applications := NewApplications(slog.New(slog.DiscardHandler), p.store, p.secrets, "hu")
+	applications := NewApplications(slog.New(slog.DiscardHandler), p.store, p.secrets, "hu", time.UTC)
 	person := p.list("").People[0].ID
 	if out, err := applications.clientSecret(gone, strings.TrimPrefix(path, "/applications/"), true, person); err != nil || out.Body.ClientSecret != "hush-2" {
 		t.Errorf("without the browser: %v", err)

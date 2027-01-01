@@ -19,6 +19,8 @@ import EditPerson from "./features/people/EditPerson.vue";
 import InvitePerson from "./features/people/InvitePerson.vue";
 import PeoplePage from "./features/people/PeoplePage.vue";
 import PersonDetail from "./features/people/PersonDetail.vue";
+import ReviewDetail from "./features/reviews/ReviewDetail.vue";
+import ReviewsPage from "./features/reviews/ReviewsPage.vue";
 import SettingsPage from "./features/settings/SettingsPage.vue";
 import StatusPage from "./features/status/StatusPage.vue";
 import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
@@ -76,6 +78,15 @@ export const router = createRouter({
       children: [
         { path: "", name: "approvals", components: {} },
         { path: ":id", name: "approval", component: ApprovalDetail },
+      ],
+    },
+    {
+      path: "/reviews",
+      component: ReviewsPage,
+      meta: { title: () => t("reviews.title") },
+      children: [
+        { path: "", name: "reviews", components: {} },
+        { path: ":id", name: "review", component: ReviewDetail },
       ],
     },
     {

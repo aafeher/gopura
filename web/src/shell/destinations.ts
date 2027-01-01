@@ -1,7 +1,10 @@
 import { t } from "../i18n";
 import { isAdministrator } from "../session";
 
-/** The pages that the navigation, the command palette and the shortcuts offer. */
+/**
+ * The pages that the navigation, the command palette and the shortcuts offer. A phone has room for a few. There the account
+ * has those with "inMenu".
+ */
 const all = [
   {
     name: "home",
@@ -32,11 +35,20 @@ const all = [
     go: () => t("shortcuts.goApprovals"),
   },
   {
+    name: "reviews",
+    title: () => t("reviews.title"),
+    icon: "i-lucide-list-checks",
+    keys: ["G", "V"],
+    go: () => t("shortcuts.goReviews"),
+    inMenu: true,
+  },
+  {
     name: "people",
     title: () => t("people.title"),
     icon: "i-lucide-users",
     keys: undefined,
     administrator: true,
+    inMenu: true,
   },
   {
     name: "applications",
@@ -44,6 +56,7 @@ const all = [
     icon: "i-lucide-layout-grid",
     keys: undefined,
     administrator: true,
+    inMenu: true,
   },
   {
     name: "log",
@@ -51,6 +64,7 @@ const all = [
     icon: "i-lucide-scroll-text",
     keys: undefined,
     administrator: true,
+    inMenu: true,
   },
   {
     name: "status",
@@ -58,12 +72,14 @@ const all = [
     icon: "i-lucide-activity",
     keys: undefined,
     administrator: true,
+    inMenu: true,
   },
   {
     name: "settings",
     title: () => t("settings.title"),
     icon: "i-lucide-settings",
     keys: undefined,
+    inMenu: true,
   },
 ] as const;
 

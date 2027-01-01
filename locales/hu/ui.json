@@ -301,6 +301,7 @@
   },
   "log": {
     "action": {
+      "accessConfirmed": "Hozzáférés megerősítve egy felülvizsgálatban",
       "accessEnded": "Hozzáférés megszűnt",
       "accessGranted": "Hozzáférés megadva",
       "applicationAdded": "Alkalmazás felvéve",
@@ -326,6 +327,8 @@
       "requestPassedOn": "Igénylés továbbadva másoknak",
       "requestRejected": "Igénylés elutasítva",
       "requestStepApproved": "Igénylés egy lépése jóváhagyva",
+      "reviewBegun": "Hozzáférések felülvizsgálata elkezdődött",
+      "reviewClosed": "Hozzáférések felülvizsgálata lezárult",
       "roleAdded": "Szerepkör felvéve",
       "roleChanged": "Szerepkör módosítva",
       "secretRenewed": "Új klienstitok készült",
@@ -386,6 +389,7 @@
       "no": "Nem",
       "noLimit": "Nincs korlát",
       "none": "Nincs",
+      "review": "Felülvizsgálatban nem erősítették meg",
       "yes": "Igen"
     }
   },
@@ -518,6 +522,64 @@
     "send": "Igénylés elküldése",
     "title": "Hozzáférés igénylése"
   },
+  "reviews": {
+    "begin": {
+      "action": "Felülvizsgálat most",
+      "description": "Aki dönt, üzenetet kap, és három hete van rá. Amit addig senki nem erősít meg, az megszűnik.",
+      "title": "Felülvizsgálod most a hozzáféréseket ehhez: {name}?"
+    },
+    "choose": "Válassz egy felülvizsgálatot a listából, és menj végig rajta.",
+    "closed": "Ez a felülvizsgálat lezárult. Itt látod, mi lett a döntés.",
+    "description": "Mindenkinek kell még itt a hozzáférése? Amit {day} napjáig senki nem erősít meg, az a nap után megszűnik.",
+    "empty": "Nem vár rád felülvizsgálat.",
+    "inPlaceOf": "Itt {name} dönt, az alkalmazás felelőse. Helyette te is dönthetsz, és a napló mindkettőtöket megnevezi.",
+    "item": {
+      "kept": "Megtartotta: {name}, {day}",
+      "ofOwner": "A felelős hozzáférése. Erről az adminisztrátorok döntenek.",
+      "own": "A saját hozzáférésed. Erről nem te döntesz.",
+      "removed": "Elvette: {name}, {day}",
+      "removedByItself": "Megszűnt, mert senki nem erősítette meg",
+      "stays": "Senki más nem dönthetett róla, ezért megmarad.",
+      "time": "{since} óta, eddig: {until}"
+    },
+    "keep": {
+      "action": "Maradjon",
+      "one": "Maradjon: {name}, {role}"
+    },
+    "next": "Következő felülvizsgálat a listában",
+    "notFound": "Egy felülvizsgálat sem felel meg a keresésnek. Próbáld a név egy részletével.",
+    "of": "Hozzáférések: {application}",
+    "previous": "Előző felülvizsgálat a listában",
+    "progress": "{decided} / {total} eldöntve",
+    "remove": {
+      "action": "Elvétel",
+      "description": "A hozzáférés azonnal megszűnik. Ha később mégis kell, újra igényelni kell.",
+      "one": "Elvétel: {name}, {role}",
+      "title": "Megszűnjön {name} szerepköre: {role}?"
+    },
+    "schedule": {
+      "help": "Ilyenkor a felelős személyenként megerősíti, hogy kell-e még a hozzáférés. Amit három héten belül senki nem erősít meg, az megszűnik.",
+      "months": {
+        "one": "Havonta",
+        "other": "{count} havonta"
+      },
+      "never": "Soha",
+      "title": "Hozzáférések felülvizsgálata"
+    },
+    "search": "Alkalmazás keresése",
+    "section": {
+      "description": "Az alkalmazás felelőse megerősíti, kinek kell még a hozzáférése. Amit három héten belül senki nem erősít meg, az megszűnik.",
+      "never": "Nincs beállítva rendszeres felülvizsgálat.",
+      "next": "{schedule}, legközelebb: {day}",
+      "open": "Nyitott felülvizsgálat, eddig: {day}",
+      "title": "Hozzáférések felülvizsgálata"
+    },
+    "title": "Felülvizsgálatok",
+    "waiting": {
+      "one": "Felülvizsgálatok, {count} nyitott döntés",
+      "other": "Felülvizsgálatok, {count} nyitott döntés"
+    }
+  },
   "sessionEnded": {
     "description": "A munkameneted véget ért, például azért, mert egy ideje nem használtad a portált, vagy máshol kijelentkeztél. Jelentkezz be, és visszakerülsz erre az oldalra.",
     "title": "Már nem vagy bejelentkezve"
@@ -595,6 +657,7 @@
     "goApprovals": "Ugrás a jóváhagyásokhoz",
     "goHome": "Ugrás a kezdőlapra",
     "goRequest": "Ugrás az igényléshez",
+    "goReviews": "Ugrás a felülvizsgálatokhoz",
     "show": "Billentyűparancsok megjelenítése",
     "singleKeysOff": "A Ctrl és ⌘ nélküli billentyűparancsok ki vannak kapcsolva a beállításokban.",
     "then": "majd",

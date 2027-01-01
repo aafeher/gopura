@@ -55,9 +55,10 @@ type Expiry interface {
 	Expire(ctx context.Context, today, now time.Time) error
 }
 
-// Reminders is what the jobs need from the database to remind those who have to decide.
+// Reminders is what the jobs need from the database to remind those who have to decide, and to go on with the reviews.
 type Reminders interface {
 	Remind(ctx context.Context, today, now time.Time) error
+	AdvanceReviews(ctx context.Context, today, now time.Time) error
 }
 
 // Log is what the jobs need from the database to sign the log.
@@ -69,6 +70,7 @@ type Log interface {
 // Notices is what the jobs need from the database to write messages.
 type Notices interface {
 	Notice(ctx context.Context, job store.NoticeJob, today time.Time) (notice store.Notice, needed bool, err error)
+	ReviewNotice(ctx context.Context, job store.ReviewNoticeJob, today time.Time) (notice store.ReviewNotice, needed bool, err error)
 }
 
 // Mail sends a message.
@@ -85,6 +87,7 @@ func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Eng
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
+	river.AddWorker(workers, &reviewNoticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
 	river.AddWorker(workers, &reminderWorker{logger: logger, reminders: db, zone: zone})
 	river.AddWorker(workers, &checkpointWorker{logger: logger, log: db, signer: signer})
@@ -290,7 +293,7 @@ func (w *expiryWorker) NextRetry(job *river.Job[store.ExpiryJob]) time.Time {
 	return time.Now().Add(pauseAfter(job.Attempt))
 }
 
-// reminderWorker reminds those who have to decide.
+// reminderWorker reminds those who have to decide, and goes on with the reviews.
 type reminderWorker struct {
 	river.WorkerDefaults[store.ReminderJob]
 	logger    *slog.Logger
@@ -301,9 +304,11 @@ type reminderWorker struct {
 // Work is called by the queue.
 func (w *reminderWorker) Work(ctx context.Context, job *river.Job[store.ReminderJob]) error {
 	now := time.Now()
-	err := w.reminders.Remind(ctx, access.Today(now, w.zone), now)
+	today := access.Today(now, w.zone)
+	// Both, even if one of them fails.
+	err := errors.Join(w.reminders.Remind(ctx, today, now), w.reminders.AdvanceReviews(ctx, today, now))
 	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
-		w.logger.Warn("nobody could be reminded of a request that waits. Trying again.", "attempt", job.Attempt, "error", err)
+		w.logger.Warn("the reminders or the reviews could not go on. Trying again.", "attempt", job.Attempt, "error", err)
 	}
 	return err
 }

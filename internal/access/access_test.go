@@ -234,3 +234,74 @@ func TestWhoeverHasARoleCanOnlyAskForMore(t *testing.T) {
 		})
 	}
 }
+
+func TestNobodyReviewsTheirOwnAccess(t *testing.T) {
+	deputies := map[string]string{"olga": "anna"}
+	if _, err := ReviewOf("olga", active("olga"), deputies).MayDecide("olga", true); !errors.Is(err, ErrSelfApproval) {
+		t.Errorf("the owner: %v, want ErrSelfApproval", err)
+	}
+	if _, err := ReviewOf("anna", active("olga"), deputies).MayDecide("anna", false); !errors.Is(err, ErrSelfApproval) {
+		t.Errorf("the deputy: %v, want ErrSelfApproval", err)
+	}
+	if _, err := ReviewOf("max", active("olga"), deputies).MayDecide("paul", false); !errors.Is(err, ErrNotApprover) {
+		t.Errorf("somebody else: %v, want ErrNotApprover", err)
+	}
+	for id, want := range map[string]string{"olga": "", "anna": "olga"} {
+		if inPlaceOf, err := ReviewOf("max", active("olga"), deputies).MayDecide(id, false); err != nil || inPlaceOf != want {
+			t.Errorf("%s decides in place of %q, %v, want %q", id, inPlaceOf, err, want)
+		}
+	}
+}
+
+func TestSomebodyMayDecideAboutAReview(t *testing.T) {
+	owner := &Person{ID: "olga", Active: true}
+	for name, test := range map[string]struct {
+		owner          *Person
+		administrators []string
+		want           bool
+	}{
+		"nobody at all":                         {nil, nil, false},
+		"only the person who has the role":      {nil, []string{"jane"}, false},
+		"the owner":                             {owner, nil, true},
+		"another administrator":                 {nil, []string{"jane", "adam"}, true},
+		"the owner has it, and nobody else can": {&Person{ID: "jane", Active: true}, []string{"jane"}, false},
+	} {
+		if got := ReviewOf("jane", test.owner, nil).SomebodyMayDecide(test.administrators); got != test.want {
+			t.Errorf("%s: %t, want %t", name, got, test.want)
+		}
+	}
+}
+
+func TestTheStepsOfAReview(t *testing.T) {
+	first := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	day := func(number int) time.Time { return first.AddDate(0, 0, number) }
+	review := func(reminded, warned bool) Review {
+		return Review{FirstDay: first, LastDay: day(ReviewDays), Reminded: reminded, Warned: warned}
+	}
+	for name, c := range map[string]struct {
+		review Review
+		today  int
+		want   ReviewStep
+	}{
+		"begins":                        {review(false, false), 0, ReviewGoesOn},
+		"before the reminder":           {review(false, false), 6, ReviewGoesOn},
+		"reminder":                      {review(false, false), 7, ReviewReminds},
+		"only once":                     {review(true, false), 17, ReviewGoesOn},
+		"warning":                       {review(true, false), 18, ReviewWarns},
+		"never the reminder after it":   {review(false, true), 18, ReviewGoesOn},
+		"the last day":                  {review(true, true), 21, ReviewGoesOn},
+		"over":                          {review(true, true), 22, ReviewEnds},
+		"over, but nobody was warned":   {review(true, false), 40, ReviewWarns},
+		"over, and nobody heard of it":  {review(false, false), 40, ReviewWarns},
+		"over long ago, with a warning": {review(false, true), 40, ReviewEnds},
+	} {
+		if got := c.review.Step(day(c.today)); got != c.want {
+			t.Errorf("%s: step %d, want %d", name, got, c.want)
+		}
+	}
+	for today, want := range map[int]int{18: 21, 19: 22, 40: 43} {
+		if got := review(true, false).LastDayAfterWarning(day(today)); !got.Equal(day(want)) {
+			t.Errorf("warned on day %d: until %s, want day %d", today, got, want)
+		}
+	}
+}

@@ -112,18 +112,23 @@ func deputyEntry(deputyID string, firstDay, lastDay time.Time) map[string]any {
 
 // addDeputies tells requests who takes the place of whom today.
 func addDeputies(ctx context.Context, queries *generated.Queries, today time.Time, requests []AccessRequest) error {
+	deputies, err := deputiesOn(ctx, queries, today)
+	for i := range requests {
+		requests[i].Deputies = deputies
+	}
+	return err
+}
+
+func deputiesOn(ctx context.Context, queries *generated.Queries, today time.Time) (map[string]string, error) {
 	rows, err := queries.DeputiesOn(ctx, today)
 	if err != nil {
-		return fmt.Errorf("list the deputies: %w", err)
+		return nil, fmt.Errorf("list the deputies: %w", err)
 	}
 	deputies := make(map[string]string, len(rows))
 	for _, row := range rows {
 		deputies[row.PersonID] = row.DeputyID
 	}
-	for i := range requests {
-		requests[i].Deputies = deputies
-	}
-	return nil
+	return deputies, nil
 }
 
 const mostColleagues = 10

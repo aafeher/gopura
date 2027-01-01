@@ -104,8 +104,9 @@ func (q *Queries) AddRole(ctx context.Context, arg AddRoleParams) (string, error
 
 const applicationByID = `-- name: ApplicationByID :one
 select a.id, a.key, a.name, a.description, a.url, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
-  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username
-from application a left join person p on p.id = a.owner_id
+  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
+  a.review_months, a.next_review_on, v.id as review_id, v.due_on as review_due_on
+from application a left join person p on p.id = a.owner_id left join review v on v.application_id = a.id and v.closed_at is null
 where a.id = $1
 `
 
@@ -124,6 +125,10 @@ type ApplicationByIDRow struct {
 	OwnerID            *string
 	OwnerName          *string
 	OwnerUsername      *string
+	ReviewMonths       *int32
+	NextReviewOn       *time.Time
+	ReviewID           *string
+	ReviewDueOn        *time.Time
 }
 
 func (q *Queries) ApplicationByID(ctx context.Context, id string) (ApplicationByIDRow, error) {
@@ -144,6 +149,10 @@ func (q *Queries) ApplicationByID(ctx context.Context, id string) (ApplicationBy
 		&i.OwnerID,
 		&i.OwnerName,
 		&i.OwnerUsername,
+		&i.ReviewMonths,
+		&i.NextReviewOn,
+		&i.ReviewID,
+		&i.ReviewDueOn,
 	)
 	return i, err
 }
@@ -365,7 +374,7 @@ func (q *Queries) ForgetVersion(ctx context.Context, id string) error {
 }
 
 const lockApplication = `-- name: LockApplication :one
-select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, updated_at
+select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
 from application where id = $1
 for update
 `
@@ -379,6 +388,8 @@ type LockApplicationRow struct {
 	Pkce               bool
 	SignatureAlgorithm string
 	Status             string
+	ReviewMonths       *int32
+	NextReviewOn       *time.Time
 	UpdatedAt          time.Time
 }
 
@@ -395,6 +406,8 @@ func (q *Queries) LockApplication(ctx context.Context, id string) (LockApplicati
 		&i.Pkce,
 		&i.SignatureAlgorithm,
 		&i.Status,
+		&i.ReviewMonths,
+		&i.NextReviewOn,
 		&i.UpdatedAt,
 	)
 	return i, err

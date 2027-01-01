@@ -184,3 +184,8 @@ A migration cannot be undone, so a failed update needs the database from before 
 
 Whoever goes away chooses a deputy, so they have to find that person. An administrator could do it for them, but nobody asks for that on the last day before a holiday.
 **Consequence:** the search needs at least two letters and shows at most ten people with their names and user names, and nothing else. Only people who are here are found. If somebody is away without a deputy, an administrator can decide in their place anyway, so administrators cannot choose deputies for others.
+
+### D-38 What nobody confirms in a review ends
+
+A review that only counts answers changes nothing if nobody answers. So silence ends the access. Against an accident there are a reminder, a warning to everybody who may decide, and three weeks of time. Existing applications have no schedule after an update. An administrator switches it on for each of them, and a new application begins with 12 months.
+**Consequence:** an owner who is away for a month without a deputy can cost others their access, if no administrator acts on the warning. Whoever loses it has to request it again. The portal offers no button that keeps everything at once, because a confirmation without a look proves nothing. Access that nobody else could decide about, such as that of the only administrator, stays.
