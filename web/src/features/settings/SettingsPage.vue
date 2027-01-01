@@ -11,6 +11,7 @@ import {
   usePreferences,
 } from "../../preferences";
 import PageTitle from "../../shell/PageTitle.vue";
+import DeputySection from "./DeputySection.vue";
 import SignInSecurity from "./SignInSecurity.vue";
 
 const preferences = usePreferences();
@@ -32,6 +33,7 @@ watch(
 
 const sections = computed(() => [
   { id: "security", title: t("settings.security.title") },
+  { id: "deputy", title: t("settings.deputy.title") },
   { id: "theme", title: t("settings.theme.title") },
   { id: "language", title: t("settings.language.title") },
   { id: "keyboard", title: t("settings.keyboard.title") },
@@ -75,6 +77,7 @@ const languages = computed(() => [
     </nav>
     <div ref="content" class="max-w-160 flex-1 space-y-4">
       <SignInSecurity />
+      <DeputySection />
       <section
         id="theme"
         class="scroll-mt-8 rounded-card border border-line bg-surface p-4 rail:p-6"

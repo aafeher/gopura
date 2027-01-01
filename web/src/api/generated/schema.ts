@@ -211,6 +211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/colleagues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A few people who could be a deputy, by name */
+        get: operations["find-colleagues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/log-entries": {
         parameters: {
             query?: never;
@@ -362,6 +379,25 @@ export interface paths {
         post?: never;
         /** Sign out */
         delete: operations["end-session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/deputy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who decides in the place of the person who is signed in */
+        get: operations["get-deputy"];
+        /** Choose who decides in the own place, instead of an earlier deputy */
+        put: operations["choose-deputy"];
+        post?: never;
+        /** Decide without a deputy again */
+        delete: operations["end-deputy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -590,6 +626,8 @@ export interface components {
         };
         Approval: {
             application: components["schemas"]["Named"];
+            /** @description The person who asks is the deputy of inPlaceOf today */
+            asDeputy: boolean;
             /** Format: date-time */
             createdAt: string;
             /** @description What was decided so far, one for each step */
@@ -600,7 +638,7 @@ export interface components {
              */
             heldUntil?: string;
             id: string;
-            /** @description Who has to decide. Only there if an administrator would decide in the place of that person. */
+            /** @description Who has to decide. Only there if a deputy or an administrator would decide in the place of that person. */
             inPlaceOf?: components["schemas"]["PersonName"];
             /** Format: date */
             lastDay: string;
@@ -704,6 +742,10 @@ export interface components {
             /** @description With it the application proves itself to the service for signing in */
             clientSecret: string;
         };
+        ColleagueList: {
+            /** @description The first ones, by name */
+            people: components["schemas"]["PersonName"][];
+        };
         CurrentSession: {
             /** @description Whether the person may manage the portal */
             administrator: boolean;
@@ -730,6 +772,24 @@ export interface components {
              */
             step: number;
         };
+        Deputy: {
+            /** @description False if the deputy is no longer here, and so decides nothing */
+            active: boolean;
+            displayName: string;
+            /** Format: date */
+            firstDay: string;
+            id: string;
+            /** Format: date */
+            lastDay: string;
+            username: string;
+        };
+        DeputyChoice: {
+            deputyId: string;
+            /** Format: date */
+            firstDay: string;
+            /** Format: date */
+            lastDay: string;
+        };
         InputError: {
             /** @description For example body.reason or query.limit */
             location: string;
@@ -749,11 +809,11 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "fields" | "key" | "lastDay" | "manager" | "maxDays" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "deputy" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -767,7 +827,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -873,6 +933,20 @@ export interface components {
             };
             /** @description Whether people can ask for it themselves */
             requestable: boolean;
+        };
+        OwnDeputy: {
+            /** @description Missing if there is none, or if the last day is over */
+            deputy?: components["schemas"]["Deputy"];
+            /**
+             * Format: date
+             * @description The latest last day
+             */
+            latestDay: string;
+            /**
+             * Format: date
+             * @description The day that it is for the organization, and the earliest first day
+             */
+            today: string;
         };
         PeoplePage: {
             /** @description False without a mail server */
@@ -2595,6 +2669,74 @@ export interface operations {
             };
         };
     };
+    "find-colleagues": {
+        parameters: {
+            query: {
+                /** @description Every word has to be in the name or the user name */
+                search: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColleagueList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "list-log-entries": {
         parameters: {
             query?: {
@@ -3717,6 +3859,246 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-deputy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnDeputy"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "choose-deputy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeputyChoice"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "end-deputy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

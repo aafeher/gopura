@@ -38,6 +38,7 @@ const usual: Schemas["Approval"] = {
   lastDay: "2027-06-08",
   createdAt: "2027-03-08T10:00:00Z",
   retired: false,
+  asDeputy: false,
   step: 1,
   steps: 1,
   decisions: [],
@@ -382,6 +383,19 @@ test("a later step shows what was decided before", async ({ page }) => {
   await expect(page.getByText("Step approved", { exact: true })).toBeVisible();
   // The portal hears which step it was, so that nobody decides about the next one by accident.
   expect(decisions).toEqual([{ step: 2, result: "approve" }]);
+});
+
+test("a deputy reads for whom they decide", async ({ page }) => {
+  await pretend(page, {
+    approvals: [
+      { ...usual, inPlaceOf: person(42, "jane", "Jane Doe"), asDeputy: true },
+    ],
+  });
+  await page.goto(`/approvals/${usual.id}`);
+  await expect(
+    page.getByText("You decide for Jane Doe, as a deputy."),
+  ).toBeVisible();
+  await expect(page.getByText("As an administrator")).toBeHidden();
 });
 
 test("somebody else was faster", async ({ page, problems }) => {

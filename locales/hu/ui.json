@@ -189,6 +189,7 @@
       "stepTitle": "Jóváhagyod ezt a lépést? {name}",
       "title": "Jóváhagyod a hozzáférést? {name}"
     },
+    "asDeputy": "Helyettesként döntesz, {name} helyett. A napló mindkettőtöket megnevezi.",
     "asked": "Igénylés ideje",
     "choose": "Válassz egy igénylést a listából, és itt dönthetsz róla.",
     "commentHelp": "Ezt az igénylő is olvassa.",
@@ -272,6 +273,8 @@
       "applicationChanged": "Alkalmazás módosítva",
       "applicationReinstated": "Alkalmazás visszaállítva",
       "applicationRetired": "Alkalmazás kivezetve",
+      "deputyChosen": "Helyettes megadva",
+      "deputyEnded": "Helyettes megszüntetve",
       "managerChanged": "Vezető módosítva",
       "personChanged": "Felhasználó adatai módosítva",
       "personInvited": "Felhasználó meghívva",
@@ -300,6 +303,7 @@
     "entry": "Naplóbejegyzés",
     "field": {
       "approver": "Aki dönt",
+      "deputy": "Helyettes",
       "fields": "Módosult",
       "manager": "Vezető",
       "maxDays": "Időtartam",
@@ -468,6 +472,23 @@
     "title": "Már nem vagy bejelentkezve"
   },
   "settings": {
+    "deputy": {
+      "choose": "Helyettes megadása",
+      "chosen": "Ki dönt helyetted? {name}",
+      "current": "{name} dönthet helyetted. Első nap: {first}, utolsó nap: {last}.",
+      "description": "Amíg távol vagy, valaki más dönthet helyetted az igénylésekről. Közben te is dönthetsz, és a napló mindkettőtöket megnevezi.",
+      "empty": "Nincs találat. Próbáld a név egy részével.",
+      "end": "Helyettes megszüntetése",
+      "failed": "A helyettes nem lett elmentve",
+      "firstDay": "Első nap",
+      "gone": "{name} már nem dolgozik itt, és nem dönthet semmiről. Szüntesd meg, és válassz valaki mást.",
+      "nobody": "Nincs kiválasztva",
+      "person": "Ki dönt helyetted?",
+      "personHelp": "Szólj neki te magad. A portál csak akkor ír neki, ha új igénylés érkezik.",
+      "personMissing": "Válassz valakit, aki itt dolgozik.",
+      "search": "Írj be legalább két betűt a névből",
+      "title": "Helyettes"
+    },
     "description": "A módosítások azonnal érvényesek. Az itt választott téma és nyelv minden eszközödön érvényes lesz. A billentyűzet beállítását ez a böngésző jegyzi meg.",
     "keyboard": {
       "description": "Például G, majd H a kezdőlaphoz. A Ctrl vagy ⌘ billentyűvel induló parancsok mindig működnek.",

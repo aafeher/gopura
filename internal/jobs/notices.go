@@ -11,6 +11,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/mail"
 	"github.com/aafeher/gopura/internal/store"
 )
@@ -24,6 +25,8 @@ type noticeWorker struct {
 	logger  *slog.Logger
 	notices Notices
 	mail    Mail
+	// zone says which day it is for the organization.
+	zone *time.Location
 }
 
 // Work is called by the queue.
@@ -40,7 +43,7 @@ func (w *noticeWorker) Work(ctx context.Context, job *river.Job[store.NoticeJob]
 }
 
 func (w *noticeWorker) tell(ctx context.Context, job store.NoticeJob) error {
-	notice, needed, err := w.notices.Notice(ctx, job)
+	notice, needed, err := w.notices.Notice(ctx, job, access.Today(time.Now(), w.zone))
 	if err != nil || !needed {
 		return err
 	}

@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - Up to five people can decide about a request for a role, one after the other.
+- Whoever is away can choose a deputy in the settings, who decides in their place.
 
 ### Changed
 

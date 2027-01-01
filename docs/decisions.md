@@ -179,3 +179,8 @@ A container could do it on every system, but it would need either the socket of 
 
 A migration cannot be undone, so a failed update needs the database from before it. The encrypted backup cannot serve for that, because its private key is not on the server. A copy of the volume of a stopped database is exact, needs no other tool, and holds the portal and the sign-in engine at the same moment.
 **Consequence:** the time without sign-in grows with the size of the database, and the disk needs room for the copy. Everybody waits outside until the new version is checked, because what happens after the copy is lost on the way back. Jobs that wait in the database survive the stop, so the script does not wait for them. What the new version has done before it was given up, for example an e-mail, happens again. The proxy starts for the last check. If that fails, the old version comes back at once. But an update that was interrupted after this start is never undone without a question.
+
+### D-37 Everybody who is signed in can find colleagues by name
+
+Whoever goes away chooses a deputy, so they have to find that person. An administrator could do it for them, but nobody asks for that on the last day before a holiday.
+**Consequence:** the search needs at least two letters and shows at most ten people with their names and user names, and nothing else. Only people who are here are found. If somebody is away without a deputy, an administrator can decide in their place anyway, so administrators cannot choose deputies for others.

@@ -254,6 +254,9 @@ components:
       properties:
         application:
           $ref: "#/components/schemas/Named"
+        asDeputy:
+          description: The person who asks is the deputy of inPlaceOf today
+          type: boolean
         createdAt:
           format: date-time
           type: string
@@ -270,7 +273,7 @@ components:
           type: string
         inPlaceOf:
           $ref: "#/components/schemas/PersonName"
-          description: Who has to decide. Only there if an administrator would decide in the place of that person.
+          description: Who has to decide. Only there if a deputy or an administrator would decide in the place of that person.
         lastDay:
           format: date
           type: string
@@ -301,6 +304,7 @@ components:
         - lastDay
         - createdAt
         - retired
+        - asDeputy
         - step
         - steps
         - decisions
@@ -493,6 +497,17 @@ components:
       required:
         - clientSecret
       type: object
+    ColleagueList:
+      additionalProperties: false
+      properties:
+        people:
+          description: The first ones, by name
+          items:
+            $ref: "#/components/schemas/PersonName"
+          type: array
+      required:
+        - people
+      type: object
     CurrentSession:
       additionalProperties: false
       properties:
@@ -543,6 +558,49 @@ components:
         - step
         - result
       type: object
+    Deputy:
+      additionalProperties: false
+      properties:
+        active:
+          description: False if the deputy is no longer here, and so decides nothing
+          type: boolean
+        displayName:
+          type: string
+        firstDay:
+          format: date
+          type: string
+        id:
+          type: string
+        lastDay:
+          format: date
+          type: string
+        username:
+          type: string
+      required:
+        - firstDay
+        - lastDay
+        - active
+        - id
+        - displayName
+        - username
+      type: object
+    DeputyChoice:
+      additionalProperties: false
+      properties:
+        deputyId:
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+        firstDay:
+          format: date
+          type: string
+        lastDay:
+          format: date
+          type: string
+      required:
+        - deputyId
+        - firstDay
+        - lastDay
+      type: object
     InputError:
       additionalProperties: false
       properties:
@@ -583,7 +641,9 @@ components:
           enum:
             - approver
             - approverKind
+            - deputy
             - fields
+            - firstDay
             - key
             - lastDay
             - manager
@@ -616,6 +676,8 @@ components:
             - application.secret_renewed
             - application.secret_shown
             - person.changed
+            - person.deputy_chosen
+            - person.deputy_ended
             - person.invited
             - person.invited_again
             - person.left
@@ -666,6 +728,8 @@ components:
             - application.secret_renewed
             - application.secret_shown
             - person.changed
+            - person.deputy_chosen
+            - person.deputy_ended
             - person.invited
             - person.invited_again
             - person.left
@@ -906,6 +970,24 @@ components:
         - name
         - requestable
         - approvers
+      type: object
+    OwnDeputy:
+      additionalProperties: false
+      properties:
+        deputy:
+          $ref: "#/components/schemas/Deputy"
+          description: Missing if there is none, or if the last day is over
+        latestDay:
+          description: The latest last day
+          format: date
+          type: string
+        today:
+          description: The day that it is for the organization, and the earliest first day
+          format: date
+          type: string
+      required:
+        - today
+        - latestDay
       type: object
     PeoplePage:
       additionalProperties: false
@@ -2384,6 +2466,58 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: The roles that the person has now, by application
+  /api/v1/colleagues:
+    get:
+      operationId: find-colleagues
+      parameters:
+        - description: Every word has to be in the name or the user name
+          explode: false
+          in: query
+          name: search
+          required: true
+          schema:
+            description: Every word has to be in the name or the user name
+            maxLength: 100
+            minLength: 2
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColleagueList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: A few people who could be a deputy, by name
   /api/v1/log-entries:
     get:
       operationId: list-log-entries
@@ -3231,6 +3365,155 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Who is signed in
+  /api/v1/session/deputy:
+    delete:
+      operationId: end-deputy
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Decide without a deputy again
+    get:
+      operationId: get-deputy
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnDeputy"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Who decides in the place of the person who is signed in
+    put:
+      operationId: choose-deputy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeputyChoice"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Choose who decides in the own place, instead of an earlier deputy
   /api/v1/session/settings:
     patch:
       operationId: change-settings

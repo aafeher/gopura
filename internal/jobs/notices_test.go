@@ -54,14 +54,14 @@ type fakeNotices struct {
 	needed bool
 }
 
-func (f fakeNotices) Notice(context.Context, store.NoticeJob) (store.Notice, bool, error) {
+func (f fakeNotices) Notice(context.Context, store.NoticeJob, time.Time) (store.Notice, bool, error) {
 	return f.notice, f.needed, nil
 }
 
 func tell(t *testing.T, notices fakeNotices, job store.NoticeJob, sender *fakeMail, attempt int) (string, error) {
 	t.Helper()
 	var log bytes.Buffer
-	w := &noticeWorker{logger: slog.New(slog.NewTextHandler(&log, nil)), notices: notices, mail: sender}
+	w := &noticeWorker{logger: slog.New(slog.NewTextHandler(&log, nil)), notices: notices, mail: sender, zone: time.UTC}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	err := w.Work(ctx, &river.Job[store.NoticeJob]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 84}, Args: job})

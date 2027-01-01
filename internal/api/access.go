@@ -111,7 +111,8 @@ type Approval struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	HeldUntil   string      `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
 	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
-	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if an administrator would decide in the place of that person."`
+	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if a deputy or an administrator would decide in the place of that person."`
+	AsDeputy    bool        `json:"asDeputy" doc:"The person who asks is the deputy of inPlaceOf today"`
 	Progress
 }
 
@@ -217,16 +218,17 @@ func (s *server) registerDecisions() {
 }
 
 func (a *Access) approvals(ctx context.Context, personID string, administrator bool) (*approvalsOutput, error) {
-	waiting, err := a.store.Approvals(ctx, personID, administrator)
+	today := access.Today(a.now(), a.zone)
+	waiting, err := a.store.Approvals(ctx, personID, administrator, today)
 	if err != nil {
 		return nil, err
 	}
-	list := ApprovalList{Today: access.Today(a.now(), a.zone).Format(time.DateOnly), Approvals: make([]Approval, len(waiting))}
+	list := ApprovalList{Today: today.Format(time.DateOnly), Approvals: make([]Approval, len(waiting))}
 	for i, request := range waiting {
 		list.Approvals[i] = Approval{
 			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
-			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), Progress: progressOf(request.AccessRequest),
+			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), AsDeputy: request.AsDeputy, Progress: progressOf(request.AccessRequest),
 		}
 		if request.HeldUntil != nil {
 			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)

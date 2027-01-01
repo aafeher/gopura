@@ -49,7 +49,8 @@ where (sqlc.narg(only)::bigint is null or e.sequence = sqlc.narg(only)::bigint)
   and (sqlc.narg(until)::timestamptz is null or e.at < sqlc.narg(until)::timestamptz)
   and not exists (
     select from names n
-    where (x.id = any(n.people) or p.id = any(n.people) or a.id = any(n.applications) or r.id = any(n.roles)) is not true
+    where (x.id = any(n.people) or p.id = any(n.people) or a.id = any(n.applications) or r.id = any(n.roles)
+      or i.id = any(n.people) or (coalesce(e.after, e.before) ->> 'deputy_id')::uuid = any(n.people)) is not true
   )
 order by e.sequence desc
 limit @most;

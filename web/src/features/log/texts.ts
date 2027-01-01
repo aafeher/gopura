@@ -14,6 +14,8 @@ export function actionText(action: Entry["action"]): string {
     "application.secret_renewed": t("log.action.secretRenewed"),
     "application.secret_shown": t("log.action.secretShown"),
     "person.changed": t("log.action.personChanged"),
+    "person.deputy_chosen": t("log.action.deputyChosen"),
+    "person.deputy_ended": t("log.action.deputyEnded"),
     "person.invited": t("log.action.personInvited"),
     "person.invited_again": t("log.action.personInvitedAgain"),
     "person.left": t("log.action.personLeft"),
@@ -45,7 +47,9 @@ export function fieldText(field: Change["field"]): string {
   const texts: Record<Change["field"], string> = {
     approver: t("log.field.approver"),
     approverKind: t("applications.roles.approver"),
+    deputy: t("log.field.deputy"),
     fields: t("log.field.fields"),
+    firstDay: t("settings.deputy.firstDay"),
     key: t("applications.form.key"),
     lastDay: t("request.lastDay"),
     manager: t("log.field.manager"),
@@ -101,7 +105,7 @@ export function valueText(
   };
   return formatList(
     values.map((value) => {
-      if (field === "lastDay") return formatDay(value);
+      if (field === "firstDay" || field === "lastDay") return formatDay(value);
       if (field === "maxDays")
         return plural("applications.roles.atMost", Number(value));
       return known[field]?.[value] ?? value;

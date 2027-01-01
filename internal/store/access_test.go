@@ -467,7 +467,7 @@ func TestWhoSeesWhatToDecide(t *testing.T) {
 	db, s, jane, john, max, request := asked(t)
 	sees := func(id string, administrator bool) string {
 		t.Helper()
-		approvals, err := s.Approvals(t.Context(), id, administrator)
+		approvals, err := s.Approvals(t.Context(), id, administrator, today)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -558,7 +558,7 @@ func TestNoStepIsPassedOver(t *testing.T) {
 	if err := decide(max, 1, true); !errors.Is(err, access.ErrStepDecided) {
 		t.Errorf("a decision about the step before: %v", err)
 	}
-	if waiting, err := s.Approvals(t.Context(), jane, false); err != nil || len(waiting) != 0 {
+	if waiting, err := s.Approvals(t.Context(), jane, false, today); err != nil || len(waiting) != 0 {
 		t.Errorf("the first one still has to decide: %+v, %v", waiting, err)
 	}
 
@@ -734,7 +734,7 @@ func TestWhoeverHasLeftDecidesNothing(t *testing.T) {
 		if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, by, today, begin); !errors.Is(err, ErrNoRequest) {
 			t.Errorf("%s decides: %v", name, err)
 		}
-		if approvals, err := s.Approvals(t.Context(), by, false); err != nil || len(approvals) != 0 {
+		if approvals, err := s.Approvals(t.Context(), by, false, today); err != nil || len(approvals) != 0 {
 			t.Errorf("%s sees %+v, %v", name, approvals, err)
 		}
 	}
@@ -749,7 +749,7 @@ func TestWhoeverHasLeftDecidesNothing(t *testing.T) {
 	if got := waitsFor(); got != max {
 		t.Errorf("without the manager it waits for %s, want the owner", got)
 	}
-	if approvals, err := s.Approvals(t.Context(), max, false); err != nil || len(approvals) != 1 {
+	if approvals, err := s.Approvals(t.Context(), max, false, today); err != nil || len(approvals) != 1 {
 		t.Errorf("the owner sees %+v, %v", approvals, err)
 	}
 	change(t, db, "update request_step set approver_kind = 'person', approver_id = $1", jane)
@@ -821,7 +821,7 @@ func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
 	db, s, jane, john, max, request := asked(t)
 	needed := func(notice, person string) bool {
 		t.Helper()
-		told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: notice, RequestID: request, PersonID: person})
+		told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: notice, RequestID: request, PersonID: person}, today)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -847,12 +847,12 @@ func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
 		t.Error("told without an address")
 	}
 	change(t, db, "update person set email = 'jane@example.org', locale = 'hu' where id = $1", jane)
-	if told, _, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane}); err != nil || told.Language != "hu" {
+	if told, _, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane}, today); err != nil || told.Language != "hu" {
 		t.Errorf("notice = %+v, %v", told, err)
 	}
 	// The jobs of 0.1.0 do not say which step it is.
 	for step, want := range map[int32]bool{0: true, 1: true, 2: false} {
-		if _, got, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane, Step: step}); err != nil || got != want {
+		if _, got, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane, Step: step}, today); err != nil || got != want {
 			t.Errorf("step %d: told %v, %v, want %v", step, got, err, want)
 		}
 	}
@@ -974,7 +974,7 @@ func TestWhoeverHasARoleCanKeepItForLonger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if waiting, err := s.Approvals(t.Context(), jane, false); err != nil || len(waiting) != 1 || waiting[0].HeldUntil == nil || !waiting[0].HeldUntil.Equal(today.AddDate(0, 0, 30)) {
+	if waiting, err := s.Approvals(t.Context(), jane, false, today); err != nil || len(waiting) != 1 || waiting[0].HeldUntil == nil || !waiting[0].HeldUntil.Equal(today.AddDate(0, 0, 30)) {
 		t.Errorf("approvals = %+v, %v", waiting, err)
 	}
 	if has, err := s.AssignmentsOf(t.Context(), john); err != nil || len(has) != 1 || has[0].ID != first || !has[0].Pending || !has[0].Requestable {
