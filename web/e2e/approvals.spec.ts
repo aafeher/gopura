@@ -424,26 +424,26 @@ test("without anything the pages say so", async ({ page }) => {
   ).toBeVisible();
 });
 
+const views = {
+  home: "/",
+  list: "/approvals",
+  detail: `/approvals/${id(1)}`,
+  "only-reject": `/approvals/${id(2)}`,
+  approve: `/approvals/${id(1)}`,
+  reject: `/approvals/${id(1)}`,
+};
+
 for (const language of ["en", "hu"]) {
   for (const colorScheme of ["dark", "light"] as const) {
-    test(`everything fits and is accessible: ${language}, ${colorScheme}`, async ({
-      page,
-    }) => {
-      test.setTimeout(90_000);
-      await page.emulateMedia({ colorScheme });
-      await page.addInitScript((tag) => {
-        localStorage.setItem("language", tag);
-      }, language);
-      await pretend(page);
-      const views = {
-        home: "/",
-        list: "/approvals",
-        detail: `/approvals/${id(1)}`,
-        "only-reject": `/approvals/${id(2)}`,
-        approve: `/approvals/${id(1)}`,
-        reject: `/approvals/${id(1)}`,
-      };
-      for (const [name, path] of Object.entries(views)) {
+    for (const [name, path] of Object.entries(views))
+      test(`${name} fits and is accessible: ${language}, ${colorScheme}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.addInitScript((tag) => {
+          localStorage.setItem("language", tag);
+        }, language);
+        await pretend(page);
         await page.goto(path);
         await expect(title(page)).toBeVisible();
         await expect(page.locator("main li")).toHaveCount(
@@ -478,7 +478,6 @@ for (const language of ["en", "hu"]) {
           const { violations } = await new AxeBuilder({ page }).analyze();
           expect(violations).toEqual([]);
         }
-      }
-    });
+      });
   }
 }

@@ -980,32 +980,32 @@ test("a form takes over what is newer until somebody types", async ({
   );
 });
 
+const views = {
+  list: "",
+  detail: `/${id(1)}`,
+  secret: `/${id(1)}`,
+  "setting-up": `/${id(4)}`,
+  retired: `/${id(5)}`,
+  retire: `/${id(1)}`,
+  add: "/add",
+  mistakes: "/add",
+  edit: `/${id(1)}/edit`,
+  old: `/${id(4)}/edit`,
+  "add-role": `/${id(1)}/roles/add`,
+  "edit-role": `/${id(1)}/roles/${id(2)}`,
+};
+
 for (const language of ["en", "hu"]) {
   for (const colorScheme of ["dark", "light"] as const) {
-    test(`everything fits and is accessible: ${language}, ${colorScheme}`, async ({
-      page,
-    }) => {
-      test.setTimeout(90_000);
-      await page.emulateMedia({ colorScheme });
-      await page.addInitScript((tag) => {
-        localStorage.setItem("language", tag);
-      }, language);
-      await pretend(page);
-      const views = {
-        list: "",
-        detail: `/${id(1)}`,
-        secret: `/${id(1)}`,
-        "setting-up": `/${id(4)}`,
-        retired: `/${id(5)}`,
-        retire: `/${id(1)}`,
-        add: "/add",
-        mistakes: "/add",
-        edit: `/${id(1)}/edit`,
-        old: `/${id(4)}/edit`,
-        "add-role": `/${id(1)}/roles/add`,
-        "edit-role": `/${id(1)}/roles/${id(2)}`,
-      };
-      for (const [name, path] of Object.entries(views)) {
+    for (const [name, path] of Object.entries(views))
+      test(`${name} fits and is accessible: ${language}, ${colorScheme}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.addInitScript((tag) => {
+          localStorage.setItem("language", tag);
+        }, language);
+        await pretend(page);
         await page.goto(`/applications${path}`);
         await expect(page.locator("[data-title]").last()).toBeVisible();
         await expect(rows(page)).toHaveCount(3);
@@ -1039,7 +1039,6 @@ for (const language of ["en", "hu"]) {
           const { violations } = await new AxeBuilder({ page }).analyze();
           expect(violations).toEqual([]);
         }
-      }
-    });
+      });
   }
 }
