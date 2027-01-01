@@ -539,6 +539,65 @@
     "title": "People",
     "username": "Username"
   },
+  "report": {
+    "allApplications": "All applications",
+    "approvedBy": "Approved by",
+    "auditor": "Auditor",
+    "column": {
+      "application": "Application",
+      "approvals": "Approved by",
+      "confirmedBy": "Last confirmed by",
+      "confirmedOn": "Last confirmed on",
+      "endReason": "Reason of the end",
+      "endedOn": "Ended on",
+      "lastDay": "Last day",
+      "person": "Person",
+      "role": "Role",
+      "since": "Since",
+      "state": "State",
+      "username": "User name"
+    },
+    "compared": "They were compared last on {day}.",
+    "confirmedBy": "Last confirmed by",
+    "controls": {
+      "description": "It shows how access was handled. Whether that is enough is decided by whoever audits it.",
+      "identities": "Identity management: every access belongs to one named person with a user name of their own.",
+      "iso": "ISO/IEC 27001:2022, Annex A {control}",
+      "nis": "Directive (EU) 2022/2555 (NIS2), Article 21(2)(i)",
+      "policies": "Access control policies: who had access to what, with whose approval, and for how long.",
+      "privileged": "Privileged access rights: who could administer the portal, and who had which role in each application.",
+      "rights": "Access rights: since when somebody had access, until when, who confirmed it in a review, and when it ended.",
+      "rules": "Access control: everybody got their access by the same rule, and somebody else approved it.",
+      "title": "What this report is evidence for"
+    },
+    "csv": "Save as CSV",
+    "day": "Day",
+    "decision": "{name}, {day}",
+    "description": "Who had access on a day, who approved it, and when it was last confirmed. Names are the ones of today.",
+    "differences": {
+      "one": "On that day {count} difference between the approved access and the real one was known.",
+      "other": "On that day {count} differences between the approved access and the real one were known."
+    },
+    "ended": "Ended on {day}",
+    "manual": "People set the access up there by hand. The portal knows only what they say.",
+    "neverCompared": "They had not been compared yet.",
+    "noApplications": "There were no applications yet.",
+    "nobody": "Nobody had access.",
+    "notConfirmed": "Not reviewed since the approval",
+    "onDay": "Access on {day}",
+    "only": "Only one application was chosen for this report. It does not show the others.",
+    "portalRoles": "Roles in the portal itself",
+    "print": "Print or save as PDF",
+    "revoked": "Somebody ended it",
+    "since": "Since {day}",
+    "state": {
+      "active": "Active",
+      "ended": "Ended on this day",
+      "left": "Ended, but not taken away yet"
+    },
+    "title": "Access report",
+    "untilNow": "Access on {day}, until now"
+  },
   "request": {
     "choose": "Choose a role from the list to request it here.",
     "empty": "There is nothing to request yet. An administrator has to add an application with its roles first.",

@@ -239,3 +239,13 @@ func Today(now time.Time, zone *time.Location) time.Time {
 	year, month, day := now.In(zone).Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
+
+// DayStart returns the moment at which a day of the calendar begins in a zone.
+func DayStart(day time.Time, zone *time.Location) time.Time {
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, zone)
+	if start.Day() != day.Day() {
+		// In some zones the clock is put forward at midnight. The day then begins at that moment.
+		_, start = start.ZoneBounds()
+	}
+	return start
+}

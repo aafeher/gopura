@@ -11,7 +11,8 @@ type Status =
   | components["schemas"]["AccessRequest"]["status"]
   | components["schemas"]["Assignment"]["status"]
   | components["schemas"]["CheckResult"]["state"]
-  | "held";
+  | "held"
+  | "remains";
 
 /** Where a person, an application, a request, an access or a part of the installation stands. */
 const { status } = defineProps<{ status: Status }>();
@@ -27,6 +28,7 @@ const looks = {
   rejected: { color: "error", icon: "i-lucide-circle-x" },
   cancelled: { color: "neutral", icon: "i-lucide-circle-off" },
   held: { color: "success", icon: "i-lucide-circle-check" },
+  remains: { color: "error", icon: "i-lucide-triangle-alert" },
   settingUp: { color: "warning", icon: "i-lucide-clock" },
   ok: { color: "success", icon: "i-lucide-circle-check" },
   warning: { color: "warning", icon: "i-lucide-triangle-alert" },
@@ -43,6 +45,7 @@ const texts = computed<Record<Status, string>>(() => ({
   rejected: t("access.status.rejected"),
   cancelled: t("access.status.cancelled"),
   held: t("access.status.held"),
+  remains: t("report.state.left"),
   settingUp: t("applications.status.settingUp"),
   ok: t("status.state.ok"),
   warning: t("status.state.warning"),

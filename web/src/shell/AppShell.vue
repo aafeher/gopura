@@ -126,7 +126,7 @@ function toggleTheme(): void {
     </a>
     <nav
       :aria-label="t('navigation.title')"
-      class="fixed inset-x-0 bottom-0 z-10 flex h-14 items-center justify-around border-t border-line bg-rail rail:sticky rail:top-0 rail:h-dvh rail:w-16 rail:shrink-0 rail:flex-col rail:justify-start rail:gap-1 rail:border-t-0 rail:border-e rail:py-3"
+      class="fixed inset-x-0 bottom-0 z-10 flex print:hidden h-14 items-center justify-around border-t border-line bg-rail rail:sticky rail:top-0 rail:h-dvh rail:w-16 rail:shrink-0 rail:flex-col rail:justify-start rail:gap-1 rail:border-t-0 rail:border-e rail:py-3"
     >
       <UIcon
         name="i-lucide-key-round"
@@ -172,8 +172,8 @@ function toggleTheme(): void {
         @sign-out="leave"
       />
     </nav>
-    <div class="min-w-0 flex-1 pb-14 rail:pb-0">
-      <div role="status">
+    <div class="min-w-0 flex-1 pb-14 rail:pb-0 print:pb-0">
+      <div role="status" class="print:hidden">
         <p
           v-if="connectionLost"
           class="flex items-center gap-2 border-b border-line bg-surface px-4 py-2 text-warning rail:px-8"
@@ -212,7 +212,7 @@ function toggleTheme(): void {
       <main
         id="content"
         tabindex="-1"
-        class="mx-auto max-w-7xl p-4 outline-none rail:p-8"
+        class="mx-auto max-w-7xl p-4 outline-none rail:p-8 print:p-0"
       >
         <NotAllowedPage v-if="route.meta.administrator && !isAdministrator()" />
         <RouterView v-else />

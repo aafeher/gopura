@@ -75,6 +75,14 @@ const all = [
     inMenu: true,
   },
   {
+    name: "report",
+    title: () => t("report.title"),
+    icon: "i-lucide-file-check",
+    keys: undefined,
+    administrator: true,
+    inMenu: true,
+  },
+  {
     name: "status",
     title: () => t("status.title"),
     icon: "i-lucide-activity",

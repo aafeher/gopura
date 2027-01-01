@@ -111,6 +111,7 @@ func (s *server) registerAll() {
 	s.registerReviews()
 	s.registerDrift()
 	s.registerTasks()
+	s.registerReport()
 }
 
 func newServer(logger *slog.Logger, identify identify) *server {

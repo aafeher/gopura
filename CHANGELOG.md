@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The owner of an application confirms every 3, 6 or 12 months who still needs their access. What nobody confirms within three weeks ends. Applications that exist already have no schedule: set it in the settings of each one. Administrators can also begin a review at any time.
 - Once a day the portal compares the approved access with the one that people really have in the sign-in engine. Administrators get a message about what differs, and decide on the page "Status" what should happen.
 - Applications without OpenID Connect. After an approval, and when access ends, their owner gets a task to do by hand, and says when it is done.
+- A report for auditors: who had access on any past day, who approved it, and when it was last confirmed. It can be saved as CSV and, with the print dialog of the browser, as PDF.
 
 ### Changed
 
