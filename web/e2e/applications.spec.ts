@@ -30,7 +30,11 @@ const failure = (status: number, code: string) => ({
 });
 
 /** What a role has as long as nobody says something else. */
-const usual = { requestable: true, approvers: [{ kind: "manager" }] };
+const usual = {
+  requestable: true,
+  critical: false,
+  approvers: [{ kind: "manager" }],
+};
 
 /** Adds an application through the API, and waits until its page is there. */
 async function added(page: Page, baseURL: string | undefined) {
@@ -218,6 +222,7 @@ const applications: Details[] = [
         name: texts("Reader", "Olvasó"),
         description: texts("Reads every page.", "Minden oldalt olvashat."),
         requestable: true,
+        critical: false,
         maxDays: 365,
         approvers: [{ kind: "application_owner" }],
       },
@@ -227,6 +232,7 @@ const applications: Details[] = [
         name: texts("Administrator", "Adminisztrátor"),
         description: {},
         requestable: false,
+        critical: true,
         maxDays: 30,
         approvers: [
           { kind: "manager" },
@@ -753,10 +759,12 @@ test("an administrator says who decides about a role, and for how long it lasts"
   await page.getByRole("option", { name: "Béla Kiss" }).first().click();
   await field(page, "Longest time in days").fill(" 90 ");
   await page.getByRole("switch", { name: /People can request/ }).click();
+  await page.getByRole("switch", { name: "Critical role" }).click();
   await button(page, "Save").click();
   await expect(role).toContainText("Béla Kiss decides about requests");
   await expect(role).toContainText("For at most 90 days");
   await expect(role).toContainText("Cannot be requested");
+  await expect(role).toContainText("approval needs a fresh sign-in");
   await expect(
     page.getByRole("listitem").filter({ hasText: "editor" }),
   ).not.toContainText("90");
@@ -774,6 +782,7 @@ test("an administrator says who decides about a role, and for how long it lasts"
     name: { en: "Reader" },
     description: {},
     requestable: false,
+    critical: true,
     approvers: [{ kind: "application_owner" }],
     version: expect.any(String) as unknown,
   });

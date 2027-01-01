@@ -128,6 +128,7 @@ test("an access is reviewed, and removed", async ({ browser, baseURL }) => {
           key: "member",
           name: { en: "Member" },
           requestable: true,
+          critical: false,
           approvers: [{ kind: "application_owner" }],
         },
       ],

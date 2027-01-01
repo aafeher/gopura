@@ -173,6 +173,7 @@ test("somebody asks for a role, and has it when it is approved", async ({
           key: "reader",
           name: { en: "Reader" },
           requestable: true,
+          critical: false,
           approvers: [{ kind: "manager" }],
         },
       ],

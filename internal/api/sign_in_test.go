@@ -46,9 +46,13 @@ func (e *fakeEngine) limited(ctx context.Context) {
 	}
 }
 
-func (e *fakeEngine) BeginSignIn(ctx context.Context, language string, task keycloak.Task) (string, keycloak.Attempt, error) {
+func (e *fakeEngine) BeginSignIn(ctx context.Context, language string, task keycloak.Task, again bool) (string, keycloak.Attempt, error) {
 	e.limited(ctx)
-	return "https://gopura.test/sign-in-page" + language + string(task), keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret", Task: task}, e.failure
+	page := "https://gopura.test/sign-in-page" + language + string(task)
+	if again {
+		page += "again"
+	}
+	return page, keycloak.Attempt{State: "right", Nonce: "nonce-secret", Verifier: "verifier-secret", Task: task, Again: again}, e.failure
 }
 
 func (e *fakeEngine) FinishSignIn(ctx context.Context, answer keycloak.Answer, attempt keycloak.Attempt) (keycloak.SignedIn, error) {
@@ -409,6 +413,28 @@ func TestTheSignInPageLearnsTheLanguage(t *testing.T) {
 	}
 	p.wantRedirect(p.send(http.MethodGet, "/sign-in?language=hu", ""), "https://gopura.test/sign-in-pagehu")
 	p.wantRedirect(p.send(http.MethodGet, strings.Replace(goodAnswer, "state=right", "state=wrong", 1), ""), "/api/v1/sign-in?language=hu")
+}
+
+func TestSomebodyCanSignInAgain(t *testing.T) {
+	p := newPortal(t)
+	p.signIn()
+	earlier := p.cookies[sessionCookie]
+	p.wantRedirect(p.send(http.MethodGet, "/sign-in?again=true", ""), "https://gopura.test/sign-in-pageagain")
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer, ""), "/")
+	p.wantSignedIn("after the second time", true)
+	if p.cookies[sessionCookie] == earlier {
+		t.Error("the session is still the earlier one")
+	}
+	// Another tab was faster. The earlier session is still there, but it is not what was asked for.
+	p.send(http.MethodGet, "/sign-in?again=true&language=hu", "")
+	other := strings.Replace(goodAnswer, "state=right", "state=wrong", 1)
+	p.wantRedirect(p.send(http.MethodGet, other, ""), "/api/v1/sign-in?again=true&language=hu")
+	p.engine.signIn = errors.New("no")
+	p.wantRedirect(p.send(http.MethodGet, goodAnswer, ""), "/sign-in-failed?reason=failed&again=true")
+	p.engine.signIn = nil
+	p.cookies = map[string]string{}
+	p.send(http.MethodGet, "/sign-in?again=true&language=hu", "")
+	p.wantRedirect(p.send(http.MethodGet, other, ""), "/api/v1/sign-in?again=true&language=hu")
 }
 
 func TestATaskLeadsBackToTheSettings(t *testing.T) {

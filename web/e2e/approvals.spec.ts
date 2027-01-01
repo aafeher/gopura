@@ -47,6 +47,7 @@ const usual: Schemas["Approval"] = {
   createdAt: "2027-03-08T10:00:00Z",
   retired: false,
   excludedBy: [],
+  signInAgain: false,
   step: 1,
   steps: 1,
   decisions: [],
@@ -145,6 +146,7 @@ test("an administrator decides, and the person has the role", async ({
           key: "member",
           name: { en: "Member" },
           requestable: true,
+          critical: false,
           approvers: [{ kind: "application_owner" }],
         },
       ],
@@ -518,6 +520,60 @@ test("without anything the pages say so", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a critical role is approved only after a fresh sign-in", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/status of 403/);
+  const asked: string[] = [];
+  let fresh = false;
+  await page.route("**/api/v1/sign-in?*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("again") ?? "");
+    fresh = true;
+    return route.fulfill({ status: 303, headers: { Location: "/" } });
+  });
+  const decisions = await pretend(page);
+  await page.route("**/api/v1/approvals", (route) =>
+    route.fulfill({
+      json: { today, approvals: [{ ...usual, signInAgain: !fresh }] },
+    }),
+  );
+  await page.goto(`/approvals/${id(1)}`);
+  await expect(page.getByText("This role is critical.")).toBeVisible();
+  await expect(button(page, "Approve")).toHaveCount(0);
+  await button(page, "Reject").click();
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page, "Sign in again").click();
+
+  // Back on the same page.
+  await expect(button(page, "Approve")).toBeVisible();
+  await expect(page).toHaveURL(`/approvals/${id(1)}`);
+  await expect(page.getByText("This role is critical.")).toHaveCount(0);
+  expect(asked).toEqual(["true"]);
+
+  // The page was open for too long. The dialog says so, and leads there too.
+  await page.route("**/api/v1/access-requests/*/decision", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/problem+json",
+      json: { status: 403, title: "", code: "session.not_fresh" },
+    }),
+  );
+  await button(page, "Approve").click();
+  await dialog(page).getByRole("textbox").fill("For the audit");
+  await dialog(page).getByRole("button", { name: "Approve" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "You signed in more than 5 minutes ago",
+  );
+  await dialog(page).getByRole("button", { name: "Sign in again" }).click();
+  await expect.poll(() => asked).toEqual(["true", "true"]);
+  // What was typed is still there.
+  await button(page, "Approve").click();
+  await expect(dialog(page).getByRole("textbox")).toHaveValue("For the audit");
+  expect(decisions).toEqual([]);
+});
+
 const views = {
   home: "/",
   list: "/approvals",
@@ -525,6 +581,7 @@ const views = {
   "only-reject": `/approvals/${id(2)}`,
   approve: `/approvals/${id(1)}`,
   reject: `/approvals/${id(1)}`,
+  critical: `/approvals/${id(1)}`,
 };
 
 for (const language of ["en", "hu"]) {
@@ -537,7 +594,11 @@ for (const language of ["en", "hu"]) {
         await page.addInitScript((tag) => {
           localStorage.setItem("language", tag);
         }, language);
-        await pretend(page);
+        await pretend(page, {
+          ...(name === "critical" && {
+            approvals: [{ ...usual, signInAgain: true }, ...approvals.slice(1)],
+          }),
+        });
         await page.goto(path);
         await expect(title(page)).toBeVisible();
         await expect(page.locator("main ul > li")).toHaveCount(

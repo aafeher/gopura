@@ -56,6 +56,7 @@ const (
 	codeServerFailed       Code = "server.failed"
 	codeOtherPerson        Code = "session.other_person"
 	codeTaskClosed         Code = "task.closed"
+	codeNotFresh           Code = "session.not_fresh"
 	codeSessionMissing     Code = "session.missing"
 )
 
@@ -105,6 +106,7 @@ var codes = []struct {
 	{codeTooMany, http.StatusTooManyRequests},
 	{codeUnsupportedType, http.StatusUnsupportedMediaType},
 	{codeServerFailed, http.StatusInternalServerError},
+	{codeNotFresh, http.StatusForbidden},
 	{codeSessionMissing, http.StatusUnauthorized},
 	{codeEngineMissing, http.StatusServiceUnavailable},
 }

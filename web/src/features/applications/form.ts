@@ -49,6 +49,7 @@ export interface RoleValues {
   /** As it was typed. Empty means no limit. */
   maxDays: string;
   requestable: boolean;
+  critical: boolean;
 }
 
 export const newSettings = (): Settings => ({
@@ -73,6 +74,7 @@ export const newRole = (): RoleValues => ({
   steps: [newStep()],
   maxDays: "",
   requestable: true,
+  critical: false,
 });
 export const roleValuesOf = (role: Role): RoleValues => ({
   key: role.key,
@@ -81,6 +83,7 @@ export const roleValuesOf = (role: Role): RoleValues => ({
   steps: role.approvers.map(({ kind, person }) => ({ kind, person })),
   maxDays: role.maxDays === undefined ? "" : String(role.maxDays),
   requestable: role.requestable,
+  critical: role.critical,
 });
 
 export const settingsOf = (application: Details): Settings => ({
@@ -141,6 +144,7 @@ export const roleSettingsBody = (role: RoleValues) => ({
   })),
   ...(role.maxDays.trim() && { maxDays: Number(role.maxDays) }),
   requestable: role.requestable,
+  critical: role.critical,
 });
 export const roleBody = (role: RoleValues) => ({
   key: role.key.trim(),

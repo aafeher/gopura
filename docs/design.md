@@ -111,6 +111,7 @@ Every view has all of these: loading (skeleton in the final layout), empty (what
 | `Ctrl Enter` / `⌘ Enter`         | Submit the form                                                                   |
 
 - Shortcuts are shown in tooltips and in the palette.
+- If a critical role needs a new sign-in first, `A` leads there, like the button in its place.
 - Single-key shortcuts never fire while typing, and can be switched off in the settings (WCAG 2.1.4).
 - They follow the letter printed on the key. Greek and Cyrillic keys count by their position.
 - They must not collide with the browser or with screen readers.

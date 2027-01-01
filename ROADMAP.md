@@ -69,7 +69,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 - [x] **M3.5 Drift.** Daily comparison of approved and real access. Reports by default, people decide.
 - [x] **M3.6 Manual tasks** for applications without OIDC or SAML.
 - [x] **M3.7 Audit report.** Access at any past date, export as CSV and PDF, mapped to ISO/IEC 27001 Annex A (5.15, 5.16, 5.18, 8.2) and NIS2 Article 21(2)(i).
-- [ ] **M3.8 Fresh sign-in** required before approving a critical role.
+- [x] **M3.8 Fresh sign-in** required before approving a critical role.
 - [ ] **M3.9 Auditors.** An administrator gives and ends the role. It reads the log and the reports, and changes nothing.
 
 **Done when** an auditor account can answer, without help: who had access to application X on a given day, who approved it, and when it was last confirmed.

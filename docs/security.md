@@ -4,21 +4,22 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 
 ## Threats
 
-| Threat                                      | Main protection                                                                                                  |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Stolen password                             | Passkey or second factor, brute force protection. No password that a person chose ever reaches the portal        |
-| Stolen session cookie                       | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
-| Approving one's own access                  | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested                 |
-| Somebody grants access directly in Keycloak | Admin console closed from outside, [daily drift check](data-model.md#control) that tells every administrator     |
-| Administrator covers tracks                 | Insert-only table, hash chain, signed checkpoints sent to the log stream                                         |
-| Stolen backup or database copy              | Secrets encrypted with a key that is not in the database, encrypted backups                                      |
-| Cross-site scripting or request forgery     | Strict content security policy, no HTML from data, origin check on every change                                  |
-| Tampered release or dependency              | Signed tags and images, pinned versions, provenance                                                              |
+| Threat                                      | Main protection                                                                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Stolen password                             | Passkey or second factor, brute force protection. No password that a person chose ever reaches the portal            |
+| Stolen session cookie                       | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in to approve a critical role |
+| Approving one's own access                  | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested                     |
+| Somebody grants access directly in Keycloak | Admin console closed from outside, [daily drift check](data-model.md#control) that tells every administrator         |
+| Administrator covers tracks                 | Insert-only table, hash chain, signed checkpoints sent to the log stream                                             |
+| Stolen backup or database copy              | Secrets encrypted with a key that is not in the database, encrypted backups                                          |
+| Cross-site scripting or request forgery     | Strict content security policy, no HTML from data, origin check on every change                                      |
+| Tampered release or dependency              | Signed tags and images, pinned versions, provenance                                                                  |
 
 ## Sign-in and sessions
 
 - **OIDC authorization code flow with PKCE (S256).** `state`, `nonce` and issuer are always checked. Redirect addresses match exactly. What the portal must remember until the answer waits in an encrypted cookie for one hour, so only the browser that asked can use the answer.
 - **No password form in the portal.** Password change and second factor setup open the sign-in engine and return. If the last sign-in is older than 5 minutes, the engine first asks for the password and the code, or a passkey, again.
+- **Critical roles need a fresh sign-in.** An administrator can mark a role as critical. Whoever approves a request for it, in any step, must have proved who they are within the last 5 minutes. Otherwise the portal refuses, and the interface leads to the sign-in engine, which asks for the password and the code, or a passkey, again. To choose a deputy needs the same, whatever the roles are: otherwise a stolen session could hand the decisions to somebody with a fresh sign-in of their own. A rejection, the confirmation in a review and the end of an access need none, because they give nobody anything new. An administrator can also take the mark away, which the log shows. So the rule helps against a stolen session of somebody who decides, but not fully against that of an administrator.
 - **Portal and service accounts prove themselves with a signed token** (`private_key_jwt`), not with a shared secret. At the very first start the portal uses a temporary access once, tries its own account, and removes the temporary one.
 - **Passwords** have 12 to 128 characters and are neither the user name nor the e-mail address. No rules about kinds of characters. After 10 mistakes every further one makes the pause a minute longer, up to 15 minutes. Nobody is locked out for good.
 - **The first administrator** gets a random start password of 96 bits from `setup.sh`, which the portal passes on to the sign-in engine. It is the only password that the portal ever holds, and it only leads to a second factor and a new password. See [operations](operations.md#the-first-administrator).

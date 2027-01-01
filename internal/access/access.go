@@ -25,6 +25,8 @@ var (
 	ErrStepDecided = errors.New("somebody has decided about this step already")
 	// ErrNotApprover means that somebody else decides.
 	ErrNotApprover = errors.New("somebody else decides about this request")
+	// ErrNotFresh means that the role is critical, and that the last sign-in is too long ago to approve it.
+	ErrNotFresh = errors.New("the last sign-in is too long ago for a critical role")
 )
 
 // Who decides about a request for a role.
@@ -174,6 +176,16 @@ func (r Review) LastDayAfterWarning(today time.Time) time.Time {
 		return earliest
 	}
 	return r.LastDay
+}
+
+// FreshFor is how long after a sign-in somebody can approve a request for a critical role, or choose a deputy, who could.
+const FreshFor = 5 * time.Minute
+
+// Fresh says whether somebody has proved who they are a moment ago. A time in the future comes from a clock that was wrong.
+// The clock of the sign-in engine may only be a little ahead.
+func Fresh(signedInAt, now time.Time) bool {
+	age := now.Sub(signedInAt)
+	return age <= FreshFor && age >= -time.Minute
 }
 
 // Wish is a new request, before it is accepted.

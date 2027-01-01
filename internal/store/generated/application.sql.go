@@ -74,8 +74,8 @@ func (q *Queries) AddApprovalStep(ctx context.Context, arg AddApprovalStepParams
 }
 
 const addRole = `-- name: AddRole :one
-insert into role (application_id, key, name, description, requestable, max_days, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $7)
+insert into role (application_id, key, name, description, requestable, max_days, critical, created_at, updated_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 returning id
 `
 
@@ -86,6 +86,7 @@ type AddRoleParams struct {
 	Description   map[string]string
 	Requestable   bool
 	MaxDays       *int32
+	Critical      bool
 	Now           time.Time
 }
 
@@ -97,6 +98,7 @@ func (q *Queries) AddRole(ctx context.Context, arg AddRoleParams) (string, error
 		arg.Description,
 		arg.Requestable,
 		arg.MaxDays,
+		arg.Critical,
 		arg.Now,
 	)
 	var id string
@@ -335,9 +337,9 @@ func (q *Queries) EditApplication(ctx context.Context, arg EditApplicationParams
 }
 
 const editRole = `-- name: EditRole :exec
-update role set name = $1, description = $2, requestable = $3, max_days = $4,
-  updated_at = greatest($5, updated_at + interval '1 microsecond')
-where id = $6
+update role set name = $1, description = $2, requestable = $3, max_days = $4, critical = $5,
+  updated_at = greatest($6, updated_at + interval '1 microsecond')
+where id = $7
 `
 
 type EditRoleParams struct {
@@ -345,6 +347,7 @@ type EditRoleParams struct {
 	Description map[string]string
 	Requestable bool
 	MaxDays     *int32
+	Critical    bool
 	Now         time.Time
 	ID          string
 }
@@ -355,6 +358,7 @@ func (q *Queries) EditRole(ctx context.Context, arg EditRoleParams) error {
 		arg.Description,
 		arg.Requestable,
 		arg.MaxDays,
+		arg.Critical,
 		arg.Now,
 		arg.ID,
 	)
@@ -453,7 +457,7 @@ func (q *Queries) NoteGroup(ctx context.Context, arg NoteGroupParams) error {
 }
 
 const roleOfApplication = `-- name: RoleOfApplication :one
-select r.name, r.description, r.requestable, r.max_days
+select r.name, r.description, r.requestable, r.max_days, r.critical
 from role r
 where r.id = $1 and r.application_id = $2
 `
@@ -468,6 +472,7 @@ type RoleOfApplicationRow struct {
 	Description map[string]string
 	Requestable bool
 	MaxDays     *int32
+	Critical    bool
 }
 
 func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationParams) (RoleOfApplicationRow, error) {
@@ -478,12 +483,13 @@ func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationPa
 		&i.Description,
 		&i.Requestable,
 		&i.MaxDays,
+		&i.Critical,
 	)
 	return i, err
 }
 
 const rolesOfApplication = `-- name: RolesOfApplication :many
-select r.id, r.key, r.name, r.description, r.requestable, r.max_days
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days, r.critical
 from role r
 where r.application_id = $1
 order by r.id
@@ -496,6 +502,7 @@ type RolesOfApplicationRow struct {
 	Description map[string]string
 	Requestable bool
 	MaxDays     *int32
+	Critical    bool
 }
 
 // In the order in which they were added.
@@ -515,6 +522,7 @@ func (q *Queries) RolesOfApplication(ctx context.Context, applicationID string) 
 			&i.Description,
 			&i.Requestable,
 			&i.MaxDays,
+			&i.Critical,
 		); err != nil {
 			return nil, err
 		}

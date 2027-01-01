@@ -54,6 +54,7 @@
   },
   "session": {
     "missing": "You are not signed in. Sign in to continue.",
+    "not_fresh": "You signed in more than 5 minutes ago. This needs a new sign-in.",
     "other_person": "Somebody else has signed in with this browser in the meantime. Reload the page."
   },
   "sign_in": {

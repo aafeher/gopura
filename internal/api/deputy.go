@@ -22,9 +22,11 @@ type Deputy struct {
 
 // OwnDeputy is exported for the same reason.
 type OwnDeputy struct {
-	Today     string  `json:"today" format:"date" doc:"The day that it is for the organization, and the earliest first day"`
-	LatestDay string  `json:"latestDay" format:"date" doc:"The latest last day"`
-	Deputy    *Deputy `json:"deputy,omitempty" doc:"Missing if there is none, or if the last day is over"`
+	Today     string `json:"today" format:"date" doc:"The day that it is for the organization, and the earliest first day"`
+	LatestDay string `json:"latestDay" format:"date" doc:"The latest last day"`
+	// Otherwise whoever has stolen a session could make themselves the deputy, and approve with a fresh sign-in of their own.
+	SignInAgain bool    `json:"signInAgain" doc:"Whether a new deputy can be chosen only after a new sign-in, because the last one is too long ago"`
+	Deputy      *Deputy `json:"deputy,omitempty" doc:"Missing if there is none, or if the last day is over"`
 }
 
 // DeputyChoice is exported for the same reason.
@@ -53,13 +55,13 @@ func (s *server) registerDeputies() {
 		id: "get-deputy", method: http.MethodGet, path: "/session/deputy", summary: "Who decides in the place of the person who is signed in",
 		permission: permissionSignedIn,
 	}, func(ctx context.Context, _ *struct{}) (*ownDeputyOutput, error) {
-		return s.access.deputy(ctx, currentSession(ctx).personID)
+		return s.access.deputy(ctx, currentSession(ctx))
 	})
 	register(s, operation{
-		id: "choose-deputy", method: http.MethodPut, path: "/session/deputy", summary: "Choose who decides in the own place, instead of an earlier deputy",
+		id: "choose-deputy", method: http.MethodPut, path: "/session/deputy", summary: "Choose who decides in the own place, instead of an earlier deputy. Needs a fresh sign-in.",
 		permission: permissionSignedIn, status: http.StatusNoContent,
 	}, func(ctx context.Context, input *deputyInput) (*struct{}, error) {
-		return nil, s.access.chooseDeputy(ctx, currentSession(ctx).personID, input.Body)
+		return nil, s.access.chooseDeputy(ctx, currentSession(ctx), input.Body)
 	})
 	register(s, operation{
 		id: "end-deputy", method: http.MethodDelete, path: "/session/deputy", summary: "Decide without a deputy again",
@@ -79,10 +81,11 @@ func (s *server) registerDeputies() {
 // latestDeputy is the last day that a deputy can have. Without an end somebody would stay one because nobody thinks of it.
 func latestDeputy(today time.Time) time.Time { return today.AddDate(1, 0, 0) }
 
-func (a *Access) deputy(ctx context.Context, personID string) (*ownDeputyOutput, error) {
-	today := access.Today(a.now(), a.zone)
-	own := OwnDeputy{Today: today.Format(time.DateOnly), LatestDay: latestDeputy(today).Format(time.DateOnly)}
-	deputy, err := a.store.DeputyOf(ctx, personID, today)
+func (a *Access) deputy(ctx context.Context, session *session) (*ownDeputyOutput, error) {
+	now := a.now()
+	today := access.Today(now, a.zone)
+	own := OwnDeputy{Today: today.Format(time.DateOnly), LatestDay: latestDeputy(today).Format(time.DateOnly), SignInAgain: !access.Fresh(session.signedInAt, now)}
+	deputy, err := a.store.DeputyOf(ctx, session.personID, today)
 	if err != nil {
 		return nil, err
 	}
@@ -95,11 +98,11 @@ func (a *Access) deputy(ctx context.Context, personID string) (*ownDeputyOutput,
 	return &ownDeputyOutput{Body: own}, nil
 }
 
-func (a *Access) chooseDeputy(ctx context.Context, personID string, wanted DeputyChoice) error {
+func (a *Access) chooseDeputy(ctx context.Context, session *session, wanted DeputyChoice) error {
 	now := a.now()
 	today := access.Today(now, a.zone)
 	var wrong []string
-	if wanted.DeputyID == personID {
+	if wanted.DeputyID == session.personID {
 		wrong = append(wrong, "body.deputyId")
 	}
 	firstDay, err := time.Parse(time.DateOnly, wanted.FirstDay)
@@ -113,7 +116,10 @@ func (a *Access) chooseDeputy(ctx context.Context, personID string, wanted Deput
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	err = a.store.SetDeputy(ctx, personID, wanted.DeputyID, firstDay, lastDay, today, now)
+	if !access.Fresh(session.signedInAt, now) {
+		return fail(codeNotFresh)
+	}
+	err = a.store.SetDeputy(ctx, session.personID, wanted.DeputyID, firstDay, lastDay, today, now)
 	if errors.Is(err, store.ErrNoDeputy) {
 		return invalid("body.deputyId")
 	}

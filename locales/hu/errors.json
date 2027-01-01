@@ -54,6 +54,7 @@
   },
   "session": {
     "missing": "Nem vagy bejelentkezve. A folytatáshoz jelentkezz be.",
+    "not_fresh": "Több mint 5 perce jelentkeztél be. Ehhez jelentkezz be újra.",
     "other_person": "Közben valaki más jelentkezett be ebben a böngészőben. Töltsd újra az oldalt."
   },
   "sign_in": {

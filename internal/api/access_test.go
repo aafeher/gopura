@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/aafeher/gopura/internal/access"
 
 	"github.com/aafeher/gopura/internal/store"
 )
@@ -165,6 +168,39 @@ func TestNobodyDecidesWithoutASession(t *testing.T) {
 	p := newPortal(t)
 	for _, call := range [][3]string{{http.MethodGet, "/approvals", ""}, {http.MethodGet, "/assignments", ""}, {http.MethodPost, nobodysRequest, `{"step":1,"result":"approve"}`}} {
 		wantProblem(t, p.send(call[0], call[1], call[2], "Content-Type", "application/json"), 401, codeSessionMissing)
+	}
+}
+
+func TestACriticalRoleNeedsAFreshSignIn(t *testing.T) {
+	p, roles := employed(t)
+	made := answered[AccessRequest](p, http.MethodPost, "/access-requests", wish(roles[0], "Work", "2027-01-31"), 201)
+	path := "/access-requests/" + made.ID + "/decision"
+	p.execute("update person set manager_id = null")
+	p.execute("update person set manager_id = jane.id from person jane where person.username = 'max' and jane.username = 'jane'")
+	p.execute("update access_request set requester_id = p.id, subject_id = p.id from person p where p.username = 'max'")
+	needed := func() bool {
+		t.Helper()
+		waiting := answered[ApprovalList](p, http.MethodGet, "/approvals", "", 200).Approvals
+		if len(waiting) != 1 {
+			t.Fatalf("approvals = %+v", waiting)
+		}
+		return waiting[0].SignInAgain
+	}
+	p.now = began.Add(access.FreshFor + time.Second)
+	if needed() {
+		t.Error("a usual role needs a fresh sign-in")
+	}
+	p.execute("update role set critical = true")
+	if !needed() {
+		t.Error("nobody says that a fresh sign-in is needed")
+	}
+	wantProblem(t, p.send(http.MethodPost, path, `{"step":1,"result":"approve"}`, "Content-Type", "application/json"), 403, codeNotFresh)
+	p.now = began.Add(access.FreshFor)
+	if needed() {
+		t.Error("a fresh sign-in is not enough")
+	}
+	if response := p.send(http.MethodPost, path, `{"step":1,"result":"approve"}`, "Content-Type", "application/json"); response.Code != 204 {
+		t.Errorf("approve: %d %s", response.Code, response.Body)
 	}
 }
 

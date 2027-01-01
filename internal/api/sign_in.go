@@ -35,6 +35,7 @@ type redirect struct {
 type beginInput struct {
 	Language string `query:"language" pattern:"^[A-Za-z0-9-]*$" maxLength:"35" doc:"Language of the sign-in page. Without it the browser decides."`
 	Task     string `query:"task" enum:"password,authenticator,passkey" doc:"What to change on the way. Without it the person only signs in."`
+	Again    bool   `query:"again" doc:"Ask for the password and the second factor, or the passkey, even if the person is signed in"`
 }
 
 // answerInput takes the parameters of the engine. The others are ignored, because a new release can add some.
@@ -83,23 +84,28 @@ func (s *server) registerSignIn() {
 }
 
 // failedSignIn leads to the page for a failure. Somebody with a task is signed in already, and returns to the settings.
-func failedSignIn(reason string, task keycloak.Task, outcome keycloak.Outcome) *redirect {
-	if task != "" {
-		return &redirect{Location: pageAfter(task, outcome)}
+func failedSignIn(reason string, begun keycloak.Attempt, outcome keycloak.Outcome) *redirect {
+	if begun.Task != "" {
+		return &redirect{Location: pageAfter(begun.Task, outcome)}
 	}
-	return &redirect{Location: failedPage + "?reason=" + reason}
+	page := failedPage + "?reason=" + reason
+	if begun.Again {
+		page += "&again=true" // The next try has to ask for everything too.
+	}
+	return &redirect{Location: page}
 }
 
 func (s *server) beginSignIn(ctx context.Context, input *beginInput) (*redirect, error) {
+	wanted := keycloak.Attempt{Task: keycloak.Task(input.Task), Again: input.Again}
 	if busy(ctx) {
-		return failedSignIn(reasonBusy, keycloak.Task(input.Task), keycloak.OutcomeFailed), nil
+		return failedSignIn(reasonBusy, wanted, keycloak.OutcomeFailed), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
-	address, begun, err := s.sessions.engine.BeginSignIn(ctx, input.Language, keycloak.Task(input.Task))
+	address, begun, err := s.sessions.engine.BeginSignIn(ctx, input.Language, keycloak.Task(input.Task), input.Again)
 	if err != nil {
 		s.logger.Warn("nobody can sign in", "error", err)
-		return failedSignIn(reasonUnavailable, keycloak.Task(input.Task), keycloak.OutcomeFailed), nil
+		return failedSignIn(reasonUnavailable, wanted, keycloak.OutcomeFailed), nil
 	}
 	remembered, err := s.sessions.remember(begun, input.Language)
 	if err != nil {
@@ -124,12 +130,12 @@ func pageAfter(task keycloak.Task, outcome keycloak.Outcome) string {
 func (s *server) finishSignIn(ctx context.Context, input *answerInput) (*redirect, error) {
 	if busy(ctx) {
 		// The engine may have changed something already.
-		return failedSignIn(reasonBusy, s.sessions.recall(input.Attempt).Task, keycloak.OutcomeUnknown), nil
+		return failedSignIn(reasonBusy, s.sessions.recall(input.Attempt).Attempt, keycloak.OutcomeUnknown), nil
 	}
 	next, err := s.signInWith(ctx, input)
 	if err != nil {
 		s.logger.Error("a sign-in failed", "error", err)
-		return failedSignIn(reasonFailed, s.sessions.recall(input.Attempt).Task, keycloak.OutcomeUnknown), nil
+		return failedSignIn(reasonFailed, s.sessions.recall(input.Attempt).Attempt, keycloak.OutcomeUnknown), nil
 	}
 	return next, nil
 }
@@ -147,24 +153,28 @@ func (s *server) signInWith(ctx context.Context, input *answerInput) (*redirect,
 		if err != nil {
 			return nil, err
 		}
-		if current != nil {
+		// Whoever had to prove who they are again has a session all the time, and has not done it yet.
+		if current != nil && !begun.Again {
 			// Or of an earlier task, while the browser remembers only the last one.
 			return &redirect{Location: pageAfter(begun.Task, keycloak.OutcomeUnknown)}, nil
 		}
 		if begun.State != "" && begun.State != input.State {
 			// Another tab has begun a sign-in since then, and the browser remembers only the last one. Once more: the
-			// engine knows the person by now, and does not ask again.
+			// engine knows the person by now, and asks again only if it has to.
 			again := url.Values{"language": {begun.Language}}
 			if begun.Task != "" {
 				again.Set("task", string(begun.Task))
 			}
+			if begun.Again {
+				again.Set("again", "true")
+			}
 			return &redirect{Location: basePath + signInPath + "?" + again.Encode()}, nil
 		}
-		return failedSignIn(reasonExpired, "", ""), nil
+		return failedSignIn(reasonExpired, keycloak.Attempt{Again: begun.Again}, ""), nil
 	}
 	if err != nil {
 		s.logger.Warn("a sign-in failed", "error", err)
-		return failedSignIn(reasonFailed, begun.Task, keycloak.OutcomeUnknown), nil
+		return failedSignIn(reasonFailed, begun.Attempt, keycloak.OutcomeUnknown), nil
 	}
 	started, err := s.sessions.start(ctx, person)
 	if err != nil {

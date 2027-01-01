@@ -7,7 +7,9 @@ import { computed, ref, watch } from "vue";
 
 import { RequestFailed } from "../../api/client";
 import { failureText, t } from "../../i18n";
+import { proveAndReturn, session } from "../../session";
 import { useSubmission } from "../../shell/submission";
+import { keepDraft, takeDraft } from "../../storage";
 import { type Result, useDecide } from "./queries";
 
 /**
@@ -31,12 +33,20 @@ const emit = defineEmits<{ closed: [decided: boolean] }>();
 
 const { mutateAsync: decide, isLoading: running, error, reset } = useDecide(id);
 const form = ref<HTMLFormElement>();
-const comment = ref("");
+/** What was typed here waits while the person has to sign in again. Nobody else gets to see it. */
+const draft = () =>
+  [
+    session.value.state === "open" ? session.value.personId : "",
+    id,
+    result,
+  ].join(" ");
+const comment = ref(takeDraft(draft()));
+let kept = false;
 const missing = ref(false);
 let decided = false;
 const submission = useSubmission(
   form,
-  () => open.value && comment.value.trim() !== "",
+  () => open.value && !kept && comment.value.trim() !== "",
 );
 
 watch(open, (now) => {
@@ -53,8 +63,20 @@ const wrong = computed(
       )),
 );
 
+/** The role is critical, and the page was open for longer than a sign-in is fresh. */
+const unproven = computed(
+  () =>
+    error.value instanceof RequestFailed &&
+    error.value.problem.code === "session.not_fresh",
+);
+
 async function submit(): Promise<void> {
   if (running.value || decided) return;
+  if (unproven.value) {
+    kept = keepDraft(draft(), comment.value);
+    proveAndReturn();
+    return;
+  }
   const text = comment.value.trim();
   missing.value = result === "reject" && !text;
   if (missing.value) {
@@ -151,9 +173,11 @@ const content = {
         :color="result === 'approve' ? 'primary' : 'error'"
         :loading="running"
         >{{
-          result === "approve"
-            ? t("approvals.approve.action")
-            : t("approvals.reject.action")
+          unproven
+            ? t("approvals.signInAgain")
+            : result === "approve"
+              ? t("approvals.approve.action")
+              : t("approvals.reject.action")
         }}</UButton
       >
     </template>

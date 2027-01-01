@@ -198,6 +198,8 @@ type AccessRequest struct {
 	HeldUntil *time.Time
 	// Retired says that the application is retired by now, so that the request can only be rejected.
 	Retired bool
+	// Critical says that whoever approves it has to have signed in a moment ago.
+	Critical bool
 }
 
 // StepDecision is what somebody has decided about one step.
@@ -318,7 +320,7 @@ func accessRequests(ctx context.Context, queries *generated.Queries, params gene
 			Subject: PersonName{ID: row.SubjectID, DisplayName: row.SubjectName, Username: row.SubjectUsername},
 			RoleID:  row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			LastDay: row.ValidUntil, CreatedAt: row.CreatedAt, ClosedAt: row.ClosedAt,
-			Step: row.Step, Steps: row.Steps, WaitsSince: row.WaitsSince, Reminded: row.Reminded, HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
+			Step: row.Step, Steps: row.Steps, WaitsSince: row.WaitsSince, Reminded: row.Reminded, HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive, Critical: row.Critical,
 		}
 		if row.Status == RequestPending {
 			decider := request.Decider()
@@ -374,13 +376,15 @@ type Decision struct {
 	Step    int32
 	Approve bool
 	Comment string
+	// SignedInAt is when the person last proved who they are.
+	SignedInAt time.Time
 }
 
 // Decide approves or rejects a request in one of its steps. A rejection closes it. After an approval it waits for the next
 // step, and the last one gives the person the role: the assignment, the entries in the log and the job that passes it on
 // belong together. The errors are ErrNoRequest, also for somebody who has nothing to decide there, ErrRequestClosed,
 // ErrAlreadyHeld, access.ErrStepDecided, access.ErrSelfApproval, access.ErrExcluded, access.ErrNotRequestable if the application is retired by
-// now, and access.ErrOver.
+// now, access.ErrOver, and access.ErrNotFresh.
 func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, today, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -417,6 +421,9 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		if wanted.Approve {
 			if err := canStillBeApproved(request, today); err != nil {
 				return err
+			}
+			if request.Critical && !access.Fresh(wanted.SignedInAt, now) {
+				return access.ErrNotFresh
 			}
 		}
 		entry := event{

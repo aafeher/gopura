@@ -299,7 +299,7 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 		t.Errorf("a refused change has changed something: %+v", got.Roles[0])
 	}
 
-	chosen.Steps[1].PersonID, chosen.Requestable, chosen.MaxDays = &other, false, new(int32(30))
+	chosen.Steps[1].PersonID, chosen.Requestable, chosen.MaxDays, chosen.Critical = &other, false, new(int32(30)), true
 	if err := edit(chosen); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 		t.Errorf("role = %+v", got)
 	}
 	entry := list(t, db, "select before::text || after::text from audit_event order by sequence desc limit 1")
-	for _, part := range []string{`"approver_kind": ["manager"]`, `"approver_kind": ["application_owner", "person"]`, `"approver_id": []`, other, `"max_days": 30`, `"requestable": false`, `"requestable": true`} {
+	for _, part := range []string{`"approver_kind": ["manager"]`, `"approver_kind": ["application_owner", "person"]`, `"approver_id": []`, other, `"max_days": 30`, `"critical": false`, `"critical": true`, `"requestable": false`, `"requestable": true`} {
 		if !strings.Contains(entry, part) {
 			t.Errorf("log = %s, want it to contain %s", entry, part)
 		}

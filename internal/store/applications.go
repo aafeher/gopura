@@ -79,6 +79,8 @@ type RoleSettings struct {
 	Requestable bool
 	// MaxDays is the longest time that somebody can ask for. It is nil if there is no limit.
 	MaxDays *int32
+	// Critical says that whoever approves a request has to have signed in a moment ago.
+	Critical bool
 	// Steps say who decides about a request, one after the other. There is at least one.
 	Steps []Step
 }
@@ -179,7 +181,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 	}
 	for i, role := range roles {
 		application.Roles[i] = Role{ID: role.ID, Key: role.Key, RoleSettings: RoleSettings{
-			Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
+			Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays, Critical: role.Critical,
 		}}
 		for _, step := range steps {
 			if step.RoleID != role.ID {
@@ -278,7 +280,7 @@ func addRole(ctx context.Context, queries *generated.Queries, applicationID stri
 	}
 	id, err := queries.AddRole(ctx, generated.AddRoleParams{
 		ApplicationID: applicationID, Key: role.Key, Name: role.Name, Description: orEmpty(role.Description),
-		Requestable: role.Requestable, MaxDays: role.MaxDays, Now: now,
+		Requestable: role.Requestable, MaxDays: role.MaxDays, Critical: role.Critical, Now: now,
 	})
 	if err != nil {
 		return err
@@ -290,7 +292,7 @@ func addRole(ctx context.Context, queries *generated.Queries, applicationID stri
 	return addEvent(ctx, queries, event{
 		at: now, actorID: &actorID, action: "role.added", objectType: "role", objectID: id,
 		after: map[string]any{
-			"application_id": applicationID, "key": role.Key, "requestable": role.Requestable, "max_days": role.MaxDays,
+			"application_id": applicationID, "key": role.Key, "requestable": role.Requestable, "max_days": role.MaxDays, "critical": role.Critical,
 			"approver_kind": kinds, "approver_id": people,
 		},
 	})
@@ -521,6 +523,7 @@ func (s *Store) EditRole(
 		newSteps := !slices.Equal(kinds, newKinds) || !slices.Equal(people, newPeople)
 		note(seen.Requestable != wanted.Requestable, "requestable", seen.Requestable, wanted.Requestable)
 		note(!equal(seen.MaxDays, wanted.MaxDays), "max_days", seen.MaxDays, wanted.MaxDays)
+		note(seen.Critical != wanted.Critical, "critical", seen.Critical, wanted.Critical)
 		// Both, because neither of them says alone who decides when.
 		note(newSteps, "approver_kind", kinds, newKinds)
 		note(newSteps, "approver_id", people, newPeople)
@@ -535,7 +538,7 @@ func (s *Store) EditRole(
 			return false, err
 		}
 		if err := queries.EditRole(ctx, generated.EditRoleParams{
-			ID: id, Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays, Now: now,
+			ID: id, Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays, Critical: wanted.Critical, Now: now,
 		}); err != nil {
 			return false, err
 		}

@@ -75,6 +75,7 @@ export function fieldText(field: Change["field"]): string {
     reason: t("log.field.reason"),
     redirectUris: t("applications.form.redirects"),
     requestable: t("log.field.requestable"),
+    critical: t("log.field.critical"),
     reviewMonths: t("reviews.schedule.title"),
     signatureAlgorithm: t("applications.connect.algorithm"),
     status: t("log.field.status"),
@@ -123,6 +124,7 @@ export function valueText(
       review: t("log.value.review"),
     },
     requestable: { true: t("log.value.yes"), false: t("log.value.no") },
+    critical: { true: t("log.value.yes"), false: t("log.value.no") },
     status: {
       active: t("people.status.active"),
       invited: t("people.status.invited"),

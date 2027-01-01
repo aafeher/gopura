@@ -76,6 +76,35 @@ test("somebody chooses a deputy, and ends it", async ({
   await expect(choose).toBeVisible();
 });
 
+test("a deputy is chosen only after a fresh sign-in", async ({ page }) => {
+  const { username } = await person();
+  await signIn(page, username);
+  const asked: string[] = [];
+  await page.route("**/api/v1/sign-in?*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("again") ?? "");
+    return route.fulfill({ status: 303, headers: { Location: "/" } });
+  });
+  await page.route("**/api/v1/session/deputy", (route) =>
+    route.fulfill({
+      json: {
+        today: "2027-03-10",
+        latestDay: "2028-03-10",
+        signInAgain: asked.length === 0,
+      },
+    }),
+  );
+  await page.goto("/settings");
+  await expect(
+    section(page).getByRole("button", { name: "Choose deputy" }),
+  ).toHaveCount(0);
+  await section(page).getByRole("button", { name: "Sign in again" }).click();
+  await expect(page).toHaveURL("/settings#deputy");
+  await expect(
+    section(page).getByRole("button", { name: "Choose deputy" }),
+  ).toBeVisible();
+  expect(asked).toEqual(["true"]);
+});
+
 test("nobody finds themselves, and nobody's address is shown", async ({
   page,
 }) => {
@@ -100,6 +129,7 @@ test("a deputy who has left decides nothing, and the page says so", async ({
       json: {
         today: "2027-03-10",
         latestDay: "2028-03-10",
+        signInAgain: true,
         deputy: {
           id: "00000000-0000-4000-8000-000000000001",
           username: "jane",
