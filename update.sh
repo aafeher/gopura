@@ -371,7 +371,9 @@ go_back() {
   echo "Going back to the version from before." >&2
   export_project
   case $(<"$work/state") in
-  changed | restored) ;;
+  changed) ;;
+  # Docker does not wait for a portal that has given up waiting for the sign-in engine.
+  restored) stop_all || return 1 ;;
   copied | open | back)
     # From here on the database can be half of one, so nobody may take it for the one of a working version.
     note state back && stop_all && copy "$(<"$work/volume")_before_update" "$(<"$work/volume")" && note state restored || return 1

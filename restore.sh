@@ -213,6 +213,8 @@ for database in gopura keycloak; do
 done
 
 echo "Starting. The first time this takes a few minutes."
+# After a failed start Docker does not wait for a portal that has given up waiting for the sign-in engine.
+docker compose stop gopura || fail "The portal could not be stopped."
 docker compose up --detach --wait || fail "The data is back, but not every service has started." \
   "Look at: docker compose ps, and docker compose logs"
 echo

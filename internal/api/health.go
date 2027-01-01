@@ -16,6 +16,7 @@ type Health struct {
 	logger   *slog.Logger
 	check    func(context.Context) error
 	stopping atomic.Bool
+	setUp    atomic.Bool
 
 	mutex  sync.Mutex
 	failed bool
@@ -31,10 +32,15 @@ func NewHealth(logger *slog.Logger, check func(context.Context) error) *Health {
 // Stop makes the portal report that it takes no more work.
 func (h *Health) Stop() { h.stopping.Store(true) }
 
+// SetUp makes the portal report that people can sign in. It stays so: if the sign-in engine fails later, open sessions
+// still work, and the checks of the whole installation tell it.
+func (h *Health) SetUp() { h.setUp.Store(true) }
+
 // Handler returns the routes. They belong on the internal address only.
 //
 //   - /health/live: the process answers. If not, it must be restarted.
 //   - /health/ready: the portal can take requests.
+//   - /health/set-up: the sign-in has been set up since the start.
 func (h *Health) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -52,6 +58,13 @@ func (h *Health) Handler() http.Handler {
 		h.log(err)
 		if err != nil {
 			answer(w, http.StatusServiceUnavailable, "not ready, see the log")
+			return
+		}
+		answer(w, http.StatusOK, "ok")
+	})
+	mux.HandleFunc("GET /health/set-up", func(w http.ResponseWriter, _ *http.Request) {
+		if !h.setUp.Load() {
+			answer(w, http.StatusServiceUnavailable, "the sign-in is not set up yet, see the log")
 			return
 		}
 		answer(w, http.StatusOK, "ok")

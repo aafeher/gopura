@@ -87,8 +87,9 @@ func TestHealthIsNotOnThePublicAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.metrics = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	s.health.SetUp()
 	stop, result := start(t, s)
-	for _, path := range []string{"/health/live", "/health/ready", "/metrics"} {
+	for _, path := range []string{"/health/live", "/health/ready", "/health/set-up", "/metrics"} {
 		if code, err := get(t, s.public.Addr(), path); err != nil || code != http.StatusNotFound {
 			t.Errorf("public %s = %d, %v, want 404", path, code, err)
 		}
@@ -387,5 +388,42 @@ func TestWithoutTheInterfaceTheAPIStillWorks(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "mise run build") {
 		t.Errorf("log = %q, want how to build the interface", log.String())
+	}
+}
+
+func TestThePortalIsNotHealthyBeforeThereIsAnAdministrator(t *testing.T) {
+	health := api.NewHealth(quiet(), reachable)
+	isSetUp := func() bool {
+		response := httptest.NewRecorder()
+		health.Handler().ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/set-up", nil))
+		return response.Code == http.StatusOK
+	}
+	attempts := 0
+	// Each step fails once.
+	step := func(context.Context) error {
+		if isSetUp() {
+			t.Errorf("healthy before attempt %d", attempts+1)
+		}
+		attempts++
+		if attempts%2 == 1 {
+			return errors.New("not yet")
+		}
+		return nil
+	}
+	setUp(t.Context(), quiet(), health, step, step, time.Millisecond)
+	if attempts != 4 || !isSetUp() {
+		t.Errorf("healthy = %v after %d attempts, want true after 4", isSetUp(), attempts)
+	}
+}
+
+func TestAPortalThatStopsDoesNotBecomeHealthy(t *testing.T) {
+	health := api.NewHealth(quiet(), reachable)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	setUp(ctx, quiet(), health, reachable, reachable, time.Millisecond)
+	response := httptest.NewRecorder()
+	health.Handler().ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health/set-up", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Errorf("/health/set-up = %d, want 503", response.Code)
 	}
 }

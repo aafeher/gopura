@@ -13,7 +13,7 @@
 
 1. Clone the newest [release](https://github.com/aafeher/gopura/releases) with Git: `git clone --branch vX.Y.Z https://github.com/aafeher/gopura.git`. An archive of it does not work.
 2. Run `./setup.sh`. It asks for the host name, the [type of certificate](#certificates), the default language, the time zone, the [first administrator](#the-first-administrator) and the [mail server](#e-mail). Then it checks the [signatures](#images-of-a-release) of the images, downloads them, and shows the [private key for backups](#backup-and-restore) once. At the end it shows the start password of the administrator.
-3. Run `docker compose up --detach --wait`. The first time it also downloads the other images. It ends when every service is healthy.
+3. Run `docker compose up --detach --wait`. The first time it also downloads the other images. It ends when every service is healthy and the sign-in is set up. If it failed, correct the reason and run it again with `--force-recreate`: Docker does not wait for a service that is unhealthy already.
 4. Open `https://` and the host name, and sign in with the start password.
 
 `setup.sh` generates all secrets, never overwrites an existing configuration, can be run again to add what is missing, and accepts every answer as an option for automated installation. `./setup.sh --help` lists them:
@@ -154,10 +154,13 @@ The database:
 
 Health checks on the internal address:
 
-| Path            | Answers 200 if                                                                  |
-| --------------- | ------------------------------------------------------------------------------- |
-| `/health/live`  | The program responds                                                            |
-| `/health/ready` | It takes requests and reaches the database. Otherwise, and while stopping, 503. |
+| Path             | Answers 200 if                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `/health/live`   | The program responds                                                                        |
+| `/health/set-up` | The sign-in has been set up since the start. It stays so if the sign-in engine fails later. |
+| `/health/ready`  | It takes requests and reaches the database. Otherwise, and while stopping, 503.             |
+
+`gopura health` asks the last two, and Docker asks it. So the portal is healthy as soon as people can sign in.
 
 The log names the reason once when the program stops being ready, and says when it is ready again.
 
@@ -451,6 +454,8 @@ The log of the portal says `the sign-in engine refuses the portal`. People, pass
 2. **Clock:** if the engine runs on another server, the two clocks may differ by a few seconds only.
 3. **Key:** `secrets/portal-key` was lost or replaced. Without the file the portal does not even start again, and Docker names the missing file. Bring it back from a copy, then run `docker compose up --detach --wait --force-recreate gopura`.
 4. **Realm:** somebody disabled the realm `gopura` in the engine.
+
+As long as the portal is refused, `docker compose up --wait` does not end for some minutes and then calls the portal unhealthy. The log tells the reason at once.
 
 If the key is lost for good, or the realm is disabled, the portal needs temporary access. With a new key everybody must sign in again, because the portal cannot read its stored sessions any more:
 

@@ -99,7 +99,7 @@ services:
       GOPURA_MAIL_USER:
       GOPURA_MAIL_PASSWORD_FILE: /run/secrets/mail-password
       GOPURA_MAIL_FROM:
-    # It waits for the sign-in engine by itself, and works without it.
+    # It waits for the sign-in engine by itself. It is healthy as soon as people can sign in, and stays so without the engine.
     secrets:
       [
         administrator-password,
