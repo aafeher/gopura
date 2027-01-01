@@ -39,6 +39,8 @@ const (
 const (
 	// StatusInvited is the status of somebody who has not signed in yet.
 	StatusInvited = "invited"
+	// StatusActive is the status of somebody who can sign in, also if they are going to leave.
+	StatusActive = "active"
 	// StatusLeft is the status of somebody who was deactivated.
 	StatusLeft = "left"
 )
@@ -51,6 +53,8 @@ type PersonEntry struct {
 	Email       *string
 	DisplayName string
 	Status      string
+	// LastDay is the last day of somebody who is going to leave, or nil.
+	LastDay *time.Time
 	// InvitedAt is when the last invitation was sent, or nil.
 	InvitedAt     *time.Time
 	Administrator bool
@@ -77,7 +81,10 @@ func (s *Store) People(ctx context.Context, search string, after *Place, most in
 	}
 	people = make([]PersonEntry, len(rows))
 	for i, row := range rows {
-		people[i] = PersonEntry(row)
+		people[i] = PersonEntry{
+			ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName, Status: row.Status, LastDay: row.EndsOn,
+			InvitedAt: row.InvitedAt, Administrator: row.Administrator,
+		}
 	}
 	return people, more, nil
 }
@@ -110,7 +117,7 @@ func (s *Store) Person(ctx context.Context, id string) (PersonDetail, error) {
 	}
 	person := PersonDetail{
 		PersonEntry: PersonEntry{
-			ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName, Status: row.Status,
+			ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName, Status: row.Status, LastDay: row.EndsOn,
 			InvitedAt: row.InvitedAt, Administrator: row.Administrator,
 		},
 		KeycloakUserID: row.KeycloakUserID, GivenName: row.GivenName, FamilyName: row.FamilyName, Version: row.UpdatedAt,

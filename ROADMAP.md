@@ -64,7 +64,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 
 - [x] **M3.1 Approval chains.** Several steps, deputies, reminders, escalation.
 - [x] **M3.2 Role exclusions.** Roles nobody may hold together, checked at request and at final approval.
-- [ ] **M3.3 Leavers.** One action, or a leaving date, ends all access.
+- [x] **M3.3 Leavers.** One action, or a leaving date, ends all access.
 - [ ] **M3.4 Reviews.** Periodic confirmation by the role owner, reminders, automatic result.
 - [ ] **M3.5 Drift.** Daily comparison of approved and real access. Reports by default, people decide.
 - [ ] **M3.6 Manual tasks** for applications without OIDC or SAML.

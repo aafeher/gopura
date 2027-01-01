@@ -16,7 +16,7 @@ PostgreSQL, one schema, `snake_case`, singular table names. This is the agreed s
 
 | Table            | Main columns                                                                                                                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `leaving`, `left`), `former_status`, `invited_at`, `starts_on`, `ends_on`, `locale`, `theme`       |
+| `person`         | `keycloak_user_id`, `username`, `email`, `display_name`, `given_name`, `family_name`, `manager_id`, `status` (`invited`, `active`, `left`), `former_status`, `invited_at`, `ends_on`, `locale`, `theme`                               |
 | `application`    | `key`, `name`, `description`, `url`, `owner_id`, `connection` (`oidc`, `saml`, `manual`), `redirect_uris`, `pkce`, `signature_algorithm` (`ES256`, `RS256`), `keycloak_client_id`, `keycloak_version`, `status` (`active`, `retired`) |
 | `role`           | `application_id`, `key`, `name`, `description`, `keycloak_group_id`, `max_days`, `requestable`, `critical`                                                                                                                            |
 | `approval_step`  | `role_id`, `position`, `approver_kind` (`manager`, `application_owner`, `person`), `approver_id`                                                                                                                                      |
@@ -38,9 +38,11 @@ Empty fields have a meaning:
 
 A person is added by an invitation, or at the first sign-in if the account was made in the sign-in engine. Whoever is invited becomes `active` with the first sign-in. The [first administrator](operations.md#the-first-administrator) is added at the start of the portal, together with the role. A portal role is never deleted, it ends. The portal is the source of the names and the address. For an account that was made in the sign-in engine the first sign-in fills them in, and as long as the portal knows no given name, every later one does. A change in the portal is passed on to the engine. The `username` never changes in the portal, and a sign-in copies it. Only `keycloak_user_id` says who somebody is, because a name can go to another person later. An [invitation that is sent again](security.md#sign-in-and-sessions) changes it, and the table refuses that as soon as somebody has signed in.
 
-Whoever is deactivated has the status `left`, and `former_status` keeps what they were. Their sessions, their invitation and their portal roles end in the same transaction. If they come back, they are `active` or `invited` as before. The portal roles stay ended, and an invitation has to be sent again. Nothing else about somebody who has left can be changed.
+Whoever is deactivated has the status `left`, and `former_status` keeps what they were. Their sessions, every access, their open requests, their invitation and their portal roles end in the same transaction. If they come back, they are `active` or `invited` as before. The access and the portal roles stay ended, and an invitation has to be sent again. Nothing else about somebody who has left can be changed.
 
-A change of `locale` or `theme` is not logged and is no new version of the person. `starts_on` and `ends_on` come with [M3.3](../ROADMAP.md#m3-governance).
+`ends_on` is the last day of somebody who is going to leave, in the time zone of the organization. Until it is over they can do everything, and the interface shows them as leaving. Then the portal deactivates them, and the log names no actor. Nobody sets their own last day, and whoever has one cannot be chosen as a manager, as the owner of an application or to decide about a role.
+
+A change of `locale` or `theme` is not logged and is no new version of the person.
 
 The `key` of an application is its client ID, and the `key` of a role is what the application finds in the token. Both never change, and the portal has no right to change them. Two keys of roles in one application differ by more than upper and lower case. The names that the sign-in engine and the portal need for themselves are refused. `redirect_uris`, `pkce` and `signature_algorithm` count for OIDC only. Everything else can change, and a change of a role is a new version of its application. Applications and roles are never deleted. A `retired` application keeps its roles and the groups with their members, and can come back.
 
@@ -105,7 +107,7 @@ The job queue and the migration tool add their own tables. The names of the ones
 7. **The log only grows.** The database role of the running application may read and insert in `audit_event`, nothing else. The database adds the link to the chain itself.
 8. **The log holds no secrets and no personal data.** It refers to people by ID. A person who left can be anonymized after the retention period without breaking the chain.
 9. **Nobody is above themselves.** The manager of a person never reports to that person, directly or through others.
-10. **There always is an administrator** once there has been one, because nobody can end their own role or deactivate themselves.
+10. **There always is an administrator** once there has been one, because nobody can end their own role or deactivate themselves. There also always is one without a leaving date: a change after which there would be none is refused.
 11. **One active assignment** per person and role, guaranteed by a unique index.
 12. **Every change of access has a log entry**, written in the same transaction.
 

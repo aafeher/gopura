@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store"
 )
@@ -37,12 +38,14 @@ type People struct {
 	accounts Accounts
 	// mail says whether there is a mail server. Without one nobody can be invited.
 	mail bool
+	// zone says when a day is over.
+	zone *time.Location
 	now  func() time.Time
 }
 
-// NewPeople returns the people in the database.
-func NewPeople(logger *slog.Logger, db *store.Store, accounts Accounts, mail bool) *People {
-	return &People{logger: logger, store: db, accounts: accounts, mail: mail, now: time.Now}
+// NewPeople returns the people in the database. The zone is the one of the organization.
+func NewPeople(logger *slog.Logger, db *store.Store, accounts Accounts, mail bool, zone *time.Location) *People {
+	return &People{logger: logger, store: db, accounts: accounts, mail: mail, zone: zone, now: time.Now}
 }
 
 // Person is exported because its name becomes the name of the type in the client.
@@ -51,7 +54,8 @@ type Person struct {
 	DisplayName   string      `json:"displayName"`
 	Username      string      `json:"username" doc:"The name for the sign-in"`
 	Email         string      `json:"email,omitempty" doc:"Missing if the person has none"`
-	Status        string      `json:"status" enum:"invited,active,leaving,left" doc:"Invited people have not signed in yet"`
+	Status        string      `json:"status" enum:"invited,active,leaving,left" doc:"Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then."`
+	LastDay       string      `json:"lastDay,omitempty" format:"date" doc:"When it is over, the person is deactivated. Missing if they stay."`
 	Administrator bool        `json:"administrator" doc:"Whether the person may manage the portal"`
 	Invitation    *Invitation `json:"invitation,omitempty" doc:"The last one that was sent, as long as the person is invited. Missing if it could not be sent."`
 }
@@ -84,6 +88,7 @@ type PersonDetails struct {
 	GivenName  string    `json:"givenName,omitempty" doc:"Missing if nobody has told the portal"`
 	FamilyName string    `json:"familyName,omitempty" doc:"Missing if nobody has told the portal"`
 	Manager    *Manager  `json:"manager,omitempty" doc:"Missing if the person has none"`
+	Today      string    `json:"today" format:"date" doc:"As the organization counts it. A last day cannot be before it."`
 	Version    time.Time `json:"version" doc:"Changes with every change of the person. The next change sends it back."`
 }
 
@@ -113,6 +118,11 @@ type ActiveChange struct {
 	Active bool `json:"active"`
 }
 
+// LastDayChange is exported for the same reason.
+type LastDayChange struct {
+	LastDay string `json:"lastDay,omitempty" format:"date" doc:"Missing if the person stays"`
+}
+
 type (
 	peopleInput struct {
 		Search string `query:"search" maxLength:"255" doc:"Words that all have to be in the names or the address"`
@@ -136,6 +146,10 @@ type (
 	activeChange struct {
 		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
 		Body ActiveChange
+	}
+	lastDayChange struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body LastDayChange
 	}
 )
 
@@ -167,11 +181,19 @@ func (s *server) registerPeople() {
 	})
 	register(s, operation{
 		id: "set-active", method: http.MethodPut, path: "/people/{id}/active",
-		summary:    "Deactivate somebody, who is signed out and cannot sign in any more, or take that back. Nobody deactivates themselves.",
+		summary:    "Deactivate somebody, who is signed out, loses every access and cannot sign in any more, or let them sign in again. Nobody deactivates themselves.",
 		permission: permissionAdministrator,
 		errors:     []int{http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *activeChange) (*personOutput, error) {
 		return s.people.setActive(ctx, input.ID, input.Body.Active, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "set-last-day", method: http.MethodPut, path: "/people/{id}/last-day",
+		summary:    "Say when somebody leaves. They are deactivated as soon as that day is over. Nobody changes their own last day.",
+		permission: permissionAdministrator,
+		errors:     []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *lastDayChange) (*personOutput, error) {
+		return s.people.setLastDay(ctx, input.ID, input.Body.LastDay, currentSession(ctx).personID)
 	})
 	register(s, operation{
 		id: "invite-person", method: http.MethodPost, path: "/people", summary: "Invite somebody by e-mail",
@@ -224,7 +246,7 @@ func (p *People) get(ctx context.Context, id string) (*personOutput, error) {
 	if err != nil {
 		return nil, err
 	}
-	details := PersonDetails{Person: describe(person.PersonEntry), Version: person.Version}
+	details := PersonDetails{Person: describe(person.PersonEntry), Version: person.Version, Today: access.Today(p.now(), p.zone).Format(time.DateOnly)}
 	if person.GivenName != nil {
 		details.GivenName = *person.GivenName
 	}
@@ -344,6 +366,22 @@ func (p *People) setActive(ctx context.Context, id string, wanted bool, actorID 
 	return p.get(ctx, id)
 }
 
+func (p *People) setLastDay(ctx context.Context, id, wanted, actorID string) (*personOutput, error) {
+	var day *time.Time
+	now := p.now()
+	if wanted != "" {
+		last, err := time.Parse(time.DateOnly, wanted)
+		if err != nil || last.Before(access.Today(now, p.zone)) {
+			return nil, invalid("body.lastDay")
+		}
+		day = &last
+	}
+	if err := p.store.SetLastDay(ctx, id, day, actorID, now); err != nil {
+		return nil, storeProblem(err)
+	}
+	return p.get(ctx, id)
+}
+
 func (p *People) invite(ctx context.Context, wanted NewInvitation, actorID string) (*personOutput, error) {
 	if !p.mail {
 		return nil, fail(codeMailMissing)
@@ -454,6 +492,8 @@ func storeProblem(err error) error {
 		return fail(codeLeft)
 	case errors.Is(err, store.ErrOwnAccount):
 		return fail(codeOwnAccount)
+	case errors.Is(err, store.ErrLastAdministrator):
+		return fail(codeLastAdministrator)
 	case errors.Is(err, store.ErrOwnRole):
 		return fail(codeOwnRole)
 	case errors.Is(err, store.ErrNotAdministrator):
@@ -478,6 +518,12 @@ func invalid(locations ...string) error {
 func describe(person store.PersonEntry) Person {
 	described := Person{
 		ID: person.ID, DisplayName: person.DisplayName, Username: person.Username, Status: person.Status, Administrator: person.Administrator,
+	}
+	if person.LastDay != nil {
+		described.LastDay = person.LastDay.Format(time.DateOnly)
+		if person.Status == store.StatusActive {
+			described.Status = "leaving"
+		}
 	}
 	if person.Email != nil {
 		described.Email = *person.Email

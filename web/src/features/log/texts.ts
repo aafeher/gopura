@@ -18,6 +18,7 @@ export function actionText(action: Entry["action"]): string {
     "person.deputy_ended": t("log.action.deputyEnded"),
     "person.invited": t("log.action.personInvited"),
     "person.invited_again": t("log.action.personInvitedAgain"),
+    "person.last_day_changed": t("log.action.lastDayChanged"),
     "person.left": t("log.action.personLeft"),
     "person.manager_changed": t("log.action.managerChanged"),
     "person.returned": t("log.action.personReturned"),
@@ -98,6 +99,7 @@ export function valueText(
     reason: {
       expired: t("log.value.expired"),
       extended: t("log.value.extended"),
+      left: t("log.value.left"),
     },
     requestable: { true: t("log.value.yes"), false: t("log.value.no") },
     status: {

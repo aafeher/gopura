@@ -311,6 +311,7 @@
       "deputyEnded": "Helyettes megszüntetve",
       "exclusionAdded": "Egymást kizáró szerepkörök megadva",
       "exclusionEnded": "Szerepkörök együtt engedélyezve",
+      "lastDayChanged": "Utolsó nap módosítva",
       "managerChanged": "Vezető módosítva",
       "personChanged": "Felhasználó adatai módosítva",
       "personInvited": "Felhasználó meghívva",
@@ -380,6 +381,7 @@
       "description": "Leírás",
       "expired": "Lejárt az utolsó napja",
       "extended": "Meghosszabbították",
+      "left": "A felhasználó távozott",
       "name": "Név",
       "no": "Nem",
       "noLimit": "Nincs korlát",
@@ -404,12 +406,13 @@
   "people": {
     "access": {
       "end": "Letiltás",
-      "endDescription": "Mostantól mindenhonnan kijelentkeztetjük, és nem tud újra bejelentkezni. A meghívója és az adminisztrátori szerepe is megszűnik. Egy már megnyitott alkalmazás még rövid ideig működhet.",
+      "endDescription": "Mostantól mindenhonnan kijelentkeztetjük, és nem tud újra bejelentkezni. Minden hozzáférése végleg megszűnik, ahogy a meghívója és az adminisztrátori szerepe is. Egy már megnyitott alkalmazás még rövid ideig működhet.",
       "endTitle": "Letiltod {name} hozzáférését?",
+      "ends": "Ennek a felhasználónak {day} az utolsó napja. Utána letiltjuk, és minden hozzáférése megszűnik.",
       "give": "Újraengedélyezés",
-      "giveDescription": "Ismét be tud jelentkezni, mint korábban. Akinek csak meghívója volt, annak újat kell küldeni. Az adminisztrátori szerep magától nem jár vissza.",
+      "giveDescription": "Ismét be tud jelentkezni. A hozzáférései és az adminisztrátori szerepe maguktól nem járnak vissza. Akinek csak meghívója volt, annak újat kell küldeni.",
       "giveTitle": "Újra engedélyezed {name} hozzáférését?",
-      "has": "Ha ez a felhasználó távozik, tiltsd le. Ezt később visszavonhatod.",
+      "has": "Ha ez a felhasználó távozik, add meg az utolsó napját, vagy tiltsd le azonnal.",
       "hasNot": "Ez a felhasználó már nem tud bejelentkezni. Ha a bejelentkezésért felelős szolgáltatás éppen nem érhető el, az alkalmazásokra ez akkor lesz érvényes, amint újra működik.",
       "own": "Saját magát senki nem tilthatja le. Kérj meg egy másik adminisztrátort.",
       "title": "Hozzáférés"
@@ -449,6 +452,14 @@
       "username": "Felhasználónév",
       "usernameHelp": "Ezzel lehet bejelentkezni. Később nem módosítható.",
       "usernameInvalid": "Legalább három karakter legyen: ékezet nélküli kisbetűk és számok, közöttük pont, kötőjel és aláhúzás is lehet."
+    },
+    "lastDay": {
+      "failed": "{name} utolsó napja nem módosult",
+      "help": "Ha ez a nap véget ér, a felhasználót letiltjuk, és minden hozzáférése megszűnik.",
+      "invalid": "Válaszd a mai napot vagy egy későbbit.",
+      "remove": "Utolsó nap törlése",
+      "save": "Utolsó nap mentése",
+      "title": "Utolsó nap"
     },
     "manager": {
       "chosen": "Vezető: {name}",

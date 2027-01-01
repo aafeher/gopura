@@ -10,9 +10,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Whoever is away can choose a deputy in the settings, who decides in their place.
 - Whoever does not decide for 3 days gets a reminder. After 7 days the owner of the application can decide too, and that person and the administrators get a message. After the update this happens at once for requests that wait that long already.
 - Administrators can say that nobody may have two certain roles together. Whoever has one cannot get the other, and reads why. Whoever has both already keeps them until their last day, and is named on the page of the application.
+- A person can have a last day. When it is over, the portal deactivates them.
 
 ### Changed
 
+- Deactivating somebody ends every access for good. Until now it came back when the person did. Whoever is deactivated already loses what is left at the first start of this version.
 - The API names the deciders of a role as the list `approvers`, and the decisions about a request as the list `decisions`. A decision says which step it is about.
 
 ## [0.1.0] - 2026-12-31

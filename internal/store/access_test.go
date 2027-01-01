@@ -789,6 +789,9 @@ func TestAnApprovalAndADeactivationAtTheSameTime(t *testing.T) {
 		if got := list(t, db, "select concat_ws(' ', status, (select count(*) from assignment where request_id = q.id)) from access_request q where id = '"+request+"'"); got != want {
 			t.Errorf("request and assignments = %s, want %s", got, want)
 		}
+		if open := list(t, db, "select count(*)::text from assignment where ended_at is null"); open != "0" {
+			t.Errorf("%s assignments of somebody who has left", open)
+		}
 		// Once more from the beginning.
 		change(t, db, "update assignment set ended_at = now(), end_reason = 'revoked' where ended_at is null")
 		change(t, db, "update person set status = former_status, former_status = null where id = $1", john)

@@ -48,8 +48,10 @@ const found = computed(
     data.value?.pages
       .flatMap((page) => page.people)
       .filter(
-        ({ id, status }) =>
-          id !== except && (status === "active" || status === "invited"),
+        ({ id, status, lastDay }) =>
+          id !== except &&
+          !lastDay &&
+          (status === "active" || status === "invited"),
       ) ?? [],
 );
 const choices = computed(() =>

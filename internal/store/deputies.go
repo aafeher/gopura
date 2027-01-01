@@ -33,7 +33,7 @@ func (s *Store) DeputyOf(ctx context.Context, personID string, today time.Time) 
 		return nil, fmt.Errorf("read a deputy: %w", err)
 	}
 	return &Deputy{
-		PersonName: PersonName{ID: row.DeputyID, DisplayName: row.DisplayName, Username: row.Username}, Active: row.Status == statusActive,
+		PersonName: PersonName{ID: row.DeputyID, DisplayName: row.DisplayName, Username: row.Username}, Active: row.Status == StatusActive,
 		FirstDay: row.ValidFrom, LastDay: row.ValidUntil,
 	}, nil
 }
@@ -46,7 +46,7 @@ func (s *Store) SetDeputy(ctx context.Context, personID, deputyID string, firstD
 		if _, err := queries.LockPerson(ctx, personID); err != nil {
 			return err
 		}
-		if deputy, err := queries.PersonByID(ctx, deputyID); errors.Is(err, pgx.ErrNoRows) || err == nil && deputy.Status != statusActive {
+		if deputy, err := queries.PersonByID(ctx, deputyID); errors.Is(err, pgx.ErrNoRows) || err == nil && deputy.Status != StatusActive {
 			return ErrNoDeputy
 		} else if err != nil {
 			return err

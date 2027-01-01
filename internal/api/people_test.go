@@ -152,6 +152,7 @@ func TestOnlyAdministratorsSeeAndInvitePeople(t *testing.T) {
 		{http.MethodPut, somebody, `{"givenName":"Mia","familyName":"Doe","email":"mia@example.org","version":"2026-12-29T09:30:00Z"}`},
 		{http.MethodPut, somebody + "/administrator", `{"administrator":true}`},
 		{http.MethodPut, somebody + "/active", `{"active":false}`},
+		{http.MethodPut, somebody + "/last-day", `{"lastDay":"2027-01-31"}`},
 	}
 	for _, r := range requests {
 		wantProblem(t, p.send(r[0], r[1], r[2], "Content-Type", "application/json"), 401, codeSessionMissing)
@@ -565,5 +566,39 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	p.accounts.atTheEnd = func() { _, _, _ = p.ask(http.MethodPut, path, `{"active":false}`) }
 	if status, _, code := p.post("/people/"+person.ID+"/invitation", ""); status != 409 || code != codeLeft || len(p.accounts.sent) != sent {
 		t.Errorf("deactivated at the last moment: %d %s, %d sent", status, code, len(p.accounts.sent)-sent)
+	}
+}
+
+func TestTheLastDayOfAPerson(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	path := "/people/" + person.ID + "/last-day"
+	// It is 4 January in the time zone of the organization.
+	for _, day := range []string{"2027-01-03", "2027-02-30", "tomorrow"} {
+		wantProblem(t, p.send(http.MethodPut, path, fmt.Sprintf(`{"lastDay":%q}`, day), "Content-Type", "application/json"), 422, codeInvalid)
+	}
+	jane := p.list("?search=jane").People[0]
+	if status, _, code := p.ask(http.MethodPut, "/people/"+jane.ID+"/last-day", `{"lastDay":"2027-01-31"}`); status != 409 || code != codeOwnAccount {
+		t.Errorf("the own one: %d %s", status, code)
+	}
+	if person.Today != "2027-01-04" || person.LastDay != "" {
+		t.Errorf("person = %+v", person)
+	}
+	// Whoever is invited is that above all.
+	for _, one := range [][2]string{{"invited", "invited"}, {"active", "leaving"}} {
+		status, want := one[0], one[1]
+		p.execute("update person set status = '" + status + "' where username = 'mia.weber'")
+		if code, after, _ := p.ask(http.MethodPut, path, `{"lastDay":"2027-01-04"}`); code != 200 || after.LastDay != "2027-01-04" || after.Status != want {
+			t.Errorf("%s: %d %+v", status, code, after)
+		}
+		if listed := p.list("?search=mia").People[0]; listed.LastDay != "2027-01-04" || listed.Status != want {
+			t.Errorf("in the list: %+v", listed)
+		}
+		if status != "active" {
+			continue
+		}
+		if code, after, _ := p.ask(http.MethodPut, path, `{}`); code != 200 || after.LastDay != "" || after.Status != "active" {
+			t.Errorf("stays: %d %+v", code, after)
+		}
 	}
 }

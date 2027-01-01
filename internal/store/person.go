@@ -14,8 +14,6 @@ import (
 
 const (
 	administrator = "administrator"
-	statusActive  = "active"
-	statusLeaving = "leaving"
 )
 
 var (
@@ -25,8 +23,10 @@ var (
 	ErrNotActive = errors.New("the person is not active")
 	// ErrOwnRole means that somebody wanted to end their own role.
 	ErrOwnRole = errors.New("nobody ends their own role")
-	// ErrOwnAccount means that somebody wanted to deactivate themselves.
+	// ErrOwnAccount means that somebody wanted to deactivate themselves, or to change their own last day.
 	ErrOwnAccount = errors.New("nobody deactivates themselves")
+	// ErrLastAdministrator means that afterwards no administrator without a leaving date would be there.
+	ErrLastAdministrator = errors.New("no administrator would stay")
 )
 
 // HadAdministrator says whether the portal has, or ever had, an administrator.
@@ -71,7 +71,7 @@ func (s *Store) AddFirstAdministrator(ctx context.Context, person Person, now ti
 
 // SetAdministrator gives somebody who is active the role of an administrator, or ends it. If nothing changes, nothing is
 // logged. Nobody ends their own role, so there always is an administrator. The errors are ErrNoPerson, ErrNotActive,
-// ErrOwnRole and ErrNotAdministrator.
+// ErrOwnRole, ErrLastAdministrator and ErrNotAdministrator.
 func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -87,7 +87,7 @@ func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, ac
 		}
 		role := map[string]any{"role": administrator}
 		if wanted {
-			if person.Status != statusActive {
+			if person.Status != StatusActive {
 				return ErrNotActive
 			}
 			if err := queries.AddPortalRole(ctx, generated.AddPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
@@ -101,6 +101,9 @@ func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, ac
 			return ErrOwnRole
 		}
 		if _, err := queries.EndPortalRole(ctx, generated.EndPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
+			return err
+		}
+		if err := someAdministratorStays(ctx, queries); err != nil {
 			return err
 		}
 		return addEvent(ctx, queries, event{
@@ -126,9 +129,19 @@ func lockAdministrators(ctx context.Context, queries *generated.Queries, actorID
 	return err
 }
 
-// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session, no role in the portal and no
-// open request from now on, and a job passes it on to the sign-in engine. The roles do not come back. If nothing changes, nothing is logged.
-// The errors are ErrNoPerson, ErrOwnAccount and ErrNotAdministrator.
+// someAdministratorStays refuses a change after which every administrator would have a leaving date. Whoever makes the change
+// can have one too.
+func someAdministratorStays(ctx context.Context, queries *generated.Queries) error {
+	stays, err := queries.SomeAdministratorStays(ctx)
+	if err == nil && !stays {
+		err = ErrLastAdministrator
+	}
+	return err
+}
+
+// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session, no access, no role in the portal
+// and no open request from now on, and jobs pass it on to the sign-in engine. Neither the access nor the roles come back. If
+// nothing changes, nothing is logged. The errors are ErrNoPerson, ErrOwnAccount, ErrLastAdministrator and ErrNotAdministrator.
 func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -146,18 +159,19 @@ func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID s
 		if id == actorID {
 			return ErrOwnAccount
 		}
-		action, after := "person.returned", ""
-		if wanted {
-			after, err = queries.Reactivate(ctx, generated.ReactivateParams{ID: id, Now: now})
-		} else {
-			action, after = "person.left", StatusLeft
-			err = deactivate(ctx, queries, id, actorID, now)
+		if !wanted {
+			return s.deactivate(ctx, tx, id, before.Status, &actorID, now)
 		}
+		// Whoever was deactivated by 0.1.0 may still have access, if the job that ends it has not run since the update.
+		if err := s.endAccessOf(ctx, tx, id, &actorID, now); err != nil {
+			return err
+		}
+		after, err := queries.Reactivate(ctx, generated.ReactivateParams{ID: id, Now: now})
 		if err != nil {
 			return err
 		}
 		if err := addEvent(ctx, queries, event{
-			at: now, actorID: &actorID, action: action, objectType: "person", objectID: id,
+			at: now, actorID: &actorID, action: "person.returned", objectType: "person", objectID: id,
 			before: map[string]any{"status": before.Status}, after: map[string]any{"status": after},
 		}); err != nil {
 			return err
@@ -170,7 +184,86 @@ func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID s
 	return nil
 }
 
-func deactivate(ctx context.Context, queries *generated.Queries, id, actorID string, now time.Time) error {
+// SetLastDay says when somebody is going to leave, or with nil that they stay. When that day is over, Leave deactivates them.
+// If nothing changes, nothing is logged. The errors are ErrNoPerson, ErrLeft, ErrOwnAccount, ErrLastAdministrator and
+// ErrNotAdministrator.
+func (s *Store) SetLastDay(ctx context.Context, id string, day *time.Time, actorID string, now time.Time) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		queries := s.queries.WithTx(tx)
+		if err := lockAdministrators(ctx, queries, actorID); err != nil {
+			return err
+		}
+		before, err := queries.LockPerson(ctx, id)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrNoPerson
+		case err != nil:
+			return err
+		case before.Status == StatusLeft:
+			return ErrLeft
+		case id == actorID:
+			return ErrOwnAccount
+		case before.EndsOn == nil && day == nil || before.EndsOn != nil && day != nil && before.EndsOn.Equal(*day):
+			return nil
+		}
+		if err := queries.SetLastDay(ctx, generated.SetLastDayParams{ID: id, EndsOn: day, Now: now}); err != nil {
+			return err
+		}
+		if err := someAdministratorStays(ctx, queries); err != nil {
+			return err
+		}
+		return addEvent(ctx, queries, event{
+			at: now, actorID: &actorID, action: "person.last_day_changed", objectType: "person", objectID: id,
+			before: map[string]any{"ends_on": dayOrNothing(before.EndsOn)}, after: map[string]any{"ends_on": dayOrNothing(day)},
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("change the last day of a person: %w", err)
+	}
+	return nil
+}
+
+func dayOrNothing(day *time.Time) any {
+	if day == nil {
+		return nil
+	}
+	return day.Format(time.DateOnly)
+}
+
+// Leave deactivates everybody whose last day is over. If that fails for somebody, the others leave all the same.
+func (s *Store) Leave(ctx context.Context, today, now time.Time) error {
+	people, err := s.queries.PeopleToDeactivate(ctx, today)
+	if err != nil {
+		return fmt.Errorf("list who has to leave: %w", err)
+	}
+	var problems []error
+	for _, id := range people {
+		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			queries := s.queries.WithTx(tx)
+			if err := queries.LockAdministrators(ctx); err != nil {
+				return err
+			}
+			person, err := queries.LockPerson(ctx, id)
+			switch {
+			case err != nil:
+				return err
+			case person.Status == StatusLeft:
+				return s.endAccessOf(ctx, tx, id, nil, now)
+			case person.EndsOn == nil || !person.EndsOn.Before(today):
+				return nil // Somebody has just changed it.
+			}
+			return s.deactivate(ctx, tx, id, person.Status, nil, now)
+		}); err != nil {
+			problems = append(problems, fmt.Errorf("deactivate %s, whose last day is over: %w", id, err))
+		}
+	}
+	return errors.Join(problems...)
+}
+
+// deactivate ends everything that somebody has. The actor is nil if it is the portal itself. The locks of the administrators
+// and of the person come first.
+func (s *Store) deactivate(ctx context.Context, tx pgx.Tx, id, status string, actorID *string, now time.Time) error {
+	queries := s.queries.WithTx(tx)
 	if err := queries.Deactivate(ctx, generated.DeactivateParams{ID: id, Now: now}); err != nil {
 		return err
 	}
@@ -182,7 +275,7 @@ func deactivate(ctx context.Context, queries *generated.Queries, id, actorID str
 		return err
 	}
 	for _, request := range requests {
-		if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, &actorID, now)); err != nil {
+		if err := addEvent(ctx, queries, cancelled(request.ID, request.SubjectID, request.RoleID, actorID, now)); err != nil {
 			return err
 		}
 	}
@@ -190,10 +283,37 @@ func deactivate(ctx context.Context, queries *generated.Queries, id, actorID str
 	if err != nil {
 		return err
 	}
+	if len(roles) > 0 {
+		if err := someAdministratorStays(ctx, queries); err != nil {
+			return err
+		}
+	}
 	for _, role := range roles {
 		if err := addEvent(ctx, queries, event{
-			at: now, actorID: &actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: map[string]any{"role": role},
+			at: now, actorID: actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: map[string]any{"role": role},
 		}); err != nil {
+			return err
+		}
+	}
+	if err := s.endAccessOf(ctx, tx, id, actorID, now); err != nil {
+		return err
+	}
+	if err := addEvent(ctx, queries, event{
+		at: now, actorID: actorID, action: "person.left", objectType: "person", objectID: id,
+		before: map[string]any{"status": status}, after: map[string]any{"status": StatusLeft},
+	}); err != nil {
+		return err
+	}
+	return s.addJob(ctx, tx, AccountJob{PersonID: id})
+}
+
+func (s *Store) endAccessOf(ctx context.Context, tx pgx.Tx, id string, actorID *string, now time.Time) error {
+	ended, err := s.queries.WithTx(tx).EndAssignmentsOf(ctx, generated.EndAssignmentsOfParams{PersonID: id, Now: now})
+	if err != nil {
+		return err
+	}
+	for _, assignment := range ended {
+		if err := s.passOnEnd(ctx, tx, endOf{assignment.ID, id, assignment.RoleID, "left"}, actorID, now); err != nil {
 			return err
 		}
 	}

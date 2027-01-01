@@ -51,6 +51,7 @@ type Memberships interface {
 
 // Expiry is what the jobs need from the database to end what has expired.
 type Expiry interface {
+	Leave(ctx context.Context, today, now time.Time) error
 	Expire(ctx context.Context, today, now time.Time) error
 }
 
@@ -264,7 +265,7 @@ func (w *membershipWorker) NextRetry(job *river.Job[store.MembershipJob]) time.T
 	return time.Now().Add(pauseAfter(job.Attempt))
 }
 
-// expiryWorker ends what has expired.
+// expiryWorker ends what has expired, and deactivates whoever has left.
 type expiryWorker struct {
 	river.WorkerDefaults[store.ExpiryJob]
 	logger *slog.Logger
@@ -275,7 +276,9 @@ type expiryWorker struct {
 // Work is called by the queue.
 func (w *expiryWorker) Work(ctx context.Context, job *river.Job[store.ExpiryJob]) error {
 	now := time.Now()
-	err := w.access.Expire(ctx, access.Today(now, w.zone), now)
+	today := access.Today(now, w.zone)
+	// Both, even if one of them fails.
+	err := errors.Join(w.access.Leave(ctx, today, now), w.access.Expire(ctx, today, now))
 	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
 		w.logger.Warn("what has expired could not be ended. Trying again.", "attempt", job.Attempt, "error", err)
 	}

@@ -622,7 +622,7 @@ func (s *Store) Expire(ctx context.Context, today, now time.Time) error {
 			}
 			ended = len(expired)
 			for _, assignment := range expired {
-				if err := s.passOnEnd(ctx, tx, assignment, now); err != nil {
+				if err := s.passOnEnd(ctx, tx, endOf{assignment.ID, assignment.PersonID, assignment.RoleID, "expired"}, nil, now); err != nil {
 					return err
 				}
 			}
@@ -649,18 +649,22 @@ func (s *Store) Expire(ctx context.Context, today, now time.Time) error {
 	return nil
 }
 
-func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, assignment generated.EndExpiredRow, now time.Time) error {
+// endOf is an access that has just ended, and why.
+type endOf struct{ assignmentID, personID, roleID, reason string }
+
+// passOnEnd notes the end of an access and passes it on. The actor is nil if it is the portal itself.
+func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, end endOf, actorID *string, now time.Time) error {
 	queries := s.queries.WithTx(tx)
-	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: assignment.ID, Kind: leaves, Now: now}); err != nil {
+	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: end.assignmentID, Kind: leaves, Now: now}); err != nil {
 		return err
 	}
 	if err := addEvent(ctx, queries, event{
-		at: now, action: "access.ended", objectType: "assignment", objectID: assignment.ID,
-		after: map[string]any{"person_id": assignment.PersonID, "role_id": assignment.RoleID, "reason": "expired"},
+		at: now, actorID: actorID, action: "access.ended", objectType: "assignment", objectID: end.assignmentID,
+		after: map[string]any{"person_id": end.personID, "role_id": end.roleID, "reason": end.reason},
 	}); err != nil {
 		return err
 	}
-	return s.addJob(ctx, tx, MembershipJob{PersonID: assignment.PersonID, RoleID: assignment.RoleID})
+	return s.addJob(ctx, tx, MembershipJob{PersonID: end.personID, RoleID: end.roleID})
 }
 
 // CancelAccessRequest takes a request back, as long as it waits for a decision. Only whoever has made it can do that.

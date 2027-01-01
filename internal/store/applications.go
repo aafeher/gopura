@@ -574,5 +574,5 @@ func staysHere(ctx context.Context, queries *generated.Queries, id string) (bool
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
-	return person.Status != statusLeaving && person.Status != StatusLeft, err
+	return person.EndsOn == nil && person.Status != StatusLeft, err
 }

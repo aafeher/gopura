@@ -137,6 +137,12 @@ where id in (
 )
 returning id, person_id, role_id;
 
+-- name: EndAssignmentsOf :many
+-- In the same order as above, so that the two never wait for each other.
+update assignment set ended_at = @now::timestamptz, end_reason = 'left'
+where id in (select g.id from assignment g where g.ended_at is null and g.person_id = @person_id order by g.valid_until, g.id for update)
+returning id, role_id;
+
 -- name: AssignmentsOf :many
 -- What somebody has now. It is ready if the sign-in engine knows it. After an extension it does already, because it was
 -- told about the assignment before, and not that the role has ended.

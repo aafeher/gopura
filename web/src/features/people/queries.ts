@@ -116,6 +116,20 @@ export function useSetActive(id: string) {
   });
 }
 
+export function useSetLastDay(id: string) {
+  return useMutation({
+    mutation: (lastDay: string) =>
+      contentOf(
+        api.PUT("/api/v1/people/{id}/last-day", {
+          params: { path: { id } },
+          body: { ...(lastDay && { lastDay }) },
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
 export function useInviteAgain(id: string) {
   return useMutation({
     mutation: () =>

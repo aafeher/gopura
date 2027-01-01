@@ -2,14 +2,15 @@
 import UButton from "@nuxt/ui/components/Button.vue";
 import UIcon from "@nuxt/ui/components/Icon.vue";
 import USkeleton from "@nuxt/ui/components/Skeleton.vue";
-import { computed } from "vue";
+import { computed, nextTick, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
 
 import ConfirmedButton from "../../components/ConfirmedButton.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { failureText, t } from "../../i18n";
-import { formatTime } from "../../i18n/format";
+import { formatDay, formatTime } from "../../i18n/format";
 import { lookAgain, session } from "../../session";
+import LastDay from "./LastDay.vue";
 import {
   type Person,
   useInviteAgain,
@@ -115,6 +116,13 @@ const access = computed(() => {
         }),
   };
 });
+
+const accessTitle = useTemplateRef<HTMLElement>("accessTitle");
+/** The form gives way to a new one. A screen reader goes on with what is true now. */
+async function lastDaySaved(): Promise<void> {
+  await nextTick();
+  accessTitle.value?.focus();
+}
 </script>
 
 <template>
@@ -163,6 +171,12 @@ const access = computed(() => {
             t("people.administrator")
           }}</span>
         </dd>
+        <template v-if="person.lastDay">
+          <dt class="text-muted">{{ t("people.lastDay.title") }}</dt>
+          <dd class="rail:col-span-2 max-rail:mb-3">
+            {{ formatDay(person.lastDay) }}
+          </dd>
+        </template>
         <dt class="text-muted">{{ t("people.username") }}</dt>
         <dd class="rail:col-span-2 font-mono wrap-anywhere max-rail:mb-3">
           {{ person.username }}
@@ -234,7 +248,7 @@ const access = computed(() => {
         </div>
       </div>
       <div
-        v-if="details?.status === 'active'"
+        v-if="details?.status === 'active' || details?.status === 'leaving'"
         class="mt-6 border-t border-line pt-6"
       >
         <h3 class="text-16 font-semibold">{{ t("people.role.title") }}</h3>
@@ -255,16 +269,35 @@ const access = computed(() => {
         />
       </div>
       <div v-if="details" class="mt-6 border-t border-line pt-6">
-        <h3 class="text-16 font-semibold">{{ t("people.access.title") }}</h3>
+        <h3
+          ref="accessTitle"
+          tabindex="-1"
+          class="text-16 font-semibold outline-none"
+        >
+          {{ t("people.access.title") }}
+        </h3>
         <p class="mt-2 text-muted">
           {{
             isMyself
               ? t("people.access.own")
               : details.status === "left"
                 ? t("people.access.hasNot")
-                : t("people.access.has")
+                : details.lastDay
+                  ? t("people.access.ends", {
+                      day: formatDay(details.lastDay),
+                    })
+                  : t("people.access.has")
           }}
         </p>
+        <LastDay
+          v-if="!isMyself && details.status !== 'left'"
+          :id="id"
+          :key="details.lastDay"
+          :name="details.displayName"
+          :today="details.today"
+          :last-day="details.lastDay"
+          :saved="lastDaySaved"
+        />
         <ConfirmedButton
           v-if="!isMyself"
           v-bind="access"
