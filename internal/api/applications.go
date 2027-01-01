@@ -90,6 +90,7 @@ type ApplicationDetails struct {
 	SignatureAlgorithm string      `json:"signatureAlgorithm" enum:"ES256,RS256"`
 	Issuer             string      `json:"issuer" doc:"The address of the service for signing in, which the application needs"`
 	Roles              []Role      `json:"roles" nullable:"false" doc:"In the order in which they were added"`
+	Exclusions         []Exclusion `json:"exclusions" nullable:"false" doc:"The roles that nobody may have together with one of this application"`
 	Version            time.Time   `json:"version" doc:"Changes with every change of the application. The next change sends it back."`
 }
 
@@ -243,6 +244,20 @@ func (s *server) registerApplications() {
 		return s.applications.editRole(ctx, input.ID, input.RoleID, input.Body, currentSession(ctx).personID)
 	})
 	register(s, operation{
+		id: "add-exclusion", method: http.MethodPost, path: "/applications/{id}/exclusions",
+		summary:    "Say that nobody may have a role together with another one. Nobody loses a role because of that.",
+		permission: permissionAdministrator, status: http.StatusCreated, errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *newExclusion) (*applicationOutput, error) {
+		return s.applications.addExclusion(ctx, input.ID, input.Body, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "end-exclusion", method: http.MethodDelete, path: "/applications/{id}/exclusions/{exclusionId}",
+		summary:    "Allow two roles together again. It works from the application of either of them.",
+		permission: permissionAdministrator, status: http.StatusOK, errors: []int{http.StatusNotFound},
+	}, func(ctx context.Context, input *exclusionInput) (*applicationOutput, error) {
+		return s.applications.endExclusion(ctx, input.ID, input.ExclusionID, currentSession(ctx).personID)
+	})
+	register(s, operation{
 		id: "show-client-secret", method: http.MethodPost, path: "/applications/{id}/client-secret",
 		summary:    "The secret of an application. Not a GET, because the log notes who has seen it.",
 		permission: permissionAdministrator, errors: []int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable},
@@ -284,6 +299,9 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	if application.Owner != nil {
 		owner := PersonName(*application.Owner)
 		details.Owner = &owner
+	}
+	if details.Exclusions, err = a.exclusions(ctx, id); err != nil {
+		return nil, err
 	}
 	for i, role := range application.Roles {
 		details.Roles[i] = Role{

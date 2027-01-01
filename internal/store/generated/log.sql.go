@@ -108,7 +108,8 @@ where ($2::bigint is null or e.sequence = $2::bigint)
   and not exists (
     select from names n
     where (x.id = any(n.people) or p.id = any(n.people) or a.id = any(n.applications) or r.id = any(n.roles)
-      or i.id = any(n.people) or (coalesce(e.after, e.before) ->> 'deputy_id')::uuid = any(n.people)) is not true
+      or i.id = any(n.people) or (coalesce(e.after, e.before) ->> 'deputy_id')::uuid = any(n.people)
+      or (coalesce(e.after, e.before) ->> 'other_role_id')::uuid = any(n.roles)) is not true
   )
 order by e.sequence desc
 limit $7

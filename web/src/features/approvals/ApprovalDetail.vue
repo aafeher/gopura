@@ -8,6 +8,7 @@ import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import AccessBar from "../../components/AccessBar.vue";
+import ExcludedBy from "../../components/ExcludedBy.vue";
 import ItemName from "../../components/ItemName.vue";
 import DecisionList from "../../components/DecisionList.vue";
 import LoadFailed from "../../components/LoadFailed.vue";
@@ -37,6 +38,12 @@ const role = computed(() =>
         role: textOf(approval.value.role.name),
       })
     : "",
+);
+/** The person has another role, so nobody can approve the last step. */
+const excluded = computed(
+  () =>
+    !!approval.value?.excludedBy.length &&
+    approval.value.step === approval.value.steps,
 );
 /** Why the request can only be rejected. */
 const refusal = computed(() => {
@@ -68,7 +75,11 @@ const question = ref<{
   role: string;
 }>();
 function ask(result: Result): void {
-  if (!approval.value || (result === "approve" && refusal.value)) return;
+  if (
+    !approval.value ||
+    (result === "approve" && (refusal.value || excluded.value))
+  )
+    return;
   question.value = {
     step: approval.value.step,
     more: approval.value.step < approval.value.steps,
@@ -205,12 +216,26 @@ function closed(decided: boolean): void {
         <UIcon name="i-lucide-clock" class="mt-0.5 size-4 shrink-0" />
         {{ refusal }}
       </p>
+      <ExcludedBy
+        v-if="approval.excludedBy.length"
+        class="mt-6"
+        :roles="approval.excludedBy"
+        :text="
+          (role) =>
+            excluded
+              ? t('approvals.excluded', { role })
+              : t('approvals.excludedLater', { role })
+        "
+      />
       <p v-if="approval.inPlaceOf" class="mt-6 flex items-start gap-2">
         <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-info" />
         {{ insteadOf(approval.inPlaceOf.displayName) }}
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
-        <UTooltip v-if="!refusal" :disabled="!preferences.singleKeys">
+        <UTooltip
+          v-if="!refusal && !excluded"
+          :disabled="!preferences.singleKeys"
+        >
           <UButton icon="i-lucide-check" @click="ask('approve')">{{
             t("approvals.approve.action")
           }}</UButton>

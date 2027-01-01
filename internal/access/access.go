@@ -10,6 +10,8 @@ import (
 var (
 	// ErrNotRequestable means that nobody can ask for this role, or that its application is retired.
 	ErrNotRequestable = errors.New("the role cannot be requested")
+	// ErrExcluded means that the person has another role that nobody may have together with this one.
+	ErrExcluded = errors.New("the person has a role that excludes this one")
 	// ErrOver means that the last day has passed.
 	ErrOver = errors.New("the last day has passed")
 	// ErrTooLong means that the last day is later than the role allows.
@@ -121,6 +123,8 @@ type Wish struct {
 	Steps []Request
 	// Requestable says whether people can ask for the role now.
 	Requestable bool
+	// Excluded says whether the person has a role that nobody may have together with this one.
+	Excluded bool
 	// MaxDays is the longest time for the role. It is nil if there is no limit.
 	MaxDays *int32
 	// Today and LastDay are days, see Today.
@@ -129,11 +133,14 @@ type Wish struct {
 	OtherAdministrator bool
 }
 
-// Check says whether the request is accepted. The errors are ErrNotRequestable, ErrOver, ErrTooLong and ErrNobodyDecides.
+// Check says whether the request is accepted. The errors are ErrNotRequestable, ErrExcluded, ErrOver, ErrTooLong and
+// ErrNobodyDecides.
 func (w Wish) Check() error {
 	switch {
 	case !w.Requestable:
 		return ErrNotRequestable
+	case w.Excluded:
+		return ErrExcluded
 	case w.LastDay.Before(w.Today):
 		return ErrOver
 	case w.LastDay.After(LatestDay(w.Today, w.MaxDays)):

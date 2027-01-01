@@ -5,6 +5,7 @@ import AccessPage from "./features/access/AccessPage.vue";
 import RequestPage from "./features/access/RequestPage.vue";
 import RequestRole from "./features/access/RequestRole.vue";
 import AddApplication from "./features/applications/AddApplication.vue";
+import AddExclusion from "./features/applications/AddExclusion.vue";
 import ApplicationDetail from "./features/applications/ApplicationDetail.vue";
 import ApplicationsPage from "./features/applications/ApplicationsPage.vue";
 import EditApplication from "./features/applications/EditApplication.vue";
@@ -129,6 +130,12 @@ export const router = createRouter({
           name: "edit-role",
           component: RolePage,
           meta: { title: () => t("applications.roles.edit") },
+        },
+        {
+          path: ":id/exclusions/add",
+          name: "add-exclusion",
+          component: AddExclusion,
+          meta: { title: () => t("applications.exclusions.addTitle") },
         },
       ],
     },

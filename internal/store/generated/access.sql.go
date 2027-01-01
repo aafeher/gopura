@@ -296,6 +296,10 @@ select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
     select from access_request q where q.role_id = r.id and q.subject_id = g.person_id and q.status = 'pending'
   )::boolean as pending,
   exists (
+    select from role_exclusion x join assignment h on h.person_id = g.person_id and h.ended_at is null
+    where x.ended_at is null and x.role_a_id = least(r.id, h.role_id) and x.role_b_id = greatest(r.id, h.role_id)
+  )::boolean as excluded,
+  exists (
     select from work_item w join assignment e on e.id = w.assignment_id
     where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'keycloak_add' and w.status = 'done' and (e.id = g.id or not exists (
       select from work_item gone join assignment o on o.id = gone.assignment_id
@@ -320,6 +324,7 @@ type AssignmentsOfRow struct {
 	Requestable       bool
 	MaxDays           *int32
 	Pending           bool
+	Excluded          bool
 	Ready             bool
 }
 
@@ -347,6 +352,7 @@ func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]Assignm
 			&i.Requestable,
 			&i.MaxDays,
 			&i.Pending,
+			&i.Excluded,
 			&i.Ready,
 		); err != nil {
 			return nil, err

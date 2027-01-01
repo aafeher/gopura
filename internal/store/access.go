@@ -55,6 +55,8 @@ type RequestableRole struct {
 	PendingID string
 	// HeldUntil is the last day if the person has the role now, otherwise nil.
 	HeldUntil *time.Time
+	// ExcludedBy are roles that the person has, so that they may not get this one.
+	ExcludedBy []ExcludedBy
 }
 
 // RequestableApplication is the application of such a role.
@@ -70,10 +72,15 @@ func (s *Store) RequestableRoles(ctx context.Context, personID string) ([]Reques
 	if err != nil {
 		return nil, fmt.Errorf("list the roles that can be requested: %w", err)
 	}
+	excludedBy, err := excludedFor(ctx, s.queries, personID)
+	if err != nil {
+		return nil, err
+	}
 	roles := make([]RequestableRole, len(rows))
 	for i, row := range rows {
 		roles[i] = RequestableRole{
 			ID: row.ID, Name: row.Name, Description: row.Description, MaxDays: row.MaxDays, PendingID: row.PendingID, HeldUntil: row.HeldUntil,
+			ExcludedBy: excludedBy(personID, row.ID),
 			Application: RequestableApplication{
 				ID: row.ApplicationID, Key: row.ApplicationKey, Name: row.ApplicationName, Description: row.ApplicationDescription, URL: row.ApplicationUrl,
 			},
@@ -107,6 +114,10 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		if role.HeldUntil != nil && wanted.LastDay.Before(access.FirstDay(today, role.HeldUntil)) {
 			return ErrAlreadyHeld
 		}
+		excludedBy, err := excludedFor(ctx, queries, wanted.SubjectID)
+		if err != nil {
+			return err
+		}
 		rows, err := queries.StepsToRequest(ctx, wanted.RoleID)
 		if err != nil {
 			return err
@@ -121,7 +132,7 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}
 		if err := (access.Wish{
 			Steps:       steps,
-			Requestable: role.Requestable, MaxDays: role.MaxDays, Today: today, LastDay: wanted.LastDay,
+			Requestable: role.Requestable, Excluded: len(excludedBy(wanted.SubjectID, wanted.RoleID)) > 0, MaxDays: role.MaxDays, Today: today, LastDay: wanted.LastDay,
 			OtherAdministrator: role.OtherAdministrator,
 		}).Check(); err != nil {
 			return err
@@ -224,6 +235,8 @@ type Approval struct {
 	InPlaceOf *PersonName
 	// As says in which capacity they would do so, or is empty.
 	As string
+	// ExcludedBy are roles that the person has, so that nobody can approve the last step.
+	ExcludedBy []ExcludedBy
 }
 
 // Approvals returns the open requests that somebody may decide about, oldest first.
@@ -235,13 +248,21 @@ func (s *Store) Approvals(ctx context.Context, personID string, administrator bo
 	if err := addDeputies(ctx, s.queries, today, requests); err != nil {
 		return nil, err
 	}
+	people := make([]string, len(requests))
+	for i, request := range requests {
+		people[i] = request.SubjectID
+	}
+	excludedBy, err := excludedFor(ctx, s.queries, people...)
+	if err != nil {
+		return nil, err
+	}
 	approvals := []Approval{}
 	for _, request := range slices.Backward(requests) {
 		inPlaceOf, err := request.MayDecide(personID, administrator)
 		if err != nil {
 			continue
 		}
-		approval := Approval{AccessRequest: request}
+		approval := Approval{AccessRequest: request, ExcludedBy: excludedBy(request.SubjectID, request.RoleID)}
 		if inPlaceOf != "" {
 			approval.InPlaceOf, approval.As = request.WaitsFor, AsAdministrator
 			switch personID {
@@ -358,11 +379,14 @@ type Decision struct {
 // Decide approves or rejects a request in one of its steps. A rejection closes it. After an approval it waits for the next
 // step, and the last one gives the person the role: the assignment, the entries in the log and the job that passes it on
 // belong together. The errors are ErrNoRequest, also for somebody who has nothing to decide there, ErrRequestClosed,
-// ErrAlreadyHeld, access.ErrStepDecided, access.ErrSelfApproval, access.ErrNotRequestable if the application is retired by
+// ErrAlreadyHeld, access.ErrStepDecided, access.ErrSelfApproval, access.ErrExcluded, access.ErrNotRequestable if the application is retired by
 // now, and access.ErrOver.
 func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, today, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
+		if err := queries.LockSubject(ctx, wanted.RequestID); err != nil {
+			return err
+		}
 		// Another decision, or whoever takes the request back, waits.
 		if _, err := queries.LockAccessRequest(ctx, wanted.RequestID); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoRequest
@@ -435,6 +459,13 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		}
 		if !wanted.Approve {
 			return nil
+		}
+		excludedBy, err := excludedFor(ctx, queries, request.SubjectID)
+		if err != nil {
+			return err
+		}
+		if len(excludedBy(request.SubjectID, request.RoleID)) > 0 {
+			return access.ErrExcluded
 		}
 		return s.assign(ctx, tx, request, actorID, now)
 	})
@@ -524,9 +555,9 @@ type Assignment struct {
 	// Retired says that nobody gets into the application any more.
 	Retired bool
 	// Requestable says whether people can ask for the role now, MaxDays for how long (nil if there is no limit), and Pending
-	// whether the person has asked for more already.
-	Requestable, Pending bool
-	MaxDays              *int32
+	// whether the person has asked for more already. Excluded says that they have another role too that excludes this one.
+	Requestable, Pending, Excluded bool
+	MaxDays                        *int32
 }
 
 // AssignmentsOf returns the roles that somebody has now, by application.
@@ -540,7 +571,7 @@ func (s *Store) AssignmentsOf(ctx context.Context, personID string) ([]Assignmen
 		assignments[i] = Assignment{
 			ID: row.ID, RoleID: row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			URL: row.ApplicationUrl, Since: row.ValidFrom, LastDay: row.ValidUntil, Ready: row.Ready,
-			Retired: row.ApplicationStatus != ApplicationActive, Requestable: row.Requestable, Pending: row.Pending, MaxDays: row.MaxDays,
+			Retired: row.ApplicationStatus != ApplicationActive, Requestable: row.Requestable, Pending: row.Pending, Excluded: row.Excluded, MaxDays: row.MaxDays,
 		}
 	}
 	return assignments, nil

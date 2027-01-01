@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
 import { watch } from "vue";
 
 import { askAgain } from "../../api/again";
-import { api, contentOf } from "../../api/client";
+import { api, contentOf, RequestFailed } from "../../api/client";
 import type { components } from "../../api/generated/schema";
 
 export type Application = components["schemas"]["Application"];
@@ -53,6 +53,20 @@ export function useApplication(id: string) {
       void cache.invalidateQueries({ key: listKey });
   });
   return query;
+}
+
+/** The same for a page that only needs the roles, of an application that can change. */
+export function useRolesOf(id: () => string) {
+  return useQuery({
+    key: () => applicationKey(id()),
+    query: ({ signal }) =>
+      contentOf(
+        api.GET("/api/v1/applications/{id}", {
+          params: { path: { id: id() } },
+          signal,
+        }),
+      ),
+  });
 }
 
 /** What the list and the detail show is no longer right. */
@@ -139,6 +153,48 @@ export function useEditRole(id: string, roleId: string) {
           body,
         }),
       ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+export function useAddExclusion(id: string) {
+  return useMutation({
+    mutation: (body: Body<"NewExclusion">) =>
+      contentOf(
+        api.POST("/api/v1/applications/{id}/exclusions", {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+/** If somebody else has ended it in the meantime, that is what was wanted. */
+async function endExclusion(id: string, exclusionId: string) {
+  try {
+    return await contentOf(
+      api.DELETE("/api/v1/applications/{id}/exclusions/{exclusionId}", {
+        params: { path: { id, exclusionId } },
+      }),
+    );
+  } catch (error) {
+    if (
+      !(error instanceof RequestFailed) ||
+      error.problem.code !== "request.not_found"
+    )
+      throw error;
+    return contentOf(
+      api.GET("/api/v1/applications/{id}", { params: { path: { id } } }),
+    );
+  }
+}
+
+export function useEndExclusion(id: string) {
+  return useMutation({
+    mutation: (exclusionId: string) => endExclusion(id, exclusionId),
     onSuccess: useChanged(),
     onError: useFailed(id),
   });

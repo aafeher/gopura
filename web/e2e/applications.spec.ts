@@ -70,6 +70,7 @@ test("whoever is not an administrator sees nothing of them", async ({
     "/applications/add",
     `/applications/${randomUUID()}`,
     `/applications/${randomUUID()}/edit`,
+    `/applications/${randomUUID()}/exclusions/add`,
     `/applications/${randomUUID()}/roles/add`,
     `/applications/${randomUUID()}/roles/${randomUUID()}`,
   ]) {
@@ -236,6 +237,38 @@ const applications: Details[] = [
         ],
       },
     ],
+    exclusions: [
+      {
+        id: id(6),
+        role: { id: id(2), name: texts("Reader", "Olvasó") },
+        other: {
+          id: id(3),
+          name: texts("Administrator", "Adminisztrátor"),
+          application: { id: id(1), name: texts("Wiki") },
+        },
+        reason: "Whoever changes pages needs no role to read them.",
+        holders: [],
+        holderCount: 0,
+      },
+      {
+        id: id(7),
+        role: { id: id(3), name: texts("Administrator", "Adminisztrátor") },
+        other: {
+          id: id(8),
+          name: texts("Approver of payments in all regional offices"),
+          application: { id: id(4), name: texts("Payroll") },
+        },
+        reason: "Nobody checks their own work.\nAsked for by the auditors.",
+        holders: [
+          {
+            id: id(9),
+            displayName: "Maximiliana Featherstonehaugh-Cholmondeley",
+            username: "m.featherstonehaugh",
+          },
+        ],
+        holderCount: 12,
+      },
+    ],
     version: "2026-12-30T10:00:00Z",
   },
 ];
@@ -258,6 +291,7 @@ applications.push(
     name: texts("Shop", "Bolt"),
     description: {},
     owner: undefined,
+    exclusions: [],
     status: "retired",
   },
 );
@@ -774,6 +808,49 @@ test("an administrator says who decides about a role, and for how long it lasts"
   await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 });
 
+test("two roles exclude each other until an administrator allows them together", async ({
+  page,
+  baseURL,
+}) => {
+  const other = await added(page, baseURL);
+  const { id, name } = await added(page, baseURL);
+  // It stays for a moment after it was closed.
+  const menu = page.getByRole("listbox");
+  const choose = async (label: string, option: string) => {
+    await page.getByRole("button", { name: new RegExp(`^${label}: `) }).click();
+    await page.getByPlaceholder("Search", { exact: true }).fill(option);
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await expect(menu).toHaveCount(0);
+  };
+  await page.getByRole("link", { name: "Exclude a role" }).click();
+  await button(page, "Exclude").click();
+  await expect(page.getByText("Choose a role.")).toHaveCount(2);
+  await expect(page.getByText("Write why nobody may have both.")).toBeVisible();
+  await choose("Role of this application", "Writer");
+  // The role itself is not among the others.
+  await page.getByRole("button", { name: /^Other role: / }).click();
+  await expect(page.getByRole("option")).toHaveText(["Reader"]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await choose("Application of the other role", other.name);
+  await choose("Other role", "Writer");
+  await field(page, "Why not together?").fill("Nobody checks themselves.");
+  await button(page, "Exclude").click();
+
+  const pair = page.getByText(`Writer and ${other.name}: Writer`);
+  await expect(pair).toBeVisible();
+  await expect(page.getByText("Nobody checks themselves.")).toBeVisible();
+  // The other application says the same.
+  await page.goto(`/applications/${other.id}`);
+  await expect(page.getByText(`Writer and ${name}: Writer`)).toBeVisible();
+  await page.goto(`/applications/${id}`);
+  await button(page, `Allow Writer and ${other.name}: Writer together`).click();
+  await button(page, "Allow").click();
+  await expect(pair).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name })).toBeFocused();
+});
+
 test("an application and its roles are changed", async ({
   page,
   baseURL,
@@ -1026,6 +1103,7 @@ const views = {
   mistakes: "/add",
   edit: `/${id(1)}/edit`,
   old: `/${id(4)}/edit`,
+  "add-exclusion": `/${id(1)}/exclusions/add`,
   "add-role": `/${id(1)}/roles/add`,
   "edit-role": `/${id(1)}/roles/${id(2)}`,
 };

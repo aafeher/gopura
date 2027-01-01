@@ -36,6 +36,7 @@ const catalog: Schemas["Catalog"] = {
           description: { en: "Reads all pages." },
           firstDay: today,
           latestDay: "2027-06-08",
+          excludedBy: [],
         },
         {
           id: id(2),
@@ -43,6 +44,7 @@ const catalog: Schemas["Catalog"] = {
           description: {},
           firstDay: today,
           latestDay: "2027-06-08",
+          excludedBy: [],
           pendingId: id(30),
         },
       ],
@@ -59,6 +61,16 @@ const catalog: Schemas["Catalog"] = {
           description: {},
           firstDay: "2027-03-21",
           latestDay: "2037-03-07",
+          excludedBy: [
+            {
+              role: {
+                id: id(2),
+                name: { en: "Writer", hu: "Szerkesztő" },
+                application: { id: id(10), name: { en: "Wiki" } },
+              },
+              reason: "Nobody checks what they have written themselves.",
+            },
+          ],
           heldUntil: "2027-03-20",
         },
       ],
@@ -304,6 +316,21 @@ test("a role that cannot be requested says so", async ({ page }) => {
   await expect(page.locator("form")).toHaveCount(0);
 });
 
+test("whoever has a role that excludes another one reads why", async ({
+  page,
+}) => {
+  await pretend(page);
+  await page.goto(`/request/${id(3)}`);
+  await expect(
+    page.getByText("You have the role Wiki: Writer, and nobody may have both."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Nobody checks what they have written themselves."),
+  ).toBeVisible();
+  await expect(page.locator("form")).toHaveCount(0);
+  await expect(page.getByText("You can ask for more time")).toHaveCount(0);
+});
+
 test("a request is taken back after a question", async ({ page }) => {
   const answers: Answers = {};
   await pretend(page, answers);
@@ -477,6 +504,7 @@ test("whoever has a role can ask for more time", async ({ page }) => {
     description: {},
     firstDay: "2027-03-21",
     latestDay: "2027-06-08",
+    excludedBy: [],
     heldUntil: "2027-03-20",
   };
   const show = async (now: Schemas["RequestableRole"]) => {
@@ -590,7 +618,8 @@ for (const language of ["en", "hu"]) {
         await page.goto(path);
         await expect(title(page)).toBeVisible();
         await expect(page.locator("main ul > li")).toHaveCount(
-          name === "access" ? 6 : 3,
+          // What excludes the role is a list too.
+          { access: 6, held: 4 }[name] ?? 3,
         );
         if (name === "mistakes") {
           await page.locator("form [type=submit]").click();

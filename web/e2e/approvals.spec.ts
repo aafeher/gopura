@@ -29,6 +29,14 @@ const person = (number: number, username: string, displayName: string) => ({
   username,
   displayName,
 });
+const excluding = {
+  role: {
+    id: id(21),
+    name: { en: "Payments", hu: "Kifizetések" },
+    application: { id: id(12), name: { en: "Accounting", hu: "Könyvelés" } },
+  },
+  reason: "Nobody approves what they pay out themselves.",
+};
 const usual: Schemas["Approval"] = {
   id: id(1),
   person: person(40, "anna", "Anna Kovács-Szentgyörgyi"),
@@ -38,6 +46,7 @@ const usual: Schemas["Approval"] = {
   lastDay: "2027-06-08",
   createdAt: "2027-03-08T10:00:00Z",
   retired: false,
+  excludedBy: [],
   step: 1,
   steps: 1,
   decisions: [],
@@ -51,6 +60,7 @@ const approvals: Schemas["Approval"][] = [
     heldUntil: "2027-03-12",
     lastDay: "2027-03-09",
     inPlaceOf: person(42, "jane", "Jane Doe"),
+    excludedBy: [excluding],
     step: 2,
     steps: 3,
     decisions: [
@@ -362,6 +372,29 @@ test("what can only be rejected says why", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a role that excludes another one leaves only the rejection, in the last step", async ({
+  page,
+}) => {
+  for (const steps of [1, 2]) {
+    await pretend(page, {
+      approvals: [{ ...usual, steps, excludedBy: [excluding] }],
+    });
+    await page.goto(`/approvals/${id(1)}`);
+    await expect(
+      page.getByText(
+        "This person has the role Accounting: Payments, and nobody may have both.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(excluding.reason)).toBeVisible();
+    await expect(page.getByText("Excluded by another role")).toBeVisible();
+    await expect(button(page, "Approve")).toHaveCount(steps - 1);
+    await page.keyboard.press("a");
+    await expect(dialog(page)).toHaveCount(steps - 1);
+    if (steps > 1) await page.keyboard.press("Escape");
+    await expect(button(page, "Reject")).toBeVisible();
+  }
+});
+
 test("a later step shows what was decided before", async ({ page }) => {
   const second = {
     ...usual,
@@ -508,7 +541,8 @@ for (const language of ["en", "hu"]) {
         await page.goto(path);
         await expect(title(page)).toBeVisible();
         await expect(page.locator("main ul > li")).toHaveCount(
-          name === "home" ? 6 : 3,
+          // What excludes the role is a list too.
+          { home: 6, "only-reject": 4 }[name] ?? 3,
         );
         if (name === "approve" || name === "reject") {
           await page

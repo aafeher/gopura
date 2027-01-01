@@ -10,6 +10,7 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import { failureText, plural, t, textOf } from "../../i18n";
 import { formatNumber } from "../../i18n/format";
 import ConnectionValues from "./ConnectionValues.vue";
+import ExclusionList from "./ExclusionList.vue";
 import {
   type Application,
   type Details,
@@ -227,6 +228,9 @@ function deciders({ approvers }: Details["roles"][number]): string[] {
             class="mt-2"
             >{{ t("applications.roles.add") }}</UButton
           >
+        </div>
+        <div class="mt-6 border-t border-line pt-6">
+          <ExclusionList :application="details" />
         </div>
         <div class="mt-6 border-t border-line pt-6">
           <ConnectionValues :application="details" />

@@ -180,6 +180,11 @@ components:
             type: string
           description: Empty if there is none
           type: object
+        exclusions:
+          description: The roles that nobody may have together with one of this application
+          items:
+            $ref: "#/components/schemas/Exclusion"
+          type: array
         id:
           type: string
         issuer:
@@ -235,6 +240,7 @@ components:
         - signatureAlgorithm
         - issuer
         - roles
+        - exclusions
         - version
         - id
         - key
@@ -272,6 +278,11 @@ components:
           description: What was decided so far, one for each step
           items:
             $ref: "#/components/schemas/StepDecision"
+          type: array
+        excludedBy:
+          description: Roles of the person because of which nobody can approve the last step
+          items:
+            $ref: "#/components/schemas/ExcludedBy"
           type: array
         heldUntil:
           description: The last day, if the person has the role now and asks for more time
@@ -312,6 +323,7 @@ components:
         - lastDay
         - createdAt
         - retired
+        - excludedBy
         - step
         - steps
         - decisions
@@ -608,6 +620,49 @@ components:
         - firstDay
         - lastDay
       type: object
+    ExcludedBy:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why nobody may have both, as an administrator has written it
+          type: string
+        role:
+          $ref: "#/components/schemas/RoleName"
+          description: A role that the person has
+      required:
+        - role
+        - reason
+      type: object
+    Exclusion:
+      additionalProperties: false
+      properties:
+        holderCount:
+          description: How many people have both
+          format: int64
+          type: integer
+        holders:
+          description: The first 10 people who have both all the same, by name
+          items:
+            $ref: "#/components/schemas/PersonName"
+          type: array
+        id:
+          type: string
+        other:
+          $ref: "#/components/schemas/RoleName"
+          description: The role that nobody may have together with it, of this or of another application
+        reason:
+          type: string
+        role:
+          $ref: "#/components/schemas/Named"
+          description: The role of this application
+      required:
+        - id
+        - role
+        - other
+        - reason
+        - holders
+        - holderCount
+      type: object
     InputError:
       additionalProperties: false
       properties:
@@ -640,7 +695,7 @@ components:
             type: string
           type: array
         before:
-          description: Missing if nothing was noted about before, and empty if there was no value. People appear by their name.
+          description: Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application.
           items:
             type: string
           type: array
@@ -655,6 +710,7 @@ components:
             - lastDay
             - manager
             - maxDays
+            - otherRole
             - owner
             - pkce
             - portalRole
@@ -700,6 +756,8 @@ components:
             - request.step_approved
             - role.added
             - role.changed
+            - role.exclusion_added
+            - role.exclusion_ended
           type: string
         actor:
           $ref: "#/components/schemas/PersonName"
@@ -753,6 +811,8 @@ components:
             - request.step_approved
             - role.added
             - role.changed
+            - role.exclusion_added
+            - role.exclusion_ended
           type: string
         actor:
           $ref: "#/components/schemas/PersonName"
@@ -909,6 +969,25 @@ components:
         - name
         - url
         - redirectUris
+      type: object
+    NewExclusion:
+      additionalProperties: false
+      properties:
+        otherRoleId:
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+        reason:
+          description: Whoever cannot get a role because of this reads it
+          maxLength: 1000
+          type: string
+        roleId:
+          description: A role of this application
+          pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+          type: string
+      required:
+        - roleId
+        - otherRoleId
+        - reason
       type: object
     NewInvitation:
       additionalProperties: false
@@ -1150,6 +1229,7 @@ components:
           enum:
             - access.already_held
             - access.already_requested
+            - access.excluded
             - access.nobody_decides
             - access.not_requestable
             - access.over
@@ -1158,6 +1238,7 @@ components:
             - access.step_decided
             - application.changed
             - application.key_taken
+            - application.exclusion_exists
             - application.not_ready
             - mail.missing
             - person.changed
@@ -1239,6 +1320,11 @@ components:
             type: string
           description: Empty if there is none
           type: object
+        excludedBy:
+          description: Roles of the person because of which they cannot ask for this one
+          items:
+            $ref: "#/components/schemas/ExcludedBy"
+          type: array
         firstDay:
           description: "The earliest last day that somebody can ask for today: with heldUntil the day after it. If it is later than latestDay, nobody can ask for more today."
           format: date
@@ -1265,6 +1351,7 @@ components:
         - description
         - firstDay
         - latestDay
+        - excludedBy
         - id
         - name
       type: object
@@ -1344,6 +1431,23 @@ components:
         - name
         - requestable
         - approvers
+      type: object
+    RoleName:
+      additionalProperties: false
+      properties:
+        application:
+          $ref: "#/components/schemas/Named"
+        id:
+          type: string
+        name:
+          additionalProperties:
+            type: string
+          description: One text in several languages, by language tag
+          type: object
+      required:
+        - application
+        - id
+        - name
       type: object
     SettingsChange:
       additionalProperties: false
@@ -2207,6 +2311,162 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Service Unavailable
       summary: Make another secret for an application. The earlier one stops working at once.
+  /api/v1/applications/{id}/exclusions:
+    post:
+      operationId: add-exclusion
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewExclusion"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationDetails"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Say that nobody may have a role together with another one. Nobody loses a role because of that.
+  /api/v1/applications/{id}/exclusions/{exclusionId}:
+    delete:
+      operationId: end-exclusion
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+        - in: path
+          name: exclusionId
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationDetails"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Allow two roles together again. It works from the application of either of them.
   /api/v1/applications/{id}/roles:
     post:
       operationId: add-role
