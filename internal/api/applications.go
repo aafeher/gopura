@@ -102,13 +102,13 @@ type PersonName struct {
 
 // Role is exported for the same reason.
 type Role struct {
-	ID          string   `json:"id"`
-	Key         string   `json:"key" doc:"What the application finds in the claim roles"`
-	Name        Texts    `json:"name"`
-	Description Texts    `json:"description" doc:"Empty if there is none"`
-	Requestable bool     `json:"requestable" doc:"Whether people can ask for it themselves"`
-	MaxDays     *int32   `json:"maxDays,omitempty" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
-	Approver    Approver `json:"approver"`
+	ID          string     `json:"id"`
+	Key         string     `json:"key" doc:"What the application finds in the claim roles"`
+	Name        Texts      `json:"name"`
+	Description Texts      `json:"description" doc:"Empty if there is none"`
+	Requestable bool       `json:"requestable" doc:"Whether people can ask for it themselves"`
+	MaxDays     *int32     `json:"maxDays,omitempty" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
+	Approvers   []Approver `json:"approvers" nullable:"false" doc:"Who decides about a request, one after the other"`
 }
 
 // Approver is exported for the same reason.
@@ -125,11 +125,11 @@ type ApproverChoice struct {
 
 // RoleSettings is exported for the same reason.
 type RoleSettings struct {
-	Name        Texts          `json:"name" doc:"The default language is required"`
-	Description Texts          `json:"description,omitempty" doc:"If there is one, the default language is required"`
-	Requestable bool           `json:"requestable" doc:"Whether people can ask for it themselves"`
-	MaxDays     *int32         `json:"maxDays,omitempty" minimum:"1" maximum:"3650" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
-	Approver    ApproverChoice `json:"approver"`
+	Name        Texts            `json:"name" doc:"The default language is required"`
+	Description Texts            `json:"description,omitempty" doc:"If there is one, the default language is required"`
+	Requestable bool             `json:"requestable" doc:"Whether people can ask for it themselves"`
+	MaxDays     *int32           `json:"maxDays,omitempty" minimum:"1" maximum:"3650" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
+	Approvers   []ApproverChoice `json:"approvers" nullable:"false" minItems:"1" maxItems:"5" doc:"Who decides about a request, one after the other. A change counts for new requests only."`
 }
 
 // ApplicationSettings is exported for the same reason.
@@ -288,11 +288,10 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	for i, role := range application.Roles {
 		details.Roles[i] = Role{
 			ID: role.ID, Key: role.Key, Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
-			Approver: Approver{Kind: role.ApproverKind},
+			Approvers: make([]Approver, len(role.Steps)),
 		}
-		if role.Approver != nil {
-			approver := PersonName(*role.Approver)
-			details.Roles[i].Approver.Person = &approver
+		for j, step := range role.Steps {
+			details.Roles[i].Approvers[j] = Approver{Kind: step.Kind, Person: nameOf(role.Approvers[j])}
 		}
 	}
 	return &applicationOutput{Body: details}, nil
@@ -327,8 +326,8 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 		application.Roles[i] = store.NewRole{Key: role.Key, RoleSettings: roleSettingsOf(role.RoleSettings)}
 	}
 	id, err := a.store.AddApplication(ctx, application, actorID, a.now())
-	if role, ok := errors.AsType[store.NoApproverError](err); ok {
-		return nil, invalid(fmt.Sprintf("body.roles[%d].approver.personId", int(role)))
+	if wrong, ok := errors.AsType[store.NoApproverError](err); ok {
+		return nil, invalid(fmt.Sprintf("body.roles[%d].approvers[%d].personId", wrong.Role, wrong.Step))
 	}
 	if err != nil {
 		return nil, applicationProblem(err)
@@ -406,16 +405,22 @@ func settingsOf(wanted ApplicationSettings) store.ApplicationSettings {
 func roleSettingsOf(wanted RoleSettings) store.RoleSettings {
 	settings := store.RoleSettings{
 		Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays,
-		ApproverKind: wanted.Approver.Kind,
+		Steps: make([]store.Step, len(wanted.Approvers)),
 	}
-	if wanted.Approver.PersonID != "" {
-		settings.ApproverID = &wanted.Approver.PersonID
+	for i, approver := range wanted.Approvers {
+		settings.Steps[i].Kind = approver.Kind
+		if approver.PersonID != "" {
+			settings.Steps[i].PersonID = &approver.PersonID
+		}
 	}
 	return settings
 }
 
 // applicationProblem says what the portal refused. Every other error stays as it is.
 func applicationProblem(err error) error {
+	if wrong, ok := errors.AsType[store.NoApproverError](err); ok {
+		return invalid(fmt.Sprintf("body.approvers[%d].personId", wrong.Step))
+	}
 	switch {
 	case errors.Is(err, store.ErrNoApplication), errors.Is(err, store.ErrNoRole):
 		return fail(codeNotFound)
@@ -425,8 +430,6 @@ func applicationProblem(err error) error {
 		return fail(codeApplicationChanged)
 	case errors.Is(err, store.ErrNoOwner):
 		return invalid("body.ownerId")
-	case errors.Is(err, store.ErrNoApprover):
-		return invalid("body.approver.personId")
 	}
 	return err
 }
@@ -447,8 +450,10 @@ func (a *Applications) wrongSettings(wanted ApplicationSettings) []string {
 
 func (a *Applications) wrongRole(location string, wanted RoleSettings) []string {
 	wrong := a.wrongTexts(location, wanted.Name, wanted.Description)
-	if (wanted.Approver.Kind == access.ApproverPerson) != (wanted.Approver.PersonID != "") {
-		wrong = append(wrong, location+"approver.personId")
+	for i, approver := range wanted.Approvers {
+		if (approver.Kind == access.ApproverPerson) != (approver.PersonID != "") {
+			wrong = append(wrong, fmt.Sprintf("%sapprovers[%d].personId", location, i))
+		}
 	}
 	return wrong
 }

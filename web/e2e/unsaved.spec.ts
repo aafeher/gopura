@@ -42,7 +42,7 @@ const wiki = {
       name: { en: "Reader" },
       description: {},
       requestable: true,
-      approver: { kind: "manager" },
+      approvers: [{ kind: "manager" }],
     },
   ],
 };

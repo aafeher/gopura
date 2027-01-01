@@ -21,6 +21,7 @@ const (
 	codeOver               Code = "access.over"
 	codeRequestClosed      Code = "access.request_closed"
 	codeSelfApproval       Code = "access.self_approval"
+	codeStepDecided        Code = "access.step_decided"
 	codeApplicationChanged Code = "application.changed"
 	codeKeyTaken           Code = "application.key_taken"
 	codeNotReady           Code = "application.not_ready"
@@ -63,6 +64,7 @@ var codes = []struct {
 	{codeOver, http.StatusConflict},
 	{codeRequestClosed, http.StatusConflict},
 	{codeSelfApproval, http.StatusForbidden},
+	{codeStepDecided, http.StatusConflict},
 	{codeApplicationChanged, http.StatusConflict},
 	{codeKeyTaken, http.StatusConflict},
 	{codeNotReady, http.StatusConflict},

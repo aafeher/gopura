@@ -109,7 +109,7 @@ async function request(
   const { id } = (await asked.json()) as Schemas["AccessRequest"];
   const decided = await decides.post(`/api/v1/access-requests/${id}/decision`, {
     headers,
-    data: { result: "approve" },
+    data: { step: 1, result: "approve" },
   });
   expect(decided.ok()).toBe(true);
   await expect

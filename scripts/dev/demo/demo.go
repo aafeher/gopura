@@ -66,6 +66,8 @@ type role struct {
 	en, hu string
 	// requests are the ones for this role.
 	requests []request
+	// then decides after the manager. Without a name the manager decides alone.
+	then string
 }
 
 // What became of a request. An open one waits for whoever has to decide.
@@ -105,8 +107,8 @@ func (d demo) applications() []application {
 					{administrator, "I look after it together with Martin.", 180, approved},
 					{"anna", "To read the reports.", 180, approved},
 					{"chloe", "I need the numbers of the last quarter for my talk.", 30, open},
-				}},
-				{"editor", "Editor", "Szerkesztő", []request{{"ben", "I write the reports.", 180, approved}}},
+				}, ""},
+				{"editor", "Editor", "Szerkesztő", []request{{"ben", "I write the reports.", 180, approved}}, ""},
 			},
 		},
 		{
@@ -117,26 +119,29 @@ func (d demo) applications() []application {
 				{"reader", "Reader", "Olvasó", []request{
 					{"ben", "To look things up.", 5, approved},
 					{"chloe", "To look things up.", 180, approved},
-				}},
+				}, ""},
 				{"writer", "Writer", "Szerkesztő", []request{
 					{"anna", "I keep the pages of our team up to date.", 90, approved},
 					{"ben", "It could be useful one day.", 365, rejected},
-				}},
+				}, ""},
 				{"administrator", "Administrator", "Adminisztrátor", []request{
 					{"martin", "Somebody has to tidy up the old pages.", 14, open},
-				}},
+				}, ""},
 			},
 		},
 		{
 			// Too old for the safer settings.
 			key: "timesheets", name: store.Texts{"en": "Time sheets", "hu": "Munkaidő-nyilvántartás"},
 			algorithm: "RS256", url: "https://time.example.org/", signInURL: "https://time.example.org/login",
-			roles: []role{{"user", "User", "Felhasználó", []request{{"chloe", "To enter my hours.", 365, approved}}}},
+			roles: []role{{"user", "User", "Felhasználó", []request{
+				{"chloe", "To enter my hours.", 365, approved},
+				{"ben", "To enter my hours.", 365, open},
+			}, administrator}},
 		},
 		{
 			key: "newsletter", name: store.Texts{"en": "Newsletter", "hu": "Hírlevél"}, retired: true,
 			pkce: true, algorithm: "ES256", url: "https://news.example.org/", signInURL: "https://news.example.org/callback",
-			roles: []role{{"author", "Author", "Szerző", nil}},
+			roles: []role{{"author", "Author", "Szerző", nil, ""}},
 		},
 	}
 }
@@ -336,8 +341,16 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 			SignatureAlgorithm: a.algorithm,
 		}}
 		for _, r := range a.roles {
+			steps := []store.Step{{Kind: access.ApproverManager}}
+			if r.then != "" {
+				id, err := d.idOf(ctx, r.then)
+				if err != nil {
+					return err
+				}
+				steps = append(steps, store.Step{Kind: access.ApproverPerson, PersonID: id})
+			}
 			added.Roles = append(added.Roles, store.NewRole{Key: r.key, RoleSettings: store.RoleSettings{
-				Name: store.Texts{"en": r.en, "hu": r.hu}, Requestable: true, ApproverKind: access.ApproverManager,
+				Name: store.Texts{"en": r.en, "hu": r.hu}, Requestable: true, Steps: steps,
 			}})
 		}
 		if _, err := d.db.AddApplication(ctx, added, actor, time.Now()); err != nil {
@@ -390,11 +403,18 @@ func (d demo) request(ctx context.Context, role string, wanted request, actor st
 	if err != nil {
 		return err
 	}
-	decision := store.Decision{RequestID: id, Approve: wanted.status == approved}
-	if !decision.Approve {
-		decision.Comment = "Please ask again when you need it."
+	for {
+		decision := store.Decision{RequestID: id, Step: added.Step, Approve: wanted.status == approved}
+		if !decision.Approve {
+			decision.Comment = "Please ask again when you need it."
+		}
+		if err := d.db.Decide(ctx, decision, cmp.Or(added.Decider(), actor), today, now); err != nil {
+			return err
+		}
+		if added, err = d.db.AccessRequestOf(ctx, person.ID, id); err != nil || added.Status != open {
+			return err
+		}
 	}
-	return d.db.Decide(ctx, decision, cmp.Or(added.Decider(), actor), today, now)
 }
 
 // ready waits until the running portal has set up the application in the engine.

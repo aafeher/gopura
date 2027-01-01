@@ -31,7 +31,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take an own request back, as long as nobody has decided about it */
+        /** Take an own request back, as long as it waits for a decision */
         post: operations["cancel-access-request"];
         delete?: never;
         options?: never;
@@ -463,12 +463,10 @@ export interface components {
              * @description Missing as long as it waits for a decision
              */
             closedAt?: string;
-            /** @description What that person wrote */
-            comment?: string;
             /** Format: date-time */
             createdAt: string;
-            /** @description Missing if nobody has decided */
-            decidedBy?: components["schemas"]["PersonName"];
+            /** @description What was decided so far, one for each step */
+            decisions: components["schemas"]["StepDecision"][];
             id: string;
             /** Format: date */
             lastDay: string;
@@ -476,6 +474,16 @@ export interface components {
             role: components["schemas"]["Named"];
             /** @enum {string} */
             status: "pending" | "approved" | "rejected" | "cancelled";
+            /**
+             * Format: int32
+             * @description The step that it waits for, or that it ended with. The first one is 1.
+             */
+            step: number;
+            /**
+             * Format: int32
+             * @description How many steps there are
+             */
+            steps: number;
             /** @description Who has to decide. Missing if these are the administrators, or if it is closed. */
             waitsFor?: components["schemas"]["PersonName"];
         };
@@ -584,6 +592,8 @@ export interface components {
             application: components["schemas"]["Named"];
             /** Format: date-time */
             createdAt: string;
+            /** @description What was decided so far, one for each step */
+            decisions: components["schemas"]["StepDecision"][];
             /**
              * Format: date
              * @description The last day, if the person has the role now and asks for more time
@@ -600,6 +610,16 @@ export interface components {
             /** @description The application is retired by now, so the request can only be rejected */
             retired: boolean;
             role: components["schemas"]["Named"];
+            /**
+             * Format: int32
+             * @description The step that it waits for, or that it ended with. The first one is 1.
+             */
+            step: number;
+            /**
+             * Format: int32
+             * @description How many steps there are
+             */
+            steps: number;
         };
         ApprovalList: {
             approvals: components["schemas"]["Approval"][];
@@ -704,6 +724,11 @@ export interface components {
             comment?: string;
             /** @enum {string} */
             result: "approve" | "reject";
+            /**
+             * Format: int32
+             * @description The one that was shown. If somebody has decided about it since, the decision is refused.
+             */
+            step: number;
         };
         InputError: {
             /** @description For example body.reason or query.limit */
@@ -724,11 +749,11 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "fields" | "key" | "lastDay" | "manager" | "maxDays" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "url";
+            field: "approver" | "approverKind" | "fields" | "key" | "lastDay" | "manager" | "maxDays" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -742,7 +767,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -829,7 +854,8 @@ export interface components {
             username: string;
         };
         NewRole: {
-            approver: components["schemas"]["ApproverChoice"];
+            /** @description Who decides about a request, one after the other. A change counts for new requests only. */
+            approvers: components["schemas"]["ApproverChoice"][];
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
@@ -923,7 +949,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "application.changed" | "application.key_taken" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -977,7 +1003,8 @@ export interface components {
             pendingId?: string;
         };
         Role: {
-            approver: components["schemas"]["Approver"];
+            /** @description Who decides about a request, one after the other */
+            approvers: components["schemas"]["Approver"][];
             /** @description Empty if there is none */
             description: {
                 [key: string]: string;
@@ -998,7 +1025,8 @@ export interface components {
             requestable: boolean;
         };
         RoleChange: {
-            approver: components["schemas"]["ApproverChoice"];
+            /** @description Who decides about a request, one after the other. A change counts for new requests only. */
+            approvers: components["schemas"]["ApproverChoice"][];
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
@@ -1039,6 +1067,15 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             checks: components["schemas"]["CheckResult"][];
+        };
+        StepDecision: {
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["PersonName"];
+            /** @description What that person wrote */
+            comment?: string;
+            /** @enum {string} */
+            result: "approve" | "reject";
         };
     };
     responses: never;

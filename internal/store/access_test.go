@@ -215,7 +215,7 @@ func TestARequestSaysWhomItWaitsFor(t *testing.T) {
 	change(t, db, "update person set manager_id = $1 where id = $2", admin, other)
 	waits("Jane Doe")
 	// It is no longer the manager, but the owner, who is the same person as the one who asks.
-	change(t, db, "update approval_step set approver_kind = 'application_owner'")
+	change(t, db, "update request_step set approver_kind = 'application_owner'")
 	change(t, db, "update application set owner_id = $1", other)
 	waits("")
 	if _, err := s.AccessRequestOf(t.Context(), admin, request); !errors.Is(err, ErrNoRequest) {
@@ -260,10 +260,15 @@ func TestTheOwnRequestsComeInPagesNewestFirst(t *testing.T) {
 	}
 	// Whoever would get the role sees the request too, even if somebody else has made it.
 	change(t, db, "insert into access_request (requester_id, subject_id, role_id, reason, valid_until) select $1, $2, id, 'For John', '2027-02-01' from role where key = 'viewer'", admin, other)
+	change(t, db, giveSteps)
 	if page, _, err := s.AccessRequestsOf(t.Context(), other, "", 1); err != nil || page[0].Reason != "For John" {
 		t.Errorf("page = %+v, %v", page, err)
 	}
 }
+
+// giveSteps gives the requests that a test has added itself the steps of their role.
+const giveSteps = `insert into request_step (request_id, position, approver_kind, approver_id)
+	select q.id, s.position, s.approver_kind, s.approver_id from access_request q join approval_step s on s.role_id = q.role_id on conflict do nothing`
 
 // asked is a portal with an open request of John for the first role of the wiki. Jane, an administrator, is his manager, and
 // Max has nothing to do with it.
@@ -293,7 +298,7 @@ const state = `select concat_ws(' ', (select string_agg(status, ',' order by id)
 func TestDecisionsThatAreRefusedChangeNothing(t *testing.T) {
 	db, s, jane, john, max, request := asked(t)
 	decide := func(by string, day time.Time) error {
-		return s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, by, day, begin)
+		return s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, by, day, begin)
 	}
 	refused := func(name string, err, want error) {
 		t.Helper()
@@ -307,17 +312,17 @@ func TestDecisionsThatAreRefusedChangeNothing(t *testing.T) {
 	refused("the own request", decide(john, today), access.ErrSelfApproval)
 	refused("somebody else", decide(max, today), ErrNoRequest)
 	refused("after the last day", decide(jane, today.AddDate(0, 0, 31)), access.ErrOver)
-	refused("another request", s.Decide(t.Context(), Decision{RequestID: jane, Approve: true}, jane, today, begin), ErrNoRequest)
+	refused("another request", s.Decide(t.Context(), Decision{RequestID: jane, Step: 1, Approve: true}, jane, today, begin), ErrNoRequest)
 
 	// Not even as an administrator, or as the owner, or as the one who was chosen.
 	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", john)
 	change(t, db, "update application set owner_id = $1", john)
 	refused("the own request as an administrator and owner", decide(john, today), access.ErrSelfApproval)
-	change(t, db, "update approval_step set approver_kind = 'person', approver_id = $1", john)
+	change(t, db, "update request_step set approver_kind = 'person', approver_id = $1", john)
 	refused("the own request as the chosen person", decide(john, today), access.ErrSelfApproval)
 	change(t, db, "update access_request set requester_id = $1", max)
 	refused("a request of somebody else for the own access", decide(john, today), access.ErrSelfApproval)
-	change(t, db, "update approval_step set approver_id = $1", max)
+	change(t, db, "update request_step set approver_id = $1", max)
 	refused("a request for somebody else", decide(max, today), access.ErrSelfApproval)
 
 	change(t, db, "update application set status = 'retired'")
@@ -338,7 +343,7 @@ func TestDecisionsThatAreRefusedChangeNothing(t *testing.T) {
 
 func TestAnApprovalGivesTheRole(t *testing.T) {
 	db, s, jane, john, max, request := asked(t)
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true, Comment: "Fine for her"}, jane, today, begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true, Comment: "Fine for her"}, jane, today, begin); err != nil {
 		t.Fatal(err)
 	}
 	held, err := s.AssignmentsOf(t.Context(), john)
@@ -385,7 +390,7 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 	}
 
 	got, err := s.AccessRequestOf(t.Context(), john, request)
-	if err != nil || got.Status != RequestApproved || got.DecidedBy == nil || got.DecidedBy.ID != jane || got.Comment != "Fine for her" || got.WaitsFor != nil {
+	if err != nil || got.Status != RequestApproved || len(got.Decisions) != 1 || got.Decisions[0].By.ID != jane || !got.Decisions[0].Approve || got.Decisions[0].Comment != "Fine for her" || got.WaitsFor != nil {
 		t.Errorf("request = %+v, %v", got, err)
 	}
 	// Whoever has the role can only ask for more time.
@@ -398,9 +403,10 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 	}
 	// One that was accepted at the same moment does not give it a second time.
 	change(t, db, "insert into access_request (requester_id, subject_id, role_id, reason, valid_until) values ($1, $1, $2, 'Late', $3)", john, held[0].RoleID, today)
+	change(t, db, giveSteps)
 	late := list(t, db, "select id::text from access_request where status = 'pending'")
 	before := list(t, db, state)
-	if err := s.Decide(t.Context(), Decision{RequestID: late, Approve: true}, jane, today, begin); !errors.Is(err, ErrAlreadyHeld) {
+	if err := s.Decide(t.Context(), Decision{RequestID: late, Step: 1, Approve: true}, jane, today, begin); !errors.Is(err, ErrAlreadyHeld) {
 		t.Errorf("a second time: %v", err)
 	}
 	if after := list(t, db, state); after != before {
@@ -410,7 +416,7 @@ func TestAnApprovalGivesTheRole(t *testing.T) {
 
 func TestARejectionGivesNothing(t *testing.T) {
 	db, s, jane, john, _, request := asked(t)
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Comment: "Ask Max instead"}, jane, today.AddDate(1, 0, 0), begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Comment: "Ask Max instead"}, jane, today.AddDate(1, 0, 0), begin); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(t, db, state); got != "rejected 1 0 0 1 1" {
@@ -419,11 +425,11 @@ func TestARejectionGivesNothing(t *testing.T) {
 	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "request.rejected access_request "+request+" "+jane) || strings.Contains(entry, "Max") {
 		t.Errorf("log = %s", entry)
 	}
-	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || got.Comment != "Ask Max instead" || got.Status != RequestRejected {
+	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || len(got.Decisions) != 1 || got.Decisions[0].Approve || got.Decisions[0].Comment != "Ask Max instead" || got.Status != RequestRejected {
 		t.Errorf("request = %+v, %v", got, err)
 	}
 	for _, approve := range []bool{true, false} {
-		if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: approve, Comment: "No"}, jane, today, begin); !errors.Is(err, ErrRequestClosed) {
+		if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: approve, Comment: "No"}, jane, today, begin); !errors.Is(err, ErrRequestClosed) {
 			t.Errorf("a second decision: %v", err)
 		}
 	}
@@ -439,7 +445,7 @@ func TestOnlyOneDecisionCounts(t *testing.T) {
 				results[i] = s.CancelAccessRequest(t.Context(), request, john, begin)
 				return
 			}
-			results[i] = s.Decide(t.Context(), Decision{RequestID: request, Approve: i%2 == 0, Comment: "x"}, jane, today, begin)
+			results[i] = s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: i%2 == 0, Comment: "x"}, jane, today, begin)
 		})
 	}
 	all.Wait()
@@ -489,7 +495,7 @@ func TestWhoSeesWhatToDecide(t *testing.T) {
 		}
 	}
 	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", max)
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, max, today, begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, max, today, begin); err != nil {
 		t.Fatal(err)
 	}
 	if entry := list(t, db, "select after->>'in_place_of' from audit_event where action = 'request.approved'"); entry != jane {
@@ -500,14 +506,207 @@ func TestWhoSeesWhatToDecide(t *testing.T) {
 	}
 }
 
+// steps makes the request of asked wait for Jane first, and then for Max.
+func steps(t *testing.T, db storetest.Database, request, max string) {
+	t.Helper()
+	change(t, db, "insert into request_step (request_id, position, approver_kind, approver_id) values ($1, 2, 'person', $2)", request, max)
+}
+
+func TestNoStepIsPassedOver(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	steps(t, db, request, max)
+	decide := func(by string, step int32, approve bool) error {
+		return s.Decide(t.Context(), Decision{RequestID: request, Step: step, Approve: approve, Comment: "x"}, by, today, begin)
+	}
+	for name, test := range map[string]struct {
+		err, want error
+	}{
+		"the second before the first":      {decide(max, 1, true), ErrNoRequest},
+		"the second step before the first": {decide(jane, 2, true), access.ErrStepDecided},
+		"the own request":                  {decide(john, 1, true), access.ErrSelfApproval},
+		"a step that the request has not":  {decide(jane, 3, true), access.ErrStepDecided},
+	} {
+		if !errors.Is(test.err, test.want) {
+			t.Errorf("%s: %v, want %v", name, test.err, test.want)
+		}
+	}
+	if got := list(t, db, state); got != "pending 0 0 0 0 0" {
+		t.Errorf("state = %s", got)
+	}
+
+	if err := decide(jane, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	// Nobody has the role yet, and the next one hears of it.
+	if got := list(t, db, state); got != "pending 1 0 0 1 0" {
+		t.Errorf("after the first step: %s", got)
+	}
+	if got, want := list(t, db, notices), "requested "+request+" "+max; got != want {
+		t.Errorf("told %q, want %q", got, want)
+	}
+	if entry := list(t, db, lastEntry); !strings.HasPrefix(entry, "request.step_approved access_request "+request+" "+jane) || !strings.Contains(entry, `"step": 1`) {
+		t.Errorf("log = %s", entry)
+	}
+	got, err := s.AccessRequestOf(t.Context(), john, request)
+	if err != nil || got.Step != 2 || got.Steps != 2 || got.WaitsFor == nil || got.WaitsFor.ID != max || len(got.Decisions) != 1 || got.Decisions[0].By.ID != jane {
+		t.Errorf("request = %+v, %v", got, err)
+	}
+	// As an administrator, Jane could decide about the next step too, but only on purpose.
+	if err := decide(jane, 1, true); !errors.Is(err, access.ErrStepDecided) {
+		t.Errorf("the first one again: %v", err)
+	}
+	if err := decide(max, 1, true); !errors.Is(err, access.ErrStepDecided) {
+		t.Errorf("a decision about the step before: %v", err)
+	}
+	if waiting, err := s.Approvals(t.Context(), jane, false); err != nil || len(waiting) != 0 {
+		t.Errorf("the first one still has to decide: %+v, %v", waiting, err)
+	}
+
+	if err := decide(max, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, state); got != "approved 2 1 1 3 2" {
+		t.Errorf("after the last step: %s", got)
+	}
+	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || got.Step != 2 || len(got.Decisions) != 2 || got.Decisions[1].By.ID != max {
+		t.Errorf("request = %+v, %v", got, err)
+	}
+}
+
+func TestWhoeverIsTooLateHearsIt(t *testing.T) {
+	db, s, jane, _, max, request := asked(t)
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", max)
+	change(t, db, "update portal_role set ended_at = now() where person_id = $1", jane)
+	start(t, s, "ida", "engine-4", Person{KeycloakUserID: "engine-ida", Username: "ida", DisplayName: "Ida Third"})
+	ida := idOf(t, s, "ida")
+	steps(t, db, request, max)
+	decide := func(by string, step int32, approve bool) error {
+		return s.Decide(t.Context(), Decision{RequestID: request, Step: step, Approve: approve, Comment: "x"}, by, today, begin)
+	}
+	// Max decides as an administrator, while Jane still has the question open.
+	if err := decide(max, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := decide(jane, 1, true); !errors.Is(err, access.ErrStepDecided) {
+		t.Errorf("Jane: %v, want ErrStepDecided", err)
+	}
+	if err := decide(ida, 1, true); !errors.Is(err, ErrNoRequest) {
+		t.Errorf("somebody else: %v, want ErrNoRequest", err)
+	}
+	if err := decide(jane, 2, true); !errors.Is(err, ErrNoRequest) {
+		t.Errorf("Jane about the next step: %v, want ErrNoRequest", err)
+	}
+	if err := decide(max, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := decide(jane, 1, true); !errors.Is(err, ErrRequestClosed) {
+		t.Errorf("after the end: %v, want ErrRequestClosed", err)
+	}
+}
+
+func TestARoleAndARequestForItChangeAtTheSameTime(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	id := list(t, db, "select id::text from application")
+	for round := range 10 {
+		if err := s.CancelAccessRequest(t.Context(), request, john, begin); err != nil {
+			t.Fatal(err)
+		}
+		before := applicationOf(t, s, id)
+		wanted := before.Roles[0].RoleSettings
+		wanted.Steps = []Step{{Kind: access.ApproverManager}}
+		if round%2 == 0 {
+			wanted.Steps = []Step{{Kind: access.ApproverPerson, PersonID: &max}, {Kind: access.ApproverPerson, PersonID: &max}}
+		}
+		var all sync.WaitGroup
+		var changed, added error
+		wish := reader(t, s, id, john)
+		all.Go(func() {
+			changed = s.EditRole(t.Context(), id, before.Roles[0].ID, before.Version, wanted, jane, begin)
+		})
+		all.Go(func() { request, added = s.AddAccessRequest(t.Context(), wish, john, today, begin) })
+		all.Wait()
+		if changed != nil || added != nil {
+			t.Fatal(changed, added)
+		}
+		got := list(t, db, "select string_agg(approver_kind, ' ' order by position) from request_step where request_id = $1", request)
+		if got != "manager" && got != "person person" {
+			t.Fatalf("steps = %q", got)
+		}
+	}
+}
+
+func TestARejectionInALaterStepEndsTheRequest(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	steps(t, db, request, max)
+	for step, by := range []string{jane, max} {
+		if err := s.Decide(t.Context(), Decision{RequestID: request, Step: int32(step) + 1, Approve: step == 0, Comment: "x"}, by, today, begin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := list(t, db, state); got != "rejected 2 0 0 2 1" {
+		t.Errorf("state = %s", got)
+	}
+	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || got.Step != 2 || got.Decisions[1].Approve {
+		t.Errorf("request = %+v, %v", got, err)
+	}
+}
+
+func TestASecondClickDoesNotDecideAboutTheNextStep(t *testing.T) {
+	db, s, jane, _, _, request := asked(t)
+	steps(t, db, request, jane)
+	results := make([]error, 4)
+	var all sync.WaitGroup
+	for i := range results {
+		all.Go(func() {
+			results[i] = s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin)
+		})
+	}
+	all.Wait()
+	good := 0
+	for _, err := range results {
+		if err == nil {
+			good++
+		} else if !errors.Is(err, access.ErrStepDecided) {
+			t.Error(err)
+		}
+	}
+	if got := list(t, db, state); good != 1 || got != "pending 1 0 0 1 0" {
+		t.Errorf("%d accepted, state %s", good, got)
+	}
+}
+
+func TestAChangeOfTheRoleCountsForNewRequestsOnly(t *testing.T) {
+	db, s, jane, john, max, request := asked(t)
+	id := list(t, db, "select id::text from application")
+	before := applicationOf(t, s, id)
+	wanted := before.Roles[0].RoleSettings
+	wanted.Steps = []Step{{Kind: access.ApproverPerson, PersonID: &max}, {Kind: access.ApproverOwner}}
+	if err := s.EditRole(t.Context(), id, before.Roles[0].ID, before.Version, wanted, jane, begin); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.AccessRequestOf(t.Context(), john, request); err != nil || got.Steps != 1 || got.WaitsFor == nil || got.WaitsFor.ID != jane {
+		t.Errorf("the open request = %+v, %v", got, err)
+	}
+	if err := s.CancelAccessRequest(t.Context(), request, john, begin); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.AddAccessRequest(t.Context(), reader(t, s, id, john), john, today, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.AccessRequestOf(t.Context(), john, next); err != nil || got.Steps != 2 || got.Step != 1 || got.WaitsFor == nil || got.WaitsFor.ID != max {
+		t.Errorf("a new request = %+v, %v", got, err)
+	}
+}
+
 func TestThePortalCannotChangeWhatWasDecided(t *testing.T) {
 	db, s, jane, _, _, request := asked(t)
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin); err != nil {
 		t.Fatal(err)
 	}
 	conn := storetest.Connect(t, db.App)
 	for _, statement := range []string{
-		"update decision set result = 'reject'", "delete from decision", "update assignment set valid_until = valid_until + 1", "delete from assignment",
+		"update decision set result = 'reject'", "delete from decision", "update request_step set position = 9", "delete from request_step", "update assignment set valid_until = valid_until + 1", "delete from assignment",
 		"update assignment set role_id = role_id", "delete from access_request", "delete from work_item",
 	} {
 		if _, err := conn.Exec(t.Context(), statement); err == nil {
@@ -532,7 +731,7 @@ func TestWhoeverHasLeftDecidesNothing(t *testing.T) {
 	}
 	refused := func(name, by string) {
 		t.Helper()
-		if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, by, today, begin); !errors.Is(err, ErrNoRequest) {
+		if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, by, today, begin); !errors.Is(err, ErrNoRequest) {
 			t.Errorf("%s decides: %v", name, err)
 		}
 		if approvals, err := s.Approvals(t.Context(), by, false); err != nil || len(approvals) != 0 {
@@ -553,7 +752,7 @@ func TestWhoeverHasLeftDecidesNothing(t *testing.T) {
 	if approvals, err := s.Approvals(t.Context(), max, false); err != nil || len(approvals) != 1 {
 		t.Errorf("the owner sees %+v, %v", approvals, err)
 	}
-	change(t, db, "update approval_step set approver_kind = 'person', approver_id = $1", jane)
+	change(t, db, "update request_step set approver_kind = 'person', approver_id = $1", jane)
 	refused("a chosen person who has left", jane)
 	if got := waitsFor(); got != max {
 		t.Errorf("without the chosen person it waits for %s, want the owner", got)
@@ -576,7 +775,7 @@ func TestAnApprovalAndADeactivationAtTheSameTime(t *testing.T) {
 		var approved, left error
 		var both sync.WaitGroup
 		both.Go(func() {
-			approved = s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin)
+			approved = s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin)
 		})
 		both.Go(func() { left = s.SetActive(t.Context(), john, false, jane, begin) })
 		both.Wait()
@@ -651,6 +850,12 @@ func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
 	if told, _, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane}); err != nil || told.Language != "hu" {
 		t.Errorf("notice = %+v, %v", told, err)
 	}
+	// The jobs of 0.1.0 do not say which step it is.
+	for step, want := range map[int32]bool{0: true, 1: true, 2: false} {
+		if _, got, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request, PersonID: jane, Step: step}); err != nil || got != want {
+			t.Errorf("step %d: told %v, %v, want %v", step, got, err, want)
+		}
+	}
 	if err := s.CancelAccessRequest(t.Context(), request, john, begin); err != nil {
 		t.Fatal(err)
 	}
@@ -667,7 +872,7 @@ func TestNoMessageForWhomItNoLongerConcerns(t *testing.T) {
 func held(t *testing.T) (db storetest.Database, s *Store, jane, john, assignment string) {
 	t.Helper()
 	db, s, jane, john, _, request := asked(t)
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin); err != nil {
 		t.Fatal(err)
 	}
 	change(t, db, "delete from river_job")
@@ -776,7 +981,7 @@ func TestWhoeverHasARoleCanKeepItForLonger(t *testing.T) {
 		t.Errorf("before the decision: %+v, %v", has, err)
 	}
 	change(t, db, "delete from river_job")
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, today, begin); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin); err != nil {
 		t.Fatal(err)
 	}
 	has, err := s.AssignmentsOf(t.Context(), john)
@@ -824,7 +1029,7 @@ func TestAnExtensionThatComesAfterTheEndBeginsAnew(t *testing.T) {
 	if err := s.ArePassedOn(t.Context(), membership.OpenItems, later2); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Decide(t.Context(), Decision{RequestID: request, Approve: true}, jane, later, later2); err != nil {
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, later, later2); err != nil {
 		t.Fatal(err)
 	}
 	has, err := s.AssignmentsOf(t.Context(), john)

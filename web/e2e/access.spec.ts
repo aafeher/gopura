@@ -76,6 +76,9 @@ const pending: Schemas["AccessRequest"] = {
   status: "pending",
   createdAt: "2027-03-09T10:00:00Z",
   waitsFor: { id: id(40), displayName: "Jane Doe", username: "jane" },
+  step: 1,
+  steps: 1,
+  decisions: [],
 };
 const requests: Schemas["AccessRequest"][] = [
   pending,
@@ -85,8 +88,14 @@ const requests: Schemas["AccessRequest"][] = [
     role: reader,
     status: "rejected",
     closedAt: "2027-03-08T10:00:00Z",
-    decidedBy: { id: id(40), displayName: "Jane Doe", username: "jane" },
-    comment: "The public pages are enough for that.",
+    decisions: [
+      {
+        by: { id: id(40), displayName: "Jane Doe", username: "jane" },
+        result: "reject",
+        comment: "The public pages are enough for that.",
+        at: "2027-03-08T10:00:00Z",
+      },
+    ],
   },
 ];
 const access = (number: number, since: string, lastDay: string) => ({
@@ -151,7 +160,7 @@ test("somebody asks for a role, and has it when it is approved", async ({
           key: "reader",
           name: { en: "Reader" },
           requestable: true,
-          approver: { kind: "manager" },
+          approvers: [{ kind: "manager" }],
         },
       ],
     },
@@ -186,7 +195,7 @@ test("somebody asks for a role, and has it when it is approved", async ({
   );
   const decided = await administrator.request.post(
     `/api/v1/access-requests/${mine?.id ?? ""}/decision`,
-    { headers, data: { result: "approve", comment: "Welcome" } },
+    { headers, data: { step: 1, result: "approve", comment: "Welcome" } },
   );
   expect(decided.status()).toBe(204);
   await administrator.close();
@@ -323,9 +332,36 @@ test("a request is taken back after a question", async ({ page }) => {
   await question.getByRole("button", { name: "Take back" }).click();
   await expect(question).toBeHidden();
   expect(cancelled).toBe(1);
-  await expect(page.getByText("Closed without a decision")).toBeVisible();
+  await expect(page.getByText("Closed without a result")).toBeVisible();
   await expect(page.getByRole("button", { name: "Take back" })).toHaveCount(0);
   await expect(page.locator("main li").last()).toBeFocused();
+});
+
+test("a request with several steps says how far it is", async ({ page }) => {
+  await pretend(page, {
+    requests: [
+      {
+        ...pending,
+        step: 2,
+        steps: 2,
+        decisions: [
+          {
+            by: { id: id(41), displayName: "Max Boss", username: "max" },
+            result: "approve",
+            comment: "Fine with me.",
+            at: "2027-03-09T12:00:00Z",
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto("/access");
+  await expect(
+    page.getByText("Step 2 of 2: Jane Doe decides about it."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Approved by Max Boss, /)).toBeVisible();
+  await expect(page.getByText("Fine with me.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take back" })).toBeVisible();
 });
 
 test("whoever takes a request back too late reads why", async ({
@@ -548,7 +584,7 @@ for (const language of ["en", "hu"]) {
         await pretend(page);
         await page.goto(path);
         await expect(title(page)).toBeVisible();
-        await expect(page.locator("main li")).toHaveCount(
+        await expect(page.locator("main ul > li")).toHaveCount(
           name === "access" ? 6 : 3,
         );
         if (name === "mistakes") {

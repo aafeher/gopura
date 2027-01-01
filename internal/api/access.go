@@ -76,8 +76,22 @@ type AccessRequest struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	ClosedAt    *time.Time  `json:"closedAt,omitempty" doc:"Missing as long as it waits for a decision"`
 	WaitsFor    *PersonName `json:"waitsFor,omitempty" doc:"Who has to decide. Missing if these are the administrators, or if it is closed."`
-	DecidedBy   *PersonName `json:"decidedBy,omitempty" doc:"Missing if nobody has decided"`
-	Comment     string      `json:"comment,omitempty" doc:"What that person wrote"`
+	Progress
+}
+
+// Progress is exported for the same reason.
+type Progress struct {
+	Step      int32          `json:"step" doc:"The step that it waits for, or that it ended with. The first one is 1."`
+	Steps     int32          `json:"steps" doc:"How many steps there are"`
+	Decisions []StepDecision `json:"decisions" nullable:"false" doc:"What was decided so far, one for each step"`
+}
+
+// StepDecision is exported for the same reason.
+type StepDecision struct {
+	By      PersonName `json:"by"`
+	Result  string     `json:"result" enum:"approve,reject"`
+	Comment string     `json:"comment,omitempty" doc:"What that person wrote"`
+	At      time.Time  `json:"at"`
 }
 
 // AccessRequestPage is exported for the same reason.
@@ -98,6 +112,7 @@ type Approval struct {
 	HeldUntil   string      `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
 	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
 	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if an administrator would decide in the place of that person."`
+	Progress
 }
 
 // ApprovalList is exported for the same reason.
@@ -108,6 +123,7 @@ type ApprovalList struct {
 
 // Decision is exported for the same reason.
 type Decision struct {
+	Step    int32  `json:"step" minimum:"1" doc:"The one that was shown. If somebody has decided about it since, the decision is refused."`
 	Result  string `json:"result" enum:"approve,reject"`
 	Comment string `json:"comment,omitempty" maxLength:"1000" doc:"For whoever has asked. Required for a rejection."`
 }
@@ -171,7 +187,7 @@ func (s *server) registerAccess() {
 	})
 	register(s, operation{
 		id: "cancel-access-request", method: http.MethodPost, path: "/access-requests/{id}/cancellation",
-		summary:    "Take an own request back, as long as nobody has decided about it",
+		summary:    "Take an own request back, as long as it waits for a decision",
 		permission: permissionSignedIn, errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *accessRequestInput) (*accessRequestOutput, error) {
 		return s.access.cancel(ctx, currentSession(ctx).personID, input.ID)
@@ -210,7 +226,7 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 		list.Approvals[i] = Approval{
 			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
-			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf),
+			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), Progress: progressOf(request.AccessRequest),
 		}
 		if request.HeldUntil != nil {
 			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)
@@ -225,7 +241,9 @@ func (a *Access) decide(ctx context.Context, personID, id string, wanted Decisio
 		return invalid("body.comment")
 	}
 	now := a.now()
-	err := a.store.Decide(ctx, store.Decision{RequestID: id, Approve: wanted.Result == "approve", Comment: comment}, personID, access.Today(now, a.zone), now)
+	err := a.store.Decide(ctx, store.Decision{
+		RequestID: id, Step: wanted.Step, Approve: wanted.Result == "approve", Comment: comment,
+	}, personID, access.Today(now, a.zone), now)
 	if errors.Is(err, access.ErrOver) {
 		return fail(codeOver)
 	}
@@ -360,8 +378,19 @@ func describeRequest(request store.AccessRequest) AccessRequest {
 		ID: request.ID, Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 		Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
 		Status: request.Status, CreatedAt: request.CreatedAt, ClosedAt: request.ClosedAt,
-		WaitsFor: nameOf(request.WaitsFor), DecidedBy: nameOf(request.DecidedBy), Comment: request.Comment,
+		WaitsFor: nameOf(request.WaitsFor), Progress: progressOf(request),
 	}
+}
+
+func progressOf(request store.AccessRequest) Progress {
+	progress := Progress{Step: request.Step, Steps: request.Steps, Decisions: make([]StepDecision, len(request.Decisions))}
+	for i, decision := range request.Decisions {
+		progress.Decisions[i] = StepDecision{By: PersonName(decision.By), Result: "reject", Comment: decision.Comment, At: decision.At}
+		if decision.Approve {
+			progress.Decisions[i].Result = "approve"
+		}
+	}
+	return progress
 }
 
 // accessProblem says what the rules refuse. Every other error stays as it is.
@@ -375,6 +404,8 @@ func accessProblem(err error) error {
 		return fail(codeAlreadyHeld)
 	case errors.Is(err, access.ErrSelfApproval):
 		return fail(codeSelfApproval)
+	case errors.Is(err, access.ErrStepDecided):
+		return fail(codeStepDecided)
 	case errors.Is(err, store.ErrRequestClosed):
 		return fail(codeRequestClosed)
 	case errors.Is(err, access.ErrNotRequestable):

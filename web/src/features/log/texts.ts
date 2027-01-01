@@ -25,6 +25,7 @@ export function actionText(action: Entry["action"]): string {
     "request.approved": t("log.action.requestApproved"),
     "request.cancelled": t("log.action.requestCancelled"),
     "request.rejected": t("log.action.requestRejected"),
+    "request.step_approved": t("log.action.requestStepApproved"),
     "role.added": t("log.action.roleAdded"),
     "role.changed": t("log.action.roleChanged"),
   };
@@ -57,6 +58,7 @@ export function fieldText(field: Change["field"]): string {
     requestable: t("log.field.requestable"),
     signatureAlgorithm: t("applications.connect.algorithm"),
     status: t("log.field.status"),
+    step: t("log.field.step"),
     url: t("applications.address"),
   };
   return texts[field];

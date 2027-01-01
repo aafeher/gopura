@@ -100,13 +100,20 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		if role.HeldUntil != nil && wanted.LastDay.Before(access.FirstDay(today, role.HeldUntil)) {
 			return ErrAlreadyHeld
 		}
-		request := access.Request{
-			RequesterID: requesterID, SubjectID: wanted.SubjectID, ApproverKind: role.ApproverKind,
-			Manager: approver(role.ManagerID, role.ManagerActive), Owner: approver(role.OwnerID, role.OwnerActive),
-			Chosen: approver(role.ChosenID, role.ChosenActive),
+		rows, err := queries.StepsToRequest(ctx, wanted.RoleID)
+		if err != nil {
+			return err
+		}
+		steps := make([]access.Request, len(rows))
+		for i, row := range rows {
+			steps[i] = access.Request{
+				RequesterID: requesterID, SubjectID: wanted.SubjectID, ApproverKind: row.ApproverKind,
+				Manager: approver(role.ManagerID, role.ManagerActive), Owner: approver(role.OwnerID, role.OwnerActive),
+				Chosen: approver(row.ChosenID, row.ChosenActive),
+			}
 		}
 		if err := (access.Wish{
-			Request:     request,
+			Steps:       steps,
 			Requestable: role.Requestable, MaxDays: role.MaxDays, Today: today, LastDay: wanted.LastDay,
 			OtherAdministrator: role.OtherAdministrator,
 		}).Check(); err != nil {
@@ -117,6 +124,9 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}); err != nil {
 			return err
 		}
+		if err := queries.AddRequestSteps(ctx, generated.AddRequestStepsParams{RequestID: id, RoleID: wanted.RoleID, Now: now}); err != nil {
+			return err
+		}
 		if err := addEvent(ctx, queries, event{
 			at: now, actorID: &requesterID, action: "request.added", objectType: "access_request", objectID: id,
 			after: map[string]any{
@@ -125,7 +135,7 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}); err != nil {
 			return err
 		}
-		return s.tellDeciders(ctx, tx, id, request.Decider(), requesterID, wanted.SubjectID)
+		return s.tellDeciders(ctx, tx, id, 1, steps[0])
 	})
 	if violates(err, "access_request_pending") {
 		return "", ErrAlreadyRequested
@@ -146,7 +156,9 @@ func approver(id *string, active bool) *access.Person {
 // AccessRequest is a request with everybody who has to do with it.
 type AccessRequest struct {
 	access.Request
-	ID, Reason, Status        string
+	ID, Reason, Status string
+	// Step is the one that the request waits for, or that it ended with. The first is 1, the last is Steps.
+	Step, Steps               int32
 	Subject                   PersonName
 	RoleID, ApplicationID     string
 	RoleName, ApplicationName Texts
@@ -155,13 +167,20 @@ type AccessRequest struct {
 	ClosedAt *time.Time
 	// WaitsFor is the person whose decision it waits for. It is nil if it waits for the administrators, or no longer.
 	WaitsFor *PersonName
-	// DecidedBy is nil as long as nobody has decided. Comment is what that person wrote.
-	DecidedBy *PersonName
-	Comment   string
+	// Decisions are those about the steps so far.
+	Decisions []StepDecision
 	// HeldUntil is the last day if the person has the role now, otherwise nil.
 	HeldUntil *time.Time
 	// Retired says that the application is retired by now, so that the request can only be rejected.
 	Retired bool
+}
+
+// StepDecision is what somebody has decided about one step.
+type StepDecision struct {
+	By      PersonName
+	Approve bool
+	Comment string
+	At      time.Time
 }
 
 // AccessRequestsOf returns the requests that somebody has made or that are about them, newest first, and whether there are
@@ -239,10 +258,7 @@ func accessRequests(ctx context.Context, queries *generated.Queries, params gene
 			Subject: PersonName{ID: row.SubjectID, DisplayName: row.SubjectName, Username: row.SubjectUsername},
 			RoleID:  row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			LastDay: row.ValidUntil, CreatedAt: row.CreatedAt, ClosedAt: row.ClosedAt,
-			DecidedBy: personName(row.DecidedByID, row.DecidedByName, row.DecidedByUsername), HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
-		}
-		if row.Comment != nil {
-			request.Comment = *row.Comment
+			Step: row.Step, Steps: row.Steps, HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
 		}
 		if row.Status == RequestPending {
 			decider := request.Decider()
@@ -258,7 +274,29 @@ func accessRequests(ctx context.Context, queries *generated.Queries, params gene
 		}
 		requests[i] = request
 	}
-	return requests, nil
+	return requests, addDecisions(ctx, queries, requests)
+}
+
+func addDecisions(ctx context.Context, queries *generated.Queries, requests []AccessRequest) error {
+	ids, at := make([]string, len(requests)), map[string]int{}
+	for i, request := range requests {
+		ids[i], at[request.ID] = request.ID, i
+	}
+	rows, err := queries.DecisionsAbout(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("list the decisions about requests: %w", err)
+	}
+	for _, row := range rows {
+		request := &requests[at[row.RequestID]]
+		if request.Status == RequestPending && row.Position >= request.Step {
+			continue // Somebody has decided since the requests were read.
+		}
+		request.Decisions = append(request.Decisions, StepDecision{
+			By:      PersonName{ID: row.ApproverID, DisplayName: row.ApproverName, Username: row.ApproverUsername},
+			Approve: row.Result == "approve", Comment: row.Comment, At: row.DecidedAt,
+		})
+	}
+	return nil
 }
 
 func personName(id, name, username *string) *PersonName {
@@ -271,14 +309,18 @@ func personName(id, name, username *string) *PersonName {
 // Decision is what somebody decides about a request.
 type Decision struct {
 	RequestID string
-	Approve   bool
-	Comment   string
+	// Step is the one that the person has seen. Otherwise a second click would decide about the next step too, if that one
+	// waits for the same person.
+	Step    int32
+	Approve bool
+	Comment string
 }
 
-// Decide approves or rejects a request. An approval gives the person the role: the assignment, the entries in the log and the
-// job that passes it on belong together. The errors are ErrNoRequest, also for somebody who has nothing to decide there,
-// ErrRequestClosed, ErrAlreadyHeld, access.ErrSelfApproval, access.ErrNotRequestable if the application is retired by now,
-// and access.ErrOver.
+// Decide approves or rejects a request in one of its steps. A rejection closes it. After an approval it waits for the next
+// step, and the last one gives the person the role: the assignment, the entries in the log and the job that passes it on
+// belong together. The errors are ErrNoRequest, also for somebody who has nothing to decide there, ErrRequestClosed,
+// ErrAlreadyHeld, access.ErrStepDecided, access.ErrSelfApproval, access.ErrNotRequestable if the application is retired by
+// now, and access.ErrOver.
 func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, today, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -298,12 +340,21 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		}
 		inPlaceOf, err := request.MayDecide(actorID, administrator)
 		switch {
+		case errors.Is(err, access.ErrNotApprover) && wanted.Step < request.Step:
+			return wasFaster(ctx, queries, request, wanted.Step, actorID, administrator)
 		case errors.Is(err, access.ErrNotApprover):
 			return ErrNoRequest
 		case err != nil:
 			return err
 		case request.Status != RequestPending:
 			return ErrRequestClosed
+		case request.Step != wanted.Step:
+			return access.ErrStepDecided
+		}
+		if wanted.Approve {
+			if err := canStillBeApproved(request, today); err != nil {
+				return err
+			}
 		}
 		entry := event{
 			at: now, actorID: &actorID, action: "request.rejected", objectType: "access_request", objectID: request.ID,
@@ -312,19 +363,32 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		if inPlaceOf != "" {
 			entry.after["in_place_of"] = inPlaceOf
 		}
+		if request.Steps > 1 {
+			entry.after["step"] = request.Step
+		}
 		result, status := "reject", RequestRejected
-		if wanted.Approve {
+		switch {
+		case wanted.Approve && request.Step < request.Steps:
+			result, status, entry.action = "approve", RequestPending, "request.step_approved"
+		case wanted.Approve:
 			result, status, entry.action = "approve", RequestApproved, "request.approved"
 		}
 		if err := queries.AddDecision(ctx, generated.AddDecisionParams{
-			RequestID: request.ID, ApproverID: actorID, Result: result, Comment: wanted.Comment, Now: now,
+			RequestID: request.ID, Position: request.Step, ApproverID: actorID, Result: result, Comment: wanted.Comment, Now: now,
 		}); err != nil {
 			return err
 		}
-		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: request.ID, Status: status, Now: now}); err != nil {
+		if err := addEvent(ctx, queries, entry); err != nil {
 			return err
 		}
-		if err := addEvent(ctx, queries, entry); err != nil {
+		if status == RequestPending {
+			next, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID})
+			if err != nil {
+				return err
+			}
+			return s.tellDeciders(ctx, tx, next.ID, next.Step, next.Request)
+		}
+		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: request.ID, Status: status, Now: now}); err != nil {
 			return err
 		}
 		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeDecided, RequestID: request.ID, PersonID: request.RequesterID}); err != nil {
@@ -333,7 +397,7 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		if !wanted.Approve {
 			return nil
 		}
-		return s.assign(ctx, tx, request, actorID, today, now)
+		return s.assign(ctx, tx, request, actorID, now)
 	})
 	if violates(err, "assignment_active") {
 		return ErrAlreadyHeld
@@ -344,14 +408,36 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 	return nil
 }
 
-// assign gives somebody what was approved.
-func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, actorID string, today, now time.Time) error {
+// wasFaster is for somebody who decides about a step that is over. Whoever had to decide there hears that it is decided, and
+// everybody else only that there is nothing for them.
+func wasFaster(
+	ctx context.Context, queries *generated.Queries, request AccessRequest, step int32, actorID string, administrator bool,
+) error {
+	earlier, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID, AtStep: &step})
+	if err != nil {
+		return err
+	}
+	if _, err := earlier.MayDecide(actorID, administrator); err != nil {
+		return ErrNoRequest
+	}
+	if request.Status != RequestPending {
+		return ErrRequestClosed
+	}
+	return access.ErrStepDecided
+}
+
+func canStillBeApproved(request AccessRequest, today time.Time) error {
 	if request.Retired {
 		return access.ErrNotRequestable
 	}
 	if request.LastDay.Before(today) {
 		return access.ErrOver
 	}
+	return nil
+}
+
+// assign gives somebody what was approved.
+func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, actorID string, now time.Time) error {
 	queries := s.queries.WithTx(tx)
 	extended, err := queries.EndExtended(ctx, generated.EndExtendedParams{
 		PersonID: request.SubjectID, RoleID: request.RoleID, ValidUntil: request.LastDay, Now: now,
@@ -507,7 +593,7 @@ func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, assignment generated.E
 	return s.addJob(ctx, tx, MembershipJob{PersonID: assignment.PersonID, RoleID: assignment.RoleID})
 }
 
-// CancelAccessRequest takes a request back, as long as nobody has decided about it. Only whoever has made it can do that.
+// CancelAccessRequest takes a request back, as long as it waits for a decision. Only whoever has made it can do that.
 // The errors are ErrNoRequest and ErrRequestClosed.
 func (s *Store) CancelAccessRequest(ctx context.Context, id, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

@@ -12,8 +12,9 @@
     "over": "Lejárt",
     "request": {
       "approved": "Jóváhagyta: {name}, {time}",
-      "cancelled": "Döntés nélkül lezárva: {time}",
+      "cancelled": "Eredmény nélkül lezárva: {time}",
       "rejected": "Elutasította: {name}, {time}",
+      "step": "{step}/{steps}. lépés: {state}",
       "title": "Igényléseim",
       "waitsFor": "{name} dönt róla.",
       "waitsForAdministrator": "Egy adminisztrátor dönt róla."
@@ -119,6 +120,7 @@
       "addAction": "Szerepkör felvétele",
       "addTitle": "Új szerepkör ehhez: {name}",
       "another": "Még egy szerepkör",
+      "anotherStep": "Még egy lépés",
       "approver": "Ki dönt az igénylésről?",
       "approverHelp": "A saját hozzáféréséről senki nem dönthet. Ha az itt kiválasztott személy hiányzik, vagy nem dönthet, az alkalmazás felelőse dönt, végső esetben pedig egy adminisztrátor.",
       "atMost": {
@@ -149,8 +151,12 @@
       "personDecides": "Az igénylésekről {name} dönt",
       "personInvalid": "Olyan felhasználót válassz, aki nem távozott.",
       "remove": "{number}. szerepkör eltávolítása",
+      "removeStep": "{number}. lépés eltávolítása",
       "requestable": "Igényelhető szerepkör",
       "requestableHelp": "Kapcsold ki, ha már senki másnak nem kell megkapnia. Akinek megvan, annál megmarad.",
+      "stepApprover": "{number}. lépés: ki dönt?",
+      "stepDecides": "{number}. lépés: {name}",
+      "stepsHelp": "A lépések egymás után következnek, és a szerepkört az utolsó után kapja meg az igénylő. A módosítás csak az új igénylésekre érvényes.",
       "title": "Szerepkörök"
     },
     "search": "Keresés név vagy kulcs alapján",
@@ -179,11 +185,15 @@
       "comment": "Megjegyzés (nem kötelező)",
       "done": "Jóváhagyva",
       "shortcut": "Az igénylés jóváhagyása",
+      "stepDone": "Lépés jóváhagyva",
+      "stepTitle": "Jóváhagyod ezt a lépést? {name}",
       "title": "Jóváhagyod a hozzáférést? {name}"
     },
     "asked": "Igénylés ideje",
     "choose": "Válassz egy igénylést a listából, és itt dönthetsz róla.",
     "commentHelp": "Ezt az igénylő is olvassa.",
+    "commentHelpNext": "Ezt az igénylő is olvassa, és az is, aki utánad dönt.",
+    "decisions": "Eddigi döntések",
     "duration": "Hozzáférés",
     "empty": "Nincs igénylés, ami a döntésedre vár.",
     "failed": "A döntést nem sikerült elküldeni: {name}",
@@ -205,6 +215,8 @@
     },
     "retired": "Az alkalmazás ki van vezetve, ezért ezt az igénylést csak elutasítani lehet.",
     "search": "Keresés név, alkalmazás vagy szerepkör alapján",
+    "step": "Lépés",
+    "stepOf": "{step} / {steps}",
     "title": "Jóváhagyások",
     "waiting": {
       "one": "Jóváhagyások, {count} nyitott",
@@ -270,8 +282,9 @@
       "portalRoleGranted": "Szerep a portálon megadva",
       "requestAdded": "Hozzáférés igényelve",
       "requestApproved": "Igénylés jóváhagyva",
-      "requestCancelled": "Igénylés döntés nélkül lezárva",
+      "requestCancelled": "Igénylés eredmény nélkül lezárva",
       "requestRejected": "Igénylés elutasítva",
+      "requestStepApproved": "Igénylés egy lépése jóváhagyva",
       "roleAdded": "Szerepkör felvéve",
       "roleChanged": "Szerepkör módosítva",
       "secretRenewed": "Új klienstitok készült",
@@ -293,7 +306,8 @@
       "portalRole": "Szerep a portálon",
       "reason": "Ok",
       "requestable": "Igényelhető",
-      "status": "Állapot"
+      "status": "Állapot",
+      "step": "Lépés"
     },
     "filter": {
       "all": "Minden",

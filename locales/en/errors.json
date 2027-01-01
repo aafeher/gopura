@@ -6,7 +6,8 @@
     "not_requestable": "This role can no longer be requested.",
     "over": "The last day of this request has passed, so it can only be rejected.",
     "request_closed": "This request is closed already. Load the page again to see the result.",
-    "self_approval": "Nobody decides about their own access. Somebody else has to do that."
+    "self_approval": "Nobody decides about their own access. Somebody else has to do that.",
+    "step_decided": "Somebody has just decided about this step. Close this window to see what the request waits for now."
   },
   "application": {
     "changed": "Somebody else has just changed this. Reload the page to see how it is now.",

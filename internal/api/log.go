@@ -30,7 +30,7 @@ func NewLog(db *store.Store, zone *time.Location) *Log { return &Log{store: db, 
 type LogEntry struct {
 	ID          string      `json:"id" doc:"Its number. A later entry has a higher one."`
 	At          time.Time   `json:"at"`
-	Action      string      `json:"action" enum:"access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.secret_renewed,application.secret_shown,person.changed,person.invited,person.invited_again,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.rejected,role.added,role.changed"`
+	Action      string      `json:"action" enum:"access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.secret_renewed,application.secret_shown,person.changed,person.invited,person.invited_again,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.rejected,request.step_approved,role.added,role.changed"`
 	Actor       *PersonName `json:"actor,omitempty" doc:"Who did it. Missing if it was the portal itself."`
 	Person      *PersonName `json:"person,omitempty" doc:"Whom it is about"`
 	Application *Named      `json:"application,omitempty"`
@@ -45,7 +45,7 @@ type LogPage struct {
 
 // LogChange is exported for the same reason.
 type LogChange struct {
-	Field  string   `json:"field" enum:"approver,approverKind,fields,key,lastDay,manager,maxDays,owner,pkce,portalRole,reason,redirectUris,requestable,signatureAlgorithm,status,url"`
+	Field  string   `json:"field" enum:"approver,approverKind,fields,key,lastDay,manager,maxDays,owner,pkce,portalRole,reason,redirectUris,requestable,signatureAlgorithm,status,step,url"`
 	Before []string `json:"before,omitzero" nullable:"false" doc:"Missing if nothing was noted about before, and empty if there was no value. People appear by their name."`
 	After  []string `json:"after,omitzero" nullable:"false" doc:"The same for afterwards"`
 }
@@ -177,7 +177,7 @@ func logEntryOf(entry store.LogEntry) LogEntry {
 var logFields = map[string]string{
 	"approver_id": "approver", "approver_kind": "approverKind", "fields": "fields", "key": "key", "manager_id": "manager", "max_days": "maxDays",
 	"owner_id": "owner", "pkce": "pkce", "reason": "reason", "redirect_uris": "redirectUris", "requestable": "requestable", "role": "portalRole",
-	"signature_algorithm": "signatureAlgorithm", "status": "status", "url": "url", "valid_until": "lastDay",
+	"signature_algorithm": "signatureAlgorithm", "status": "status", "step": "step", "url": "url", "valid_until": "lastDay",
 	"application_id": "", "in_place_of": "", "person_id": "", "request_id": "", "role_id": "", "subject_id": "",
 }
 

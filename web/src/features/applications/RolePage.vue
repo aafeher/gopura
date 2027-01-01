@@ -75,6 +75,7 @@ const {
   wrong,
   general,
   taken,
+  forget,
   submit: send,
 } = useForm(error, reset, changed);
 const { added, languages } = useLanguages(() => [
@@ -150,6 +151,6 @@ async function submit(): Promise<void> {
     <div class="rail:col-span-2 empty:hidden">
       <AddLanguage v-model="added" :languages="languages" />
     </div>
-    <RoleSettingsFields v-model="role" :wrong="wrong" />
+    <RoleSettingsFields v-model="role" :wrong="wrong" @moved="forget" />
   </ChangeForm>
 </template>

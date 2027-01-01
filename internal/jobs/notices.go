@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -51,9 +52,14 @@ func (w *noticeWorker) tell(ctx context.Context, job store.NoticeJob) error {
 			text = "rejected"
 		}
 	}
+	id := job.Notice + "." + job.RequestID + "." + job.PersonID
+	if job.Step > 1 {
+		// Somebody can have to decide twice.
+		id += "." + strconv.Itoa(int(job.Step))
+	}
 	language := w.mail.Language(notice.Language)
 	return w.mail.Send(ctx, mail.Message{
-		ID: job.Notice + "." + job.RequestID + "." + job.PersonID, To: notice.Email, Language: language, Text: text, Path: path,
+		ID: id, To: notice.Email, Language: language, Text: text, Path: path,
 		// Neither the reason nor the comment: they are personal, and a message passes through other hands.
 		Values: map[string]string{
 			"person": request.Subject.DisplayName, "date": request.LastDay.Format(time.DateOnly),

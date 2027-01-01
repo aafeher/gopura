@@ -14,12 +14,20 @@ returning id;
 
 -- name: AddApprovalStep :exec
 insert into approval_step (role_id, position, approver_kind, approver_id, created_at, updated_at)
-values (@role_id, 1, @approver_kind, sqlc.narg(approver_id), @now, @now);
+values (@role_id, @position, @approver_kind, sqlc.narg(approver_id), @now, @now);
 
--- name: EditApprovalStep :exec
-update approval_step
-set approver_kind = @approver_kind, approver_id = sqlc.narg(approver_id), updated_at = greatest(@now, updated_at + interval '1 microsecond')
-where role_id = @role_id and position = 1;
+-- name: ForgetApprovalSteps :exec
+-- Before the new ones are added.
+delete from approval_step where role_id = @role_id;
+
+-- name: ApprovalSteps :many
+select approver_kind, approver_id from approval_step where role_id = @role_id order by position;
+
+-- name: ApprovalStepsOfApplication :many
+select s.role_id, s.approver_kind, s.approver_id, p.display_name as approver_name, p.username as approver_username
+from approval_step s join role r on r.id = s.role_id left join person p on p.id = s.approver_id
+where r.application_id = @application_id
+order by s.role_id, s.position;
 
 -- name: Applications :many
 select id, key, name, url, status, coalesce(keycloak_version = updated_at, false)::boolean as ready
@@ -34,9 +42,8 @@ where a.id = @id;
 
 -- name: RolesOfApplication :many
 -- In the order in which they were added.
-select r.id, r.key, r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id,
-  p.display_name as approver_name, p.username as approver_username
-from role r join approval_step s on s.role_id = r.id and s.position = 1 left join person p on p.id = s.approver_id
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days
+from role r
 where r.application_id = @application_id
 order by r.id;
 
@@ -60,8 +67,8 @@ update application set status = @status, updated_at = greatest(@now, updated_at 
 update application set updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
 
 -- name: RoleOfApplication :one
-select r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id
-from role r join approval_step s on s.role_id = r.id and s.position = 1
+select r.name, r.description, r.requestable, r.max_days
+from role r
 where r.id = @id and r.application_id = @application_id;
 
 -- name: EditRole :exec

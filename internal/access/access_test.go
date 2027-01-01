@@ -107,24 +107,34 @@ func day(text string) time.Time {
 }
 
 func TestWhatCanBeRequested(t *testing.T) {
-	alone := func(w *Wish) { w.Manager, w.Owner, w.OtherAdministrator = nil, nil, false }
+	alone := func(w *Wish) {
+		w.Steps[0].Manager, w.Steps[0].Owner, w.OtherAdministrator = nil, nil, false
+	}
 	for name, c := range map[string]struct {
 		change func(*Wish)
 		want   error
 	}{
-		"closed role":      {func(w *Wish) { w.Requestable = false }, ErrNotRequestable},
-		"yesterday":        {func(w *Wish) { w.LastDay = day("2027-02-27") }, ErrOver},
-		"a day too long":   {func(w *Wish) { w.LastDay = day("2027-03-31") }, ErrTooLong},
-		"typing error":     {func(w *Wish) { w.MaxDays, w.LastDay = nil, day("2072-03-30") }, ErrTooLong},
-		"nobody decides":   {alone, ErrNobodyDecides},
+		"closed role":    {func(w *Wish) { w.Requestable = false }, ErrNotRequestable},
+		"yesterday":      {func(w *Wish) { w.LastDay = day("2027-02-27") }, ErrOver},
+		"a day too long": {func(w *Wish) { w.LastDay = day("2027-03-31") }, ErrTooLong},
+		"typing error":   {func(w *Wish) { w.MaxDays, w.LastDay = nil, day("2072-03-30") }, ErrTooLong},
+		"nobody decides": {alone, ErrNobodyDecides},
+		// Otherwise the request would wait for ever once the first step is done.
+		"nobody decides later": {func(w *Wish) {
+			later := request(ApproverOwner)
+			later.Owner = absent("olga")
+			w.Steps, w.OtherAdministrator = append(w.Steps, later), false
+		}, ErrNobodyDecides},
+		"no step":          {func(w *Wish) { w.Steps = nil }, ErrNobodyDecides},
+		"two steps":        {func(w *Wish) { w.Steps, w.OtherAdministrator = append(w.Steps, request(ApproverOwner)), false }, nil},
 		"today":            {func(w *Wish) { w.LastDay = w.Today }, nil},
 		"the longest time": {func(*Wish) {}, nil},
 		"no limit":         {func(w *Wish) { w.MaxDays, w.LastDay = nil, day("2036-01-01") }, nil},
 		"administrators":   {func(w *Wish) { alone(w); w.OtherAdministrator = true }, nil},
-		"only the manager": {func(w *Wish) { w.Owner, w.OtherAdministrator = nil, false }, nil},
+		"only the manager": {func(w *Wish) { w.Steps[0].Owner, w.OtherAdministrator = nil, false }, nil},
 	} {
 		w := Wish{
-			Request: request(ApproverManager), Requestable: true, MaxDays: new(int32(30)), OtherAdministrator: true,
+			Steps: []Request{request(ApproverManager)}, Requestable: true, MaxDays: new(int32(30)), OtherAdministrator: true,
 			Today: day("2027-02-28"), LastDay: day("2027-03-30"),
 		}
 		c.change(&w)

@@ -8,8 +8,14 @@ import { useRoute } from "vue-router";
 import ConfirmedButton from "../../components/ConfirmedButton.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { failureText, plural, t, textOf } from "../../i18n";
+import { formatNumber } from "../../i18n/format";
 import ConnectionValues from "./ConnectionValues.vue";
-import { type Application, useApplication, useSetActive } from "./queries";
+import {
+  type Application,
+  type Details,
+  useApplication,
+  useSetActive,
+} from "./queries";
 
 /** The page beside the list makes a new one of these for each application. */
 const { known } = defineProps<{
@@ -52,6 +58,28 @@ const access = computed(() => {
         }),
   };
 });
+
+/** Who decides about a request for a role: one sentence, or one for each step. */
+function deciders({ approvers }: Details["roles"][number]): string[] {
+  return approvers.map(({ kind, person }, at) => {
+    if (approvers.length > 1)
+      return t("applications.roles.stepDecides", {
+        number: formatNumber(at + 1),
+        name:
+          person?.displayName ??
+          (kind === "application_owner"
+            ? t("applications.roles.byOwner")
+            : t("applications.roles.byManager")),
+      });
+    if (person)
+      return t("applications.roles.personDecides", {
+        name: person.displayName,
+      });
+    return kind === "application_owner"
+      ? t("applications.roles.ownerDecides")
+      : t("applications.roles.managerDecides");
+  });
+}
 </script>
 
 <template>
@@ -165,17 +193,9 @@ const access = computed(() => {
                   {{ textOf(role.description) }}
                 </p>
                 <ul class="mt-1 text-12 text-subtle">
-                  <li v-if="role.approver.person">
-                    {{
-                      t("applications.roles.personDecides", {
-                        name: role.approver.person.displayName,
-                      })
-                    }}
+                  <li v-for="(line, at) in deciders(role)" :key="at">
+                    {{ line }}
                   </li>
-                  <li v-else-if="role.approver.kind === 'application_owner'">
-                    {{ t("applications.roles.ownerDecides") }}
-                  </li>
-                  <li v-else>{{ t("applications.roles.managerDecides") }}</li>
                   <li v-if="role.maxDays">
                     {{ plural("applications.roles.atMost", role.maxDays) }}
                   </li>

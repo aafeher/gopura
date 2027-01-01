@@ -77,7 +77,7 @@ func TestNoMessageThatIsNoLongerNeeded(t *testing.T) {
 
 func TestWhatAMessageSays(t *testing.T) {
 	request := store.AccessRequest{
-		Request: access.Request{RequesterID: "anna", SubjectID: "anna"}, ID: "7", Reason: "secret reason", Comment: "secret comment",
+		Request: access.Request{RequesterID: "anna", SubjectID: "anna"}, ID: "7", Reason: "secret reason", Decisions: []store.StepDecision{{Comment: "secret comment"}},
 		Subject: store.PersonName{DisplayName: "Anna"}, RoleName: store.Texts{"en": "Reader", "hu": "Olvasó"}, ApplicationName: store.Texts{"en": "Wiki"},
 		LastDay: time.Date(2027, 6, 8, 0, 0, 0, 0, time.UTC),
 	}
@@ -106,6 +106,20 @@ func TestWhatAMessageSays(t *testing.T) {
 				t.Errorf("%s: %s contains what is personal", test.text, name)
 			}
 		}
+	}
+}
+
+func TestWhoeverDecidesTwiceGetsTwoMessages(t *testing.T) {
+	sender := &fakeMail{}
+	notices := fakeNotices{store.Notice{Email: "jane@example.org", Request: store.AccessRequest{ID: "7", Status: store.RequestPending}}, true}
+	for _, step := range []int32{1, 2} {
+		job := store.NoticeJob{Notice: store.NoticeRequested, RequestID: "7", PersonID: "jane", Step: step}
+		if _, err := tell(t, notices, job, sender, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sent := sender.sent(); len(sent) != 2 || sent[0].ID != "requested.7.jane" || sent[1].ID != "requested.7.jane.2" {
+		t.Errorf("sent %+v", sent)
 	}
 }
 

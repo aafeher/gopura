@@ -38,6 +38,9 @@ const usual: Schemas["Approval"] = {
   lastDay: "2027-06-08",
   createdAt: "2027-03-08T10:00:00Z",
   retired: false,
+  step: 1,
+  steps: 1,
+  decisions: [],
 };
 const approvals: Schemas["Approval"][] = [
   usual,
@@ -48,6 +51,16 @@ const approvals: Schemas["Approval"][] = [
     heldUntil: "2027-03-12",
     lastDay: "2027-03-09",
     inPlaceOf: person(42, "jane", "Jane Doe"),
+    step: 2,
+    steps: 3,
+    decisions: [
+      {
+        by: person(44, "olga", "Olga Owner"),
+        result: "approve",
+        comment: "He needs it for the report.",
+        at: "2027-03-08T12:00:00Z",
+      },
+    ],
   },
   {
     ...usual,
@@ -122,7 +135,7 @@ test("an administrator decides, and the person has the role", async ({
           key: "member",
           name: { en: "Member" },
           requestable: true,
-          approver: { kind: "application_owner" },
+          approvers: [{ kind: "application_owner" }],
         },
       ],
     },
@@ -201,7 +214,9 @@ test("nothing is decided without the dialog", async ({ page }) => {
   await dialog(page).getByRole("textbox").fill("Welcome");
   await page.keyboard.press("Control+Enter");
   await expect(dialog(page)).toBeHidden();
-  expect(decisions).toEqual([{ result: "approve", comment: "Welcome" }]);
+  expect(decisions).toEqual([
+    { step: 1, result: "approve", comment: "Welcome" },
+  ]);
   await expect(page).toHaveURL("/approvals");
   await expect(rows(page)).toHaveCount(2);
   await expect(page.locator("h1")).toBeFocused();
@@ -238,7 +253,7 @@ test("a decision under way can be neither closed nor turned around", async ({
   answer();
   await expect(dialog(page)).toBeHidden();
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
-  expect(sent).toEqual([{ result: "approve" }]);
+  expect(sent).toEqual([{ step: 1, result: "approve" }]);
 });
 
 test("whoever leaves during a decision hears of a failure", async ({
@@ -322,7 +337,7 @@ test("a rejection needs a reason", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Reject" }).click();
   await expect(dialog(page)).toBeHidden();
   expect(decisions).toEqual([
-    { result: "reject", comment: "The public pages do." },
+    { step: 1, result: "reject", comment: "The public pages do." },
   ]);
 });
 
@@ -345,6 +360,28 @@ test("what can only be rejected says why", async ({ page }) => {
   await expect(
     page.getByText("Jane Doe has to decide about it."),
   ).toBeVisible();
+});
+
+test("a later step shows what was decided before", async ({ page }) => {
+  const second = {
+    ...usual,
+    step: 2,
+    steps: 3,
+    decisions: approvals[1]?.decisions ?? [],
+  };
+  const decisions = await pretend(page, { approvals: [second, usual] });
+  await page.goto(`/approvals/${id(1)}`);
+  await expect(page.getByText("2 of 3")).toBeVisible();
+  await expect(page.getByText(/^Approved by Olga Owner, /)).toBeVisible();
+  await expect(page.getByText("He needs it for the report.")).toBeVisible();
+  await button(page, "Approve").click();
+  await expect(dialog(page)).toContainText("Approve this step for Anna");
+  await expect(dialog(page)).toContainText("whoever decides after you");
+  await dialog(page).getByRole("button", { name: "Approve" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.getByText("Step approved", { exact: true })).toBeVisible();
+  // The portal hears which step it was, so that nobody decides about the next one by accident.
+  expect(decisions).toEqual([{ step: 2, result: "approve" }]);
 });
 
 test("somebody else was faster", async ({ page, problems }) => {
@@ -446,7 +483,7 @@ for (const language of ["en", "hu"]) {
         await pretend(page);
         await page.goto(path);
         await expect(title(page)).toBeVisible();
-        await expect(page.locator("main li")).toHaveCount(
+        await expect(page.locator("main ul > li")).toHaveCount(
           name === "home" ? 6 : 3,
         );
         if (name === "approve" || name === "reject") {

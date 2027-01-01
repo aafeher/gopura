@@ -9,15 +9,14 @@ components:
           description: Missing as long as it waits for a decision
           format: date-time
           type: string
-        comment:
-          description: What that person wrote
-          type: string
         createdAt:
           format: date-time
           type: string
-        decidedBy:
-          $ref: "#/components/schemas/PersonName"
-          description: Missing if nobody has decided
+        decisions:
+          description: What was decided so far, one for each step
+          items:
+            $ref: "#/components/schemas/StepDecision"
+          type: array
         id:
           type: string
         lastDay:
@@ -34,6 +33,14 @@ components:
             - rejected
             - cancelled
           type: string
+        step:
+          description: The step that it waits for, or that it ended with. The first one is 1.
+          format: int32
+          type: integer
+        steps:
+          description: How many steps there are
+          format: int32
+          type: integer
         waitsFor:
           $ref: "#/components/schemas/PersonName"
           description: Who has to decide. Missing if these are the administrators, or if it is closed.
@@ -45,6 +52,9 @@ components:
         - lastDay
         - status
         - createdAt
+        - step
+        - steps
+        - decisions
       type: object
     AccessRequestPage:
       additionalProperties: false
@@ -247,6 +257,11 @@ components:
         createdAt:
           format: date-time
           type: string
+        decisions:
+          description: What was decided so far, one for each step
+          items:
+            $ref: "#/components/schemas/StepDecision"
+          type: array
         heldUntil:
           description: The last day, if the person has the role now and asks for more time
           format: date
@@ -269,6 +284,14 @@ components:
           type: boolean
         role:
           $ref: "#/components/schemas/Named"
+        step:
+          description: The step that it waits for, or that it ended with. The first one is 1.
+          format: int32
+          type: integer
+        steps:
+          description: How many steps there are
+          format: int32
+          type: integer
       required:
         - id
         - person
@@ -278,6 +301,9 @@ components:
         - lastDay
         - createdAt
         - retired
+        - step
+        - steps
+        - decisions
       type: object
     ApprovalList:
       additionalProperties: false
@@ -508,7 +534,13 @@ components:
             - approve
             - reject
           type: string
+        step:
+          description: The one that was shown. If somebody has decided about it since, the decision is refused.
+          format: int32
+          minimum: 1
+          type: integer
       required:
+        - step
         - result
       type: object
     InputError:
@@ -564,6 +596,7 @@ components:
             - requestable
             - signatureAlgorithm
             - status
+            - step
             - url
           type: string
       required:
@@ -594,6 +627,7 @@ components:
             - request.approved
             - request.cancelled
             - request.rejected
+            - request.step_approved
             - role.added
             - role.changed
           type: string
@@ -643,6 +677,7 @@ components:
             - request.approved
             - request.cancelled
             - request.rejected
+            - request.step_approved
             - role.added
             - role.changed
           type: string
@@ -834,8 +869,13 @@ components:
     NewRole:
       additionalProperties: false
       properties:
-        approver:
-          $ref: "#/components/schemas/ApproverChoice"
+        approvers:
+          description: Who decides about a request, one after the other. A change counts for new requests only.
+          items:
+            $ref: "#/components/schemas/ApproverChoice"
+          maxItems: 5
+          minItems: 1
+          type: array
         description:
           additionalProperties:
             type: string
@@ -865,7 +905,7 @@ components:
         - key
         - name
         - requestable
-        - approver
+        - approvers
       type: object
     PeoplePage:
       additionalProperties: false
@@ -1024,6 +1064,7 @@ components:
             - access.over
             - access.request_closed
             - access.self_approval
+            - access.step_decided
             - application.changed
             - application.key_taken
             - application.not_ready
@@ -1139,8 +1180,11 @@ components:
     Role:
       additionalProperties: false
       properties:
-        approver:
-          $ref: "#/components/schemas/Approver"
+        approvers:
+          description: Who decides about a request, one after the other
+          items:
+            $ref: "#/components/schemas/Approver"
+          type: array
         description:
           additionalProperties:
             type: string
@@ -1169,13 +1213,18 @@ components:
         - name
         - description
         - requestable
-        - approver
+        - approvers
       type: object
     RoleChange:
       additionalProperties: false
       properties:
-        approver:
-          $ref: "#/components/schemas/ApproverChoice"
+        approvers:
+          description: Who decides about a request, one after the other. A change counts for new requests only.
+          items:
+            $ref: "#/components/schemas/ApproverChoice"
+          maxItems: 5
+          minItems: 1
+          type: array
         description:
           additionalProperties:
             type: string
@@ -1203,7 +1252,7 @@ components:
         - version
         - name
         - requestable
-        - approver
+        - approvers
       type: object
     SettingsChange:
       additionalProperties: false
@@ -1249,6 +1298,27 @@ components:
       required:
         - checkedAt
         - checks
+      type: object
+    StepDecision:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        by:
+          $ref: "#/components/schemas/PersonName"
+        comment:
+          description: What that person wrote
+          type: string
+        result:
+          enum:
+            - approve
+            - reject
+          type: string
+      required:
+        - by
+        - result
+        - at
       type: object
 info:
   title: Gopura
@@ -1459,7 +1529,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
-      summary: Take an own request back, as long as nobody has decided about it
+      summary: Take an own request back, as long as it waits for a decision
   /api/v1/access-requests/{id}/decision:
     post:
       operationId: decide-access-request
