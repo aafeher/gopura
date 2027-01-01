@@ -21,6 +21,7 @@ import PeoplePage from "./features/people/PeoplePage.vue";
 import PersonDetail from "./features/people/PersonDetail.vue";
 import ReviewDetail from "./features/reviews/ReviewDetail.vue";
 import ReviewsPage from "./features/reviews/ReviewsPage.vue";
+import ReportPage from "./features/report/ReportPage.vue";
 import SettingsPage from "./features/settings/SettingsPage.vue";
 import StatusPage from "./features/status/StatusPage.vue";
 import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
@@ -165,6 +166,12 @@ export const router = createRouter({
         { path: "", name: "log", components: {} },
         { path: ":id", name: "log-entry", component: LogEntry },
       ],
+    },
+    {
+      path: "/report",
+      name: "report",
+      component: ReportPage,
+      meta: { title: () => t("report.title"), administrator: true },
     },
     {
       path: "/status",

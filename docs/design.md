@@ -73,6 +73,7 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 | People, Applications | List and detail. Every right with its source and approver.                                            |
 | Tasks                | What is to be done by hand in an application, oldest first                                            |
 | Audit log            | Timeline with filters, detail beside it                                                               |
+| Access report        | Who had access on the chosen day, by application. Also on paper.                                      |
 | Status               | Whether the installation has a problem, then what helps                                               |
 | Settings             | My profile, sign-in security, deputy, language, theme                                                 |
 | Sign-in              | Split screen: short introduction on the left, form on the right. Same tokens and fonts as the portal. |

@@ -626,6 +626,7 @@ test.describe("as an administrator on a phone", () => {
       "People",
       "Applications",
       "Audit log",
+      "Access report",
       "Status",
       "Settings",
       "Sign out",

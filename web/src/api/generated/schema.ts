@@ -451,6 +451,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who had access on a day, who approved it, and when it was last confirmed. Names are the ones of today. */
+        get: operations["get-report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requestable-roles": {
         parameters: {
             query?: never;
@@ -1353,6 +1370,81 @@ export interface components {
             status: number;
             /** @description Name of the HTTP status */
             title: string;
+        };
+        Report: {
+            /** @description Everything that somebody had at some time of the day, in the order of the applications */
+            access: components["schemas"]["ReportAccess"][];
+            /** @description All that were there on that day, also those that nobody had access to */
+            applications: components["schemas"]["ReportApplication"][];
+            /**
+             * Format: date
+             * @description The day on which that was looked at last. Missing if it never was.
+             */
+            checkedOn?: string;
+            /** Format: date */
+            day: string;
+            /**
+             * Format: int64
+             * @description How many differences between the approved access and the real one were known on that day
+             */
+            differences: number;
+            portalRoles: components["schemas"]["ReportPortalRole"][];
+            /** Format: date */
+            today: string;
+        };
+        ReportAccess: {
+            applicationId: string;
+            /** @description Who approved it, in the order of the steps */
+            approvals: components["schemas"]["ReportDecision"][];
+            /** @description The last review that kept it. Missing if there was none since the approval. */
+            confirmed?: components["schemas"]["ReportDecision"];
+            /** @enum {string} */
+            endReason?: "expired" | "revoked" | "review" | "left";
+            /**
+             * Format: date
+             * @description Missing if it had not ended by the end of the day
+             */
+            endedOn?: string;
+            id: string;
+            /** Format: date */
+            lastDay: string;
+            person: components["schemas"]["PersonName"];
+            role: components["schemas"]["Named"];
+            /** Format: date */
+            since: string;
+            /**
+             * @description Waits: approved, but nobody had given it yet. Left: it had ended, but nobody had taken it away yet.
+             * @enum {string}
+             */
+            state: "active" | "waits" | "left";
+        };
+        ReportApplication: {
+            /** @enum {string} */
+            connection: "oidc" | "manual";
+            id: string;
+            /** @description One text in several languages, by language tag */
+            name: {
+                [key: string]: string;
+            };
+            /** @description It was not in use. Nobody could sign in there through the portal, or request it. */
+            retired: boolean;
+        };
+        ReportDecision: {
+            by: components["schemas"]["PersonName"];
+            /** Format: date */
+            on: string;
+        };
+        ReportPortalRole: {
+            /**
+             * Format: date
+             * @description Missing if it had not ended by the end of the day
+             */
+            endedOn?: string;
+            person: components["schemas"]["PersonName"];
+            /** @enum {string} */
+            role: "administrator" | "auditor";
+            /** Format: date */
+            since: string;
         };
         RequestableApplication: {
             /** @description Empty if there is none */
@@ -4681,6 +4773,83 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-report": {
+        parameters: {
+            query?: {
+                /** @description As the organization counts it. Today without it. */
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -539,6 +539,65 @@
     "title": "Felhasználók",
     "username": "Felhasználónév"
   },
+  "report": {
+    "allApplications": "Minden alkalmazás",
+    "approvedBy": "Jóváhagyta",
+    "auditor": "Auditor",
+    "column": {
+      "application": "Alkalmazás",
+      "approvals": "Jóváhagyta",
+      "confirmedBy": "Utoljára megerősítette",
+      "confirmedOn": "Utolsó megerősítés",
+      "endReason": "Megszűnés oka",
+      "endedOn": "Megszűnt",
+      "lastDay": "Utolsó nap",
+      "person": "Személy",
+      "role": "Szerepkör",
+      "since": "Kezdete",
+      "state": "Állapot",
+      "username": "Felhasználónév"
+    },
+    "compared": "Utolsó összevetés: {day}",
+    "confirmedBy": "Utoljára megerősítette",
+    "controls": {
+      "description": "Azt mutatja meg, hogyan kezelték a hozzáféréseket. Hogy ez elég-e, azt az auditor dönti el.",
+      "identities": "Azonosságkezelés: minden hozzáférés egyetlen, megnevezett személyé, akinek saját felhasználóneve van.",
+      "iso": "ISO/IEC 27001:2022, A melléklet {control}",
+      "nis": "(EU) 2022/2555 irányelv (NIS2), 21. cikk (2) bekezdés i) pont",
+      "policies": "Hozzáférés-szabályozási szabályzatok: ki mihez fért hozzá, kinek a jóváhagyásával és mennyi ideig.",
+      "privileged": "Kiemelt hozzáférési jogok: ki adminisztrálhatta a portált, és kinek milyen szerepköre volt az egyes alkalmazásokban.",
+      "rights": "Hozzáférési jogok: kinek mióta és meddig volt hozzáférése, ki erősítette meg felülvizsgálatkor, és mikor szűnt meg.",
+      "rules": "Hozzáférés-szabályozás: mindenki ugyanazon szabály szerint kapott hozzáférést, és másvalaki hagyta jóvá.",
+      "title": "Mire bizonyíték ez a jelentés?"
+    },
+    "csv": "Mentés CSV-ként",
+    "day": "Nap",
+    "decision": "{name}, {day}",
+    "description": "Kinek volt hozzáférése egy adott napon, ki hagyta jóvá, és mikor erősítették meg utoljára. A nevek a maiak.",
+    "differences": {
+      "one": "Ezen a napon {count} ismert eltérés volt a jóváhagyott és a valódi hozzáférések között.",
+      "other": "Ezen a napon {count} ismert eltérés volt a jóváhagyott és a valódi hozzáférések között."
+    },
+    "ended": "Megszűnt: {day}",
+    "manual": "Itt kézzel állítják be a hozzáféréseket. A portál csak azt tudja, amit jeleznek neki.",
+    "neverCompared": "Addig még nem vetették össze őket.",
+    "noApplications": "Még nem voltak alkalmazások.",
+    "nobody": "Senkinek sem volt hozzáférése.",
+    "notConfirmed": "A jóváhagyás óta nem volt felülvizsgálat",
+    "onDay": "Hozzáférések ezen a napon: {day}",
+    "only": "Ehhez a jelentéshez csak egy alkalmazást választottak ki. A többi nem szerepel benne.",
+    "portalRoles": "Szerepek magában a portálban",
+    "print": "Nyomtatás vagy mentés PDF-ként",
+    "revoked": "Valaki megszüntette",
+    "since": "Mióta: {day}",
+    "state": {
+      "active": "Aktív",
+      "ended": "Ezen a napon szűnt meg",
+      "left": "Megszűnt, de még nem vették el"
+    },
+    "title": "Hozzáférési jelentés",
+    "untilNow": "Hozzáférések a mai napon, mostanáig: {day}"
+  },
   "request": {
     "choose": "Válassz egy szerepkört a listából, és itt igényelheted.",
     "empty": "Még nincs mit igényelni. Ehhez előbb egy adminisztrátornak kell felvennie egy alkalmazást a szerepköreivel.",

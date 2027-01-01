@@ -31,6 +31,14 @@ export function formatDay(day: string): string {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** Whether the calendar has this day. */
+export function isDay(value: string): boolean {
+  const day = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
+  );
+}
+
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat(language()).format(value);
 }

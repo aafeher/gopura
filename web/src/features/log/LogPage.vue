@@ -6,7 +6,7 @@ import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { t, textOf } from "../../i18n";
-import { formatTime } from "../../i18n/format";
+import { formatTime, isDay } from "../../i18n/format";
 import ListAndDetail from "../../shell/ListAndDetail.vue";
 import { type Entry, type Filter, type Kind, useLog } from "./queries";
 import { actionText, kindTexts } from "./texts";
@@ -21,13 +21,6 @@ const text = (name: string) => {
 };
 const isKind = (value: string): value is Kind =>
   Object.hasOwn(kindTexts(), value);
-/** Whether the calendar has this day. */
-const isDay = (value: string) => {
-  const day = new Date(`${value}T00:00:00Z`);
-  return (
-    !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
-  );
-};
 /** The filter stands in the address, so that it can be linked. What makes no sense there counts as missing. */
 const filter = computed<Filter>(() => {
   const [search, kind] = [text("search"), text("kind")];

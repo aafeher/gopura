@@ -189,3 +189,8 @@ Whoever goes away chooses a deputy, so they have to find that person. An adminis
 
 A review that only counts answers changes nothing if nobody answers. So silence ends the access. Against an accident there are a reminder, a warning to everybody who may decide, and three weeks of time. Existing applications have no schedule after an update. An administrator switches it on for each of them, and a new application begins with 12 months.
 **Consequence:** an owner who is away for a month without a deputy can cost others their access, if no administrator acts on the warning. Whoever loses it has to request it again. The portal offers no button that keeps everything at once, because a confirmation without a look proves nothing. Access that nobody else could decide about, such as that of the only administrator, stays.
+
+### D-39 The browser makes the PDF
+
+The access report is a page, and the browser prints it into a PDF. A library on the server would need its own fonts for every language and a second layout of the same content.
+**Consequence:** the PDF has the language, the names and the filter of the page, always in light colors. How long lines break depends on the browser. The portal cannot send a report by itself, for example by e-mail.

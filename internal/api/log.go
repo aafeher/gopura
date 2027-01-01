@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/store"
 )
 
@@ -97,12 +98,7 @@ func (l *Log) dayStart(day string, later int) (*time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
-	date = date.AddDate(0, 0, later)
-	start := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, l.zone)
-	if start.Day() != date.Day() {
-		// In some zones the clock is put forward at midnight. The day then begins at that moment.
-		_, start = start.ZoneBounds()
-	}
+	start := access.DayStart(date.AddDate(0, 0, later), l.zone)
 	return &start, nil
 }
 
