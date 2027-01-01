@@ -381,6 +381,8 @@ test("nothing stays of a session that is over", async ({ page, problems }) => {
   await signOut();
   state = "ended";
   await look();
+  // Behind the question the navigation is hidden anyway, so only this says that the answer has arrived.
+  await expect(question(page)).toHaveCount(0);
   await expect(nav(page)).toHaveCount(0);
   state = "open";
   await look();
