@@ -14,8 +14,12 @@ import { type Result, useDecide } from "./queries";
  * The last step of a decision: what it means, and a few words for whoever has asked. It cannot be closed while the decision
  * is under way, because nobody could take it back.
  */
-const { id, result, name, role } = defineProps<{
+const { id, step, more, result, name, role } = defineProps<{
   id: string;
+  /** The one that was shown. Somebody may decide about it meanwhile. */
+  step: number;
+  /** Somebody decides after this, and reads the comment too. */
+  more: boolean;
   result: Result;
   /** Whose access it is, and to what. */
   name: string;
@@ -58,7 +62,7 @@ async function submit(): Promise<void> {
     return;
   }
   await submission(
-    () => decide({ result, ...(text && { comment: text }) }),
+    () => decide({ step, result, ...(text && { comment: text }) }),
     () => {
       decided = true;
       open.value = false;
@@ -85,7 +89,9 @@ const content = {
     :close="{ disabled: running }"
     :title="
       result === 'approve'
-        ? t('approvals.approve.title', { name })
+        ? more
+          ? t('approvals.approve.stepTitle', { name })
+          : t('approvals.approve.title', { name })
         : t('approvals.reject.title', { name })
     "
     :description="role"
@@ -109,7 +115,11 @@ const content = {
               ? t('approvals.approve.comment')
               : t('approvals.reject.comment')
           "
-          :help="t('approvals.commentHelp')"
+          :help="
+            more && result === 'approve'
+              ? t('approvals.commentHelpNext')
+              : t('approvals.commentHelp')
+          "
           :error="wrong && t('approvals.reject.commentMissing')"
         >
           <UTextarea

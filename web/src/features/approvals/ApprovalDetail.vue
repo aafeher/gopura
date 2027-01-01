@@ -9,9 +9,10 @@ import { useRoute, useRouter } from "vue-router";
 
 import AccessBar from "../../components/AccessBar.vue";
 import ItemName from "../../components/ItemName.vue";
+import DecisionList from "../../components/DecisionList.vue";
 import LoadFailed from "../../components/LoadFailed.vue";
 import { t, textOf } from "../../i18n";
-import { formatDay, formatTime } from "../../i18n/format";
+import { formatDay, formatNumber, formatTime } from "../../i18n/format";
 import { usePreferences } from "../../preferences";
 import { focusTitle } from "../../shell/focus";
 import ShortcutKeys from "../../shell/ShortcutKeys.vue";
@@ -47,10 +48,18 @@ const refusal = computed(() => {
 
 const open = ref(false);
 /** What the dialog is about. It stays although the request may disappear from the list meanwhile. */
-const question = ref<{ result: Result; name: string; role: string }>();
+const question = ref<{
+  step: number;
+  more: boolean;
+  result: Result;
+  name: string;
+  role: string;
+}>();
 function ask(result: Result): void {
   if (!approval.value || (result === "approve" && refusal.value)) return;
   question.value = {
+    step: approval.value.step,
+    more: approval.value.step < approval.value.steps,
     result,
     name: approval.value.person.displayName,
     role: role.value,
@@ -80,12 +89,14 @@ function closed(decided: boolean): void {
     if (!approval.value) focusTitle();
     return;
   }
-  // The request is no longer in the list, so a message says what has become of it.
-  const { result, name, role } = question.value;
+  // The request leaves the list, unless the next step waits for the same person. So a message says what has become of it.
+  const { result, more, name, role } = question.value;
   toast.add({
     title:
       result === "approve"
-        ? t("approvals.approve.done")
+        ? more
+          ? t("approvals.approve.stepDone")
+          : t("approvals.approve.done")
         : t("approvals.reject.done"),
     description: t("approvals.about", { name, role }),
     color: "success",
@@ -152,7 +163,31 @@ function closed(decided: boolean): void {
           />
         </dd>
         <dt class="text-muted">{{ t("approvals.asked") }}</dt>
-        <dd class="rail:col-span-2">{{ formatTime(approval.createdAt) }}</dd>
+        <dd
+          class="rail:col-span-2"
+          :class="approval.steps > 1 && 'max-rail:mb-3'"
+        >
+          {{ formatTime(approval.createdAt) }}
+        </dd>
+        <template v-if="approval.steps > 1">
+          <dt class="text-muted">{{ t("approvals.step") }}</dt>
+          <dd class="rail:col-span-2">
+            {{
+              t("approvals.stepOf", {
+                step: formatNumber(approval.step),
+                steps: formatNumber(approval.steps),
+              })
+            }}
+          </dd>
+        </template>
+        <template v-if="approval.decisions.length > 0">
+          <dt class="text-muted max-rail:mt-3">
+            {{ t("approvals.decisions") }}
+          </dt>
+          <dd class="rail:col-span-2">
+            <DecisionList :decisions="approval.decisions" />
+          </dd>
+        </template>
       </dl>
       <p v-if="refusal" class="mt-6 flex items-start gap-2 text-warning">
         <UIcon name="i-lucide-clock" class="mt-0.5 size-4 shrink-0" />

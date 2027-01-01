@@ -18,15 +18,15 @@ func wiki() NewApplication {
 			RedirectURIs: []string{"https://wiki.test/b", "https://wiki.test/a"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
 		Roles: []NewRole{
-			{Key: "viewer", RoleSettings: RoleSettings{Name: Texts{"en": "Reader"}, Description: Texts{"en": "Reads"}, Requestable: true, ApproverKind: access.ApproverManager}},
-			{Key: "editor", RoleSettings: RoleSettings{Name: Texts{"en": "Writer"}, MaxDays: new(int32(90)), ApproverKind: access.ApproverOwner}},
+			{Key: "viewer", RoleSettings: RoleSettings{Name: Texts{"en": "Reader"}, Description: Texts{"en": "Reads"}, Requestable: true, Steps: []Step{{Kind: access.ApproverManager}}}},
+			{Key: "editor", RoleSettings: RoleSettings{Name: Texts{"en": "Writer"}, MaxDays: new(int32(90)), Steps: []Step{{Kind: access.ApproverOwner}}}},
 		},
 	}
 }
 
 // role is a role that is added, or what one becomes.
 func role(name string) RoleSettings {
-	return RoleSettings{Name: Texts{"en": name}, Description: Texts{}, Requestable: true, ApproverKind: access.ApproverManager}
+	return RoleSettings{Name: Texts{"en": name}, Description: Texts{}, Requestable: true, Steps: []Step{{Kind: access.ApproverManager}}}
 }
 
 const jobsForApplications = "select kind || ' ' || (args->>'application_id') from river_job order by id"
@@ -47,10 +47,10 @@ func TestAnApplicationComesWithItsRolesItsLogAndItsJob(t *testing.T) {
 		ApplicationEntry: ApplicationEntry{ID: id, Key: "wiki", Name: wanted.Name, URL: wanted.URL, Status: "active"},
 		Description:      wanted.Description, Owner: got.Owner, RedirectURIs: wanted.RedirectURIs, PKCE: true, SignatureAlgorithm: "ES256",
 		Roles: []Role{
-			{ID: got.Roles[0].ID, Key: "viewer", RoleSettings: wanted.Roles[0].RoleSettings},
+			{ID: got.Roles[0].ID, Key: "viewer", RoleSettings: wanted.Roles[0].RoleSettings, Approvers: []*PersonName{nil}},
 			{ID: got.Roles[1].ID, Key: "editor", RoleSettings: RoleSettings{
-				Name: Texts{"en": "Writer"}, Description: Texts{}, MaxDays: new(int32(90)), ApproverKind: access.ApproverOwner,
-			}},
+				Name: Texts{"en": "Writer"}, Description: Texts{}, MaxDays: new(int32(90)), Steps: []Step{{Kind: access.ApproverOwner}},
+			}, Approvers: []*PersonName{nil}},
 		},
 		Version: got.Version,
 	}
@@ -60,7 +60,7 @@ func TestAnApplicationComesWithItsRolesItsLogAndItsJob(t *testing.T) {
 	entries := list(t, db, `select concat_ws(' ', action, object_type, object_id = any($1::uuid[]), actor_id = $2::uuid, after::text)
 		from audit_event where action like 'application.%' or action like 'role.%' order by sequence`,
 		[]string{id, got.Roles[0].ID, got.Roles[1].ID}, admin)
-	for _, part := range []string{"application.added application t t", "role.added role t t", `"key": "wiki"`, `"url": "https://wiki.test/"`, `"https://wiki.test/a"`, `"key": "viewer"`, `"key": "editor"`, `"max_days": 90`, `"approver_kind": "application_owner"`} {
+	for _, part := range []string{"application.added application t t", "role.added role t t", `"key": "wiki"`, `"url": "https://wiki.test/"`, `"https://wiki.test/a"`, `"key": "viewer"`, `"key": "editor"`, `"max_days": 90`, `"approver_kind": ["application_owner"]`} {
 		if !strings.Contains(entries, part) {
 			t.Errorf("log = %s, want it to contain %s", entries, part)
 		}
@@ -249,7 +249,7 @@ func TestAddAndEditARole(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := applicationOf(t, s, id)
-	want := Role{ID: first.ID, Key: "viewer", RoleSettings: role("Guest")}
+	want := Role{ID: first.ID, Key: "viewer", RoleSettings: role("Guest"), Approvers: []*PersonName{nil}}
 	if !reflect.DeepEqual(after.Roles[0], want) || !reflect.DeepEqual(after.Roles[1:], got.Roles[1:]) || !after.Version.After(got.Version) {
 		t.Errorf("roles = %+v", after.Roles)
 	}
@@ -280,15 +280,16 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 		return s.EditRole(t.Context(), id, before.Roles[0].ID, before.Version, wanted, admin, begin)
 	}
 	chosen := role("Reader")
-	chosen.ApproverKind, chosen.ApproverID = access.ApproverPerson, new("0194d3a0-0000-7000-8000-000000000000")
-	if err := edit(chosen); !errors.Is(err, ErrNoApprover) {
+	chosen.Steps = []Step{{Kind: access.ApproverOwner}, {Kind: access.ApproverPerson, PersonID: new("0194d3a0-0000-7000-8000-000000000000")}}
+	if err := edit(chosen); !errors.Is(err, NoApproverError{Step: 1}) || !errors.Is(err, ErrNoApprover) {
 		t.Errorf("nobody has this ID: %v, want ErrNoApprover", err)
 	}
 	for name, wrong := range map[string]RoleSettings{
-		"nobody":       {Name: chosen.Name, ApproverKind: access.ApproverPerson},
-		"both":         {Name: chosen.Name, ApproverKind: access.ApproverManager, ApproverID: &other},
-		"unknown kind": {Name: chosen.Name, ApproverKind: "anybody"},
-		"no day":       {Name: chosen.Name, ApproverKind: access.ApproverManager, MaxDays: new(int32(0))},
+		"nobody":       {Name: chosen.Name, Steps: []Step{{Kind: access.ApproverPerson}}},
+		"both":         {Name: chosen.Name, Steps: []Step{{Kind: access.ApproverManager, PersonID: &other}}},
+		"unknown kind": {Name: chosen.Name, Steps: []Step{{Kind: "anybody"}}},
+		"no step":      {Name: chosen.Name},
+		"no day":       {Name: chosen.Name, Steps: []Step{{Kind: access.ApproverManager}}, MaxDays: new(int32(0))},
 	} {
 		if err := edit(wrong); err == nil {
 			t.Errorf("%s: the database accepts it", name)
@@ -298,16 +299,16 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 		t.Errorf("a refused change has changed something: %+v", got.Roles[0])
 	}
 
-	chosen.ApproverID, chosen.Requestable, chosen.MaxDays = &other, false, new(int32(30))
+	chosen.Steps[1].PersonID, chosen.Requestable, chosen.MaxDays = &other, false, new(int32(30))
 	if err := edit(chosen); err != nil {
 		t.Fatal(err)
 	}
 	got := applicationOf(t, s, id).Roles[0]
-	if !reflect.DeepEqual(got.RoleSettings, chosen) || got.Approver == nil || got.Approver.ID != other || got.Approver.DisplayName == "" {
+	if !reflect.DeepEqual(got.RoleSettings, chosen) || len(got.Approvers) != 2 || got.Approvers[0] != nil || got.Approvers[1].ID != other || got.Approvers[1].DisplayName == "" {
 		t.Errorf("role = %+v", got)
 	}
 	entry := list(t, db, "select before::text || after::text from audit_event order by sequence desc limit 1")
-	for _, part := range []string{`"approver_kind": "manager"`, `"approver_kind": "person"`, other, `"max_days": 30`, `"requestable": false`, `"requestable": true`} {
+	for _, part := range []string{`"approver_kind": ["manager"]`, `"approver_kind": ["application_owner", "person"]`, `"approver_id": []`, other, `"max_days": 30`, `"requestable": false`, `"requestable": true`} {
 		if !strings.Contains(entry, part) {
 			t.Errorf("log = %s, want it to contain %s", entry, part)
 		}
@@ -321,7 +322,7 @@ func TestWhoDecidesAboutARole(t *testing.T) {
 	if err := edit(chosen); err != nil || applicationOf(t, s, id).Roles[0].MaxDays != nil {
 		t.Errorf("a change beside the approver: %v", err)
 	}
-	if err := edit(role("Reader")); err != nil || applicationOf(t, s, id).Roles[0].Approver != nil {
+	if err := edit(role("Reader")); err != nil || applicationOf(t, s, id).Roles[0].Approvers[0] != nil {
 		t.Errorf("back to the manager: %v", err)
 	}
 	if err := edit(chosen); !errors.Is(err, ErrNoApprover) {

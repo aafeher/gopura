@@ -56,6 +56,13 @@ type NewApplication struct {
 	Roles []NewRole
 }
 
+// Step says who decides about a request at its turn.
+type Step struct {
+	// Kind is one of those of the package access. PersonID is there only for ApproverPerson.
+	Kind     string
+	PersonID *string
+}
+
 // RoleSettings are what an administrator says about a role, and can change.
 type RoleSettings struct {
 	Name, Description Texts
@@ -63,9 +70,8 @@ type RoleSettings struct {
 	Requestable bool
 	// MaxDays is the longest time that somebody can ask for. It is nil if there is no limit.
 	MaxDays *int32
-	// ApproverKind is one of those of the package access. ApproverID is there only for ApproverPerson.
-	ApproverKind string
-	ApproverID   *string
+	// Steps say who decides about a request, one after the other. There is at least one.
+	Steps []Step
 }
 
 // NewRole is a role of an application that is added.
@@ -108,8 +114,8 @@ type PersonName struct {
 type Role struct {
 	ID, Key string
 	RoleSettings
-	// Approver is the person of ApproverID.
-	Approver *PersonName
+	// Approvers has a place for each step. It is nil if the step does not name a person.
+	Approvers []*PersonName
 }
 
 // Applications returns all applications, by key.
@@ -138,6 +144,10 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 	if err != nil {
 		return ApplicationDetail{}, fmt.Errorf("read the roles of an application: %w", err)
 	}
+	steps, err := s.queries.ApprovalStepsOfApplication(ctx, id)
+	if err != nil {
+		return ApplicationDetail{}, fmt.Errorf("read the approval steps of an application: %w", err)
+	}
 	application := ApplicationDetail{
 		ApplicationEntry: ApplicationEntry{
 			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Ready: row.Ready,
@@ -151,10 +161,14 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 	for i, role := range roles {
 		application.Roles[i] = Role{ID: role.ID, Key: role.Key, RoleSettings: RoleSettings{
 			Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
-			ApproverKind: role.ApproverKind, ApproverID: role.ApproverID,
 		}}
-		if role.ApproverID != nil {
-			application.Roles[i].Approver = &PersonName{ID: *role.ApproverID, DisplayName: *role.ApproverName, Username: *role.ApproverUsername}
+		for _, step := range steps {
+			if step.RoleID != role.ID {
+				continue
+			}
+			application.Roles[i].Steps = append(application.Roles[i].Steps, Step{Kind: step.ApproverKind, PersonID: step.ApproverID})
+			application.Roles[i].Approvers = append(
+				application.Roles[i].Approvers, personName(step.ApproverID, step.ApproverName, step.ApproverUsername))
 		}
 	}
 	return application, nil
@@ -188,8 +202,8 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}
 		for i, role := range application.Roles {
 			err := addRole(ctx, queries, id, role, actorID, now)
-			if errors.Is(err, ErrNoApprover) {
-				return NoApproverError(i)
+			if wrong, ok := errors.AsType[NoApproverError](err); ok {
+				return NoApproverError{Role: i, Step: wrong.Step}
 			}
 			if err != nil {
 				return err
@@ -206,10 +220,13 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 	return id, nil
 }
 
-// NoApproverError is ErrNoApprover for one of several roles, and says which one in the list.
-type NoApproverError int
+// NoApproverError is ErrNoApprover, and says which step of which role it is, as places in the lists.
+type NoApproverError struct{ Role, Step int }
 
 func (NoApproverError) Error() string { return ErrNoApprover.Error() }
+
+// Is makes it an ErrNoApprover.
+func (NoApproverError) Is(target error) bool { return target == ErrNoApprover }
 
 // checkStays returns the error otherwise if somebody is named who has left, or who does not exist.
 func checkStays(ctx context.Context, queries *generated.Queries, id *string, otherwise error) error {
@@ -224,7 +241,7 @@ func checkStays(ctx context.Context, queries *generated.Queries, id *string, oth
 }
 
 func addRole(ctx context.Context, queries *generated.Queries, applicationID string, role NewRole, actorID string, now time.Time) error {
-	if err := checkStays(ctx, queries, role.ApproverID, ErrNoApprover); err != nil {
+	if err := checkApprovers(ctx, queries, role.Steps, nil); err != nil {
 		return err
 	}
 	id, err := queries.AddRole(ctx, generated.AddRoleParams{
@@ -234,18 +251,56 @@ func addRole(ctx context.Context, queries *generated.Queries, applicationID stri
 	if err != nil {
 		return err
 	}
-	if err := queries.AddApprovalStep(ctx, generated.AddApprovalStepParams{
-		RoleID: id, ApproverKind: role.ApproverKind, ApproverID: role.ApproverID, Now: now,
-	}); err != nil {
+	if err := addSteps(ctx, queries, id, role.Steps, now); err != nil {
 		return err
 	}
+	kinds, people := noteSteps(role.Steps)
 	return addEvent(ctx, queries, event{
 		at: now, actorID: &actorID, action: "role.added", objectType: "role", objectID: id,
 		after: map[string]any{
 			"application_id": applicationID, "key": role.Key, "requestable": role.Requestable, "max_days": role.MaxDays,
-			"approver_kind": role.ApproverKind, "approver_id": role.ApproverID,
+			"approver_kind": kinds, "approver_id": people,
 		},
 	})
+}
+
+// checkApprovers refuses whoever has left, except for those who were there before.
+func checkApprovers(ctx context.Context, queries *generated.Queries, steps, before []Step) error {
+	for i, step := range steps {
+		if step.PersonID == nil || slices.ContainsFunc(before, func(one Step) bool { return equal(one.PersonID, step.PersonID) }) {
+			continue
+		}
+		if err := checkStays(ctx, queries, step.PersonID, NoApproverError{Step: i}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addSteps(ctx context.Context, queries *generated.Queries, roleID string, steps []Step, now time.Time) error {
+	if len(steps) == 0 {
+		return errors.New("a role without a step") // Nobody would have to agree.
+	}
+	for i, step := range steps {
+		if err := queries.AddApprovalStep(ctx, generated.AddApprovalStepParams{
+			RoleID: roleID, Position: int32(i) + 1, ApproverKind: step.Kind, ApproverID: step.PersonID, Now: now,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noteSteps returns what the log says about steps: the kinds, and the people among them, in their order.
+func noteSteps(steps []Step) (kinds, people []string) {
+	kinds, people = []string{}, []string{}
+	for _, step := range steps {
+		kinds = append(kinds, step.Kind)
+		if step.PersonID != nil {
+			people = append(people, *step.PersonID)
+		}
+	}
+	return kinds, people
 }
 
 func violates(err error, constraint string) bool {
@@ -395,12 +450,23 @@ func (s *Store) EditRole(
 		if !application.UpdatedAt.Equal(version) {
 			return false, ErrApplicationChanged
 		}
+		rows, err := queries.ApprovalSteps(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		steps := make([]Step, len(rows))
+		for i, row := range rows {
+			steps[i] = Step{Kind: row.ApproverKind, PersonID: row.ApproverID}
+		}
 		before, after, note := differences()
-		newApprover := !equal(seen.ApproverID, wanted.ApproverID)
+		kinds, people := noteSteps(steps)
+		newKinds, newPeople := noteSteps(wanted.Steps)
+		newSteps := !slices.Equal(kinds, newKinds) || !slices.Equal(people, newPeople)
 		note(seen.Requestable != wanted.Requestable, "requestable", seen.Requestable, wanted.Requestable)
 		note(!equal(seen.MaxDays, wanted.MaxDays), "max_days", seen.MaxDays, wanted.MaxDays)
-		note(seen.ApproverKind != wanted.ApproverKind, "approver_kind", seen.ApproverKind, wanted.ApproverKind)
-		note(newApprover, "approver_id", seen.ApproverID, wanted.ApproverID)
+		// Both, because neither of them says alone who decides when.
+		note(newSteps, "approver_kind", kinds, newKinds)
+		note(newSteps, "approver_id", people, newPeople)
 		if texts := changedTexts(seen.Name, wanted.Name, seen.Description, wanted.Description); len(texts) > 0 {
 			after["fields"] = texts
 		}
@@ -408,20 +474,21 @@ func (s *Store) EditRole(
 			return false, nil
 		}
 		after["application_id"] = applicationID
-		if newApprover {
-			if err := checkStays(ctx, queries, wanted.ApproverID, ErrNoApprover); err != nil {
-				return false, err
-			}
+		if err := checkApprovers(ctx, queries, wanted.Steps, steps); err != nil {
+			return false, err
 		}
 		if err := queries.EditRole(ctx, generated.EditRoleParams{
 			ID: id, Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays, Now: now,
 		}); err != nil {
 			return false, err
 		}
-		if err := queries.EditApprovalStep(ctx, generated.EditApprovalStepParams{
-			RoleID: id, ApproverKind: wanted.ApproverKind, ApproverID: wanted.ApproverID, Now: now,
-		}); err != nil {
-			return false, err
+		if newSteps {
+			if err := queries.ForgetApprovalSteps(ctx, id); err != nil {
+				return false, err
+			}
+			if err := addSteps(ctx, queries, id, wanted.Steps, now); err != nil {
+				return false, err
+			}
 		}
 		if err := queries.TouchApplication(ctx, generated.TouchApplicationParams{ID: applicationID, Now: now}); err != nil {
 			return false, err

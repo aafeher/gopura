@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/store/generated"
 )
 
@@ -25,6 +26,9 @@ type NoticeJob struct {
 	Notice    string `json:"notice"`
 	RequestID string `json:"request_id"`
 	PersonID  string `json:"person_id"`
+	// Step is the one that waits for the person. It is missing in a message about the end of a request, and in the jobs of
+	// 0.1.0.
+	Step int32 `json:"step,omitempty"`
 }
 
 // Kind is the name of the job in the queue. It must not change while there are open jobs.
@@ -45,7 +49,8 @@ type Notice struct {
 }
 
 // Notice returns what a message has to say. The second result is false if there is nothing to say any more: the person has
-// left or has no address, or the request no longer waits for them. If it waits for somebody else by now, they are told.
+// left or has no address, the step is decided, or the request no longer waits for them. If it waits for somebody else by now,
+// they are told.
 func (s *Store) Notice(ctx context.Context, job NoticeJob) (Notice, bool, error) {
 	recipient, err := s.queries.Recipient(ctx, job.PersonID)
 	if err != nil {
@@ -60,12 +65,13 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob) (Notice, bool, error)
 		if err != nil {
 			return Notice{}, false, fmt.Errorf("read whether somebody is an administrator: %w", err)
 		}
-		if request.Status != RequestPending {
+		// Whoever has to decide about the next step has a message of their own.
+		if request.Status != RequestPending || job.Step != 0 && job.Step != request.Step {
 			return Notice{}, false, nil
 		}
 		if _, err := request.MayDecide(job.PersonID, administrator); err != nil {
 			err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-				return s.tellDeciders(ctx, tx, request.ID, request.Decider(), request.RequesterID, request.SubjectID)
+				return s.tellDeciders(ctx, tx, request.ID, request.Step, request.Request)
 			})
 			return Notice{}, false, err
 		}
@@ -77,16 +83,16 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob) (Notice, bool, error)
 }
 
 // tellDeciders adds a message for the person who has to decide, or for every administrator if there is none.
-func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID, decider string, concerned ...string) error {
-	deciders := []string{decider}
-	if decider == "" {
+func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID string, step int32, request access.Request) error {
+	deciders := []string{request.Decider()}
+	if deciders[0] == "" {
 		var err error
-		if deciders, err = s.queries.WithTx(tx).AdministratorsBut(ctx, concerned); err != nil {
+		if deciders, err = s.queries.WithTx(tx).AdministratorsBut(ctx, []string{request.RequesterID, request.SubjectID}); err != nil {
 			return fmt.Errorf("list the administrators: %w", err)
 		}
 	}
 	for _, person := range deciders {
-		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeRequested, RequestID: requestID, PersonID: person}); err != nil {
+		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeRequested, RequestID: requestID, PersonID: person, Step: step}); err != nil {
 			return err
 		}
 	}

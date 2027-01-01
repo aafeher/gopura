@@ -49,11 +49,12 @@ func (q *Queries) AddApplication(ctx context.Context, arg AddApplicationParams) 
 
 const addApprovalStep = `-- name: AddApprovalStep :exec
 insert into approval_step (role_id, position, approver_kind, approver_id, created_at, updated_at)
-values ($1, 1, $2, $3, $4, $4)
+values ($1, $2, $3, $4, $5, $5)
 `
 
 type AddApprovalStepParams struct {
 	RoleID       string
+	Position     int32
 	ApproverKind string
 	ApproverID   *string
 	Now          time.Time
@@ -62,6 +63,7 @@ type AddApprovalStepParams struct {
 func (q *Queries) AddApprovalStep(ctx context.Context, arg AddApprovalStepParams) error {
 	_, err := q.db.Exec(ctx, addApprovalStep,
 		arg.RoleID,
+		arg.Position,
 		arg.ApproverKind,
 		arg.ApproverID,
 		arg.Now,
@@ -212,6 +214,76 @@ func (q *Queries) Applications(ctx context.Context) ([]ApplicationsRow, error) {
 	return items, nil
 }
 
+const approvalSteps = `-- name: ApprovalSteps :many
+select approver_kind, approver_id from approval_step where role_id = $1 order by position
+`
+
+type ApprovalStepsRow struct {
+	ApproverKind string
+	ApproverID   *string
+}
+
+func (q *Queries) ApprovalSteps(ctx context.Context, roleID string) ([]ApprovalStepsRow, error) {
+	rows, err := q.db.Query(ctx, approvalSteps, roleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovalStepsRow
+	for rows.Next() {
+		var i ApprovalStepsRow
+		if err := rows.Scan(&i.ApproverKind, &i.ApproverID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const approvalStepsOfApplication = `-- name: ApprovalStepsOfApplication :many
+select s.role_id, s.approver_kind, s.approver_id, p.display_name as approver_name, p.username as approver_username
+from approval_step s join role r on r.id = s.role_id left join person p on p.id = s.approver_id
+where r.application_id = $1
+order by s.role_id, s.position
+`
+
+type ApprovalStepsOfApplicationRow struct {
+	RoleID           string
+	ApproverKind     string
+	ApproverID       *string
+	ApproverName     *string
+	ApproverUsername *string
+}
+
+func (q *Queries) ApprovalStepsOfApplication(ctx context.Context, applicationID string) ([]ApprovalStepsOfApplicationRow, error) {
+	rows, err := q.db.Query(ctx, approvalStepsOfApplication, applicationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovalStepsOfApplicationRow
+	for rows.Next() {
+		var i ApprovalStepsOfApplicationRow
+		if err := rows.Scan(
+			&i.RoleID,
+			&i.ApproverKind,
+			&i.ApproverID,
+			&i.ApproverName,
+			&i.ApproverUsername,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const editApplication = `-- name: EditApplication :exec
 update application set name = $1, description = $2, url = $3, owner_id = $4,
   redirect_uris = $5, pkce = $6, signature_algorithm = $7,
@@ -246,29 +318,6 @@ func (q *Queries) EditApplication(ctx context.Context, arg EditApplicationParams
 	return err
 }
 
-const editApprovalStep = `-- name: EditApprovalStep :exec
-update approval_step
-set approver_kind = $1, approver_id = $2, updated_at = greatest($3, updated_at + interval '1 microsecond')
-where role_id = $4 and position = 1
-`
-
-type EditApprovalStepParams struct {
-	ApproverKind string
-	ApproverID   *string
-	Now          time.Time
-	RoleID       string
-}
-
-func (q *Queries) EditApprovalStep(ctx context.Context, arg EditApprovalStepParams) error {
-	_, err := q.db.Exec(ctx, editApprovalStep,
-		arg.ApproverKind,
-		arg.ApproverID,
-		arg.Now,
-		arg.RoleID,
-	)
-	return err
-}
-
 const editRole = `-- name: EditRole :exec
 update role set name = $1, description = $2, requestable = $3, max_days = $4,
   updated_at = greatest($5, updated_at + interval '1 microsecond')
@@ -293,6 +342,16 @@ func (q *Queries) EditRole(ctx context.Context, arg EditRoleParams) error {
 		arg.Now,
 		arg.ID,
 	)
+	return err
+}
+
+const forgetApprovalSteps = `-- name: ForgetApprovalSteps :exec
+delete from approval_step where role_id = $1
+`
+
+// Before the new ones are added.
+func (q *Queries) ForgetApprovalSteps(ctx context.Context, roleID string) error {
+	_, err := q.db.Exec(ctx, forgetApprovalSteps, roleID)
 	return err
 }
 
@@ -372,8 +431,8 @@ func (q *Queries) NoteGroup(ctx context.Context, arg NoteGroupParams) error {
 }
 
 const roleOfApplication = `-- name: RoleOfApplication :one
-select r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id
-from role r join approval_step s on s.role_id = r.id and s.position = 1
+select r.name, r.description, r.requestable, r.max_days
+from role r
 where r.id = $1 and r.application_id = $2
 `
 
@@ -383,12 +442,10 @@ type RoleOfApplicationParams struct {
 }
 
 type RoleOfApplicationRow struct {
-	Name         map[string]string
-	Description  map[string]string
-	Requestable  bool
-	MaxDays      *int32
-	ApproverKind string
-	ApproverID   *string
+	Name        map[string]string
+	Description map[string]string
+	Requestable bool
+	MaxDays     *int32
 }
 
 func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationParams) (RoleOfApplicationRow, error) {
@@ -399,31 +456,24 @@ func (q *Queries) RoleOfApplication(ctx context.Context, arg RoleOfApplicationPa
 		&i.Description,
 		&i.Requestable,
 		&i.MaxDays,
-		&i.ApproverKind,
-		&i.ApproverID,
 	)
 	return i, err
 }
 
 const rolesOfApplication = `-- name: RolesOfApplication :many
-select r.id, r.key, r.name, r.description, r.requestable, r.max_days, s.approver_kind, s.approver_id,
-  p.display_name as approver_name, p.username as approver_username
-from role r join approval_step s on s.role_id = r.id and s.position = 1 left join person p on p.id = s.approver_id
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days
+from role r
 where r.application_id = $1
 order by r.id
 `
 
 type RolesOfApplicationRow struct {
-	ID               string
-	Key              string
-	Name             map[string]string
-	Description      map[string]string
-	Requestable      bool
-	MaxDays          *int32
-	ApproverKind     string
-	ApproverID       *string
-	ApproverName     *string
-	ApproverUsername *string
+	ID          string
+	Key         string
+	Name        map[string]string
+	Description map[string]string
+	Requestable bool
+	MaxDays     *int32
 }
 
 // In the order in which they were added.
@@ -443,10 +493,6 @@ func (q *Queries) RolesOfApplication(ctx context.Context, applicationID string) 
 			&i.Description,
 			&i.Requestable,
 			&i.MaxDays,
-			&i.ApproverKind,
-			&i.ApproverID,
-			&i.ApproverName,
-			&i.ApproverUsername,
 		); err != nil {
 			return nil, err
 		}

@@ -17,7 +17,7 @@ import (
 )
 
 // What a role needs besides its key and its name.
-const decided = `"requestable":true,"approver":{"kind":"manager"}`
+const decided = `"requestable":true,"approvers":[{"kind":"manager"}]`
 
 const wiki = `{"key":"wiki","name":{"hu":"Tudástár","en":"Wiki"},"description":{"hu":"Amit tudunk"},"url":"https://wiki.test/",` +
 	`"redirectUris":["https://wiki.test/callback"],"roles":[{"key":"viewer","name":{"hu":"Olvasó"},` + decided + `},{"key":"editor","name":{"hu":"Szerkesztő"},` + decided + `}]}`
@@ -269,12 +269,14 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 		{`"key"`, `"maxDays":0,"key"`}:              "body.maxDays",
 		{`"key"`, `"maxDays":3651,"key"`}:           "body.maxDays",
 		{`"key"`, `"maxDays":1.5,"key"`}:            "body.maxDays",
-		{`"manager"`, `"anybody"`}:                  "body.approver.kind",
-		{`"manager"`, `"person"`}:                   "body.approver.personId",
-		{`"manager"`, `"manager","personId":"0194d3a0-0000-7000-8000-000000000000"`}: "body.approver.personId",
-		{`"manager"`, `"person","personId":"0194d3a0-0000-7000-8000-000000000000"`}:  "body.approver.personId",
-		{`"requestable":true,`, ""}:            "body",
-		{`,"approver":{"kind":"manager"}`, ""}: "body",
+		{`"manager"`, `"anybody"`}:                  "body.approvers[0].kind",
+		{`"manager"`, `"person"`}:                   "body.approvers[0].personId",
+		{`"manager"`, `"manager","personId":"0194d3a0-0000-7000-8000-000000000000"`}: "body.approvers[0].personId",
+		{`"manager"`, `"person","personId":"0194d3a0-0000-7000-8000-000000000000"`}:  "body.approvers[0].personId",
+		{`"requestable":true,`, ""}:               "body",
+		{`,"approvers":[{"kind":"manager"}]`, ""}: "body",
+		{`[{"kind":"manager"}]`, `[]`}:            "body.approvers",
+		{`[{"kind":"manager"}]`, `[` + strings.Repeat(`{"kind":"manager"},`, 5) + `{"kind":"manager"}]`}: "body.approvers",
 	} {
 		body := strings.Replace(boss, change[0], change[1], 1)
 		problem := wantProblem(t, p.send(http.MethodPost, roles, body, "Content-Type", "application/json"), 422, codeInvalid)
@@ -295,11 +297,11 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 	}
 	me := p.list("").People[0].ID
 	latest := p.changeApplication(http.MethodPut, path, seen(strings.Replace(roleTexts, decided,
-		`"requestable":false,"maxDays":30,"approver":{"kind":"person","personId":"`+me+`"}`, 1), edited), 200)
-	if r := latest.Roles[0]; r.Requestable || r.MaxDays == nil || *r.MaxDays != 30 || r.Approver.Kind != "person" || r.Approver.Person == nil || r.Approver.Person.ID != me {
+		`"requestable":false,"maxDays":30,"approvers":[{"kind":"application_owner"},{"kind":"person","personId":"`+me+`"}]`, 1), edited), 200)
+	if r := latest.Roles[0]; r.Requestable || r.MaxDays == nil || *r.MaxDays != 30 || len(r.Approvers) != 2 || r.Approvers[0].Kind != "application_owner" || r.Approvers[1].Kind != "person" || r.Approvers[1].Person == nil || r.Approvers[1].Person.ID != me {
 		t.Errorf("role = %+v", r)
 	}
-	if r := latest.Roles[1]; !r.Requestable || r.MaxDays != nil || r.Approver.Kind != "manager" || r.Approver.Person != nil {
+	if r := latest.Roles[1]; !r.Requestable || r.MaxDays != nil || len(r.Approvers) != 1 || r.Approvers[0].Kind != "manager" || r.Approvers[0].Person != nil {
 		t.Errorf("another role = %+v", r)
 	}
 }
@@ -307,7 +309,7 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 func TestANewApplicationNamesTheRoleWithoutAnApprover(t *testing.T) {
 	p := administered(t)
 	chosen := func(id string) string {
-		return `"requestable":true,"approver":{"kind":"person","personId":"` + id + `"}`
+		return `"requestable":true,"approvers":[{"kind":"manager"},{"kind":"person","personId":"` + id + `"}]`
 	}
 	body := strings.Replace(wiki, decided, chosen(p.list("").People[0].ID), 1)
 	body = strings.Replace(body, decided, chosen("0194d3a0-0000-7000-8000-000000000000"), 1)
@@ -316,7 +318,7 @@ func TestANewApplicationNamesTheRoleWithoutAnApprover(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != 422 || len(problem.Errors) != 1 || problem.Errors[0].Location != "body.roles[1].approver.personId" {
+	if response.Code != 422 || len(problem.Errors) != 1 || problem.Errors[0].Location != "body.roles[1].approvers[1].personId" {
 		t.Errorf("answer = %d %s, want only the second role", response.Code, response.Body)
 	}
 	if left := p.applications(); len(left) != 0 {

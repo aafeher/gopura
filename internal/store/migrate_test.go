@@ -121,8 +121,67 @@ func TestRolesFromBeforeGetTheManagerAsApprover(t *testing.T) {
 		t.Fatalf("applications = %+v, %v", all, err)
 	}
 	roles := applicationOf(t, s, all[0].ID).Roles
-	if len(roles) != 1 || roles[0].ApproverKind != access.ApproverManager || !roles[0].Requestable || roles[0].MaxDays != nil {
+	if len(roles) != 1 || len(roles[0].Steps) != 1 || roles[0].Steps[0].Kind != access.ApproverManager || !roles[0].Requestable || roles[0].MaxDays != nil {
 		t.Errorf("roles = %+v", roles)
+	}
+}
+
+func TestRequestsOf010KeepTheirStepAndTheirDecision(t *testing.T) {
+	db := storetest.New(t)
+	before := with(t, nil).(fstest.MapFS)
+	for name := range before {
+		if name >= "00019" {
+			delete(before, name)
+		}
+	}
+	if err := migrate(t.Context(), db.Owner, before, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	execute(t, db.Owner, `with people as (
+			insert into person (keycloak_user_id, username, display_name, email, status) values
+				('a', 'anna', 'Anna', 'anna@example.org', 'active'), ('m', 'max', 'Max', 'max@example.org', 'active') returning id, username
+		), a as (
+			insert into application (key, name, url, connection, redirect_uris)
+			values ('wiki', '{"en":"Wiki"}', 'https://wiki.test/', 'oidc', '{https://wiki.test/in}') returning id
+		), r as (
+			insert into role (application_id, key, name) select a.id, k, '{"en":"Role"}' from a, unnest('{one,two,three}'::text[]) k returning id, key
+		), s as (
+			insert into approval_step (role_id, position, approver_kind, approver_id) select r.id, 1, 'person', p.id from r, people p where p.username = 'max'
+		), q as (
+			insert into access_request (requester_id, subject_id, role_id, reason, valid_until, status, closed_at)
+			select p.id, p.id, r.id, 'Work', '2099-01-01', v.status, v.closed from people p, r
+				join (values ('one', 'pending', null::timestamptz), ('two', 'approved', now()), ('three', 'rejected', now())) v (key, status, closed) using (key)
+			where p.username = 'anna' returning id, status
+		)
+		insert into decision (request_id, approver_id, result, comment, decided_at)
+		select q.id, p.id, case q.status when 'approved' then 'approve' else 'reject' end, 'x', now() from q, people p
+		where p.username = 'max' and q.status <> 'pending'`)
+	if err := Migrate(t.Context(), db.Owner, quiet()); err != nil {
+		t.Fatal(err)
+	}
+	s := opened(t, db)
+	anna, max := idOf(t, s, "anna"), idOf(t, s, "max")
+	requests, _, err := s.AccessRequestsOf(t.Context(), anna, "", 10)
+	if err != nil || len(requests) != 3 {
+		t.Fatalf("requests = %+v, %v", requests, err)
+	}
+	for _, request := range requests {
+		decisions := 1
+		if request.Status == RequestPending {
+			decisions = 0
+		}
+		if request.Step != 1 || request.Steps != 1 || len(request.Decisions) != decisions {
+			t.Errorf("request = %+v", request)
+		}
+		if request.Status != RequestPending {
+			continue
+		}
+		if told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request.ID, PersonID: max}); err != nil || !needed || told.Email != "max@example.org" {
+			t.Errorf("a message from before: %+v, %v, %v", told, needed, err)
+		}
+		if err := s.Decide(t.Context(), Decision{RequestID: request.ID, Step: 1, Approve: true}, max, today, begin); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -12,8 +12,9 @@
     "over": "Ended",
     "request": {
       "approved": "Approved by {name}, {time}",
-      "cancelled": "Closed without a decision, {time}",
+      "cancelled": "Closed without a result, {time}",
       "rejected": "Rejected by {name}, {time}",
+      "step": "Step {step} of {steps}: {state}",
       "title": "My requests",
       "waitsFor": "{name} decides about it.",
       "waitsForAdministrator": "An administrator decides about it."
@@ -119,6 +120,7 @@
       "addAction": "Add the role",
       "addTitle": "Add a role to {name}",
       "another": "Another role",
+      "anotherStep": "Another step",
       "approver": "Who decides about a request?",
       "approverHelp": "Nobody decides about their own access. If the one you choose here is missing or cannot decide, the owner of the application does, and otherwise an administrator.",
       "atMost": {
@@ -149,8 +151,12 @@
       "personDecides": "{name} decides about requests",
       "personInvalid": "Choose somebody who has not left.",
       "remove": "Remove role {number}",
+      "removeStep": "Remove step {number}",
       "requestable": "People can request this role",
       "requestableHelp": "Switch this off if nobody else should get it. Whoever has it keeps it.",
+      "stepApprover": "Step {number}: who decides?",
+      "stepDecides": "Step {number}: {name}",
+      "stepsHelp": "The steps come one after the other, and the role is granted after the last one. A change counts for new requests only.",
       "title": "Roles"
     },
     "search": "Search for a name or a key",
@@ -179,11 +185,15 @@
       "comment": "Comment (optional)",
       "done": "Approved",
       "shortcut": "Approve this request",
+      "stepDone": "Step approved",
+      "stepTitle": "Approve this step for {name}?",
       "title": "Approve the access for {name}?"
     },
     "asked": "Requested",
     "choose": "Choose a request from the list to decide about it.",
     "commentHelp": "Whoever has asked will read this.",
+    "commentHelpNext": "Whoever has asked will read this, and whoever decides after you.",
+    "decisions": "Decided so far",
     "duration": "Access",
     "empty": "Nothing waits for your decision.",
     "failed": "The decision was not sent: {name}",
@@ -205,6 +215,8 @@
     },
     "retired": "The application is retired, so this request can only be rejected.",
     "search": "Search people, applications and roles",
+    "step": "Step",
+    "stepOf": "{step} of {steps}",
     "title": "Approvals",
     "waiting": {
       "one": "Approvals, {count} open",
@@ -270,8 +282,9 @@
       "portalRoleGranted": "Role in the portal granted",
       "requestAdded": "Access requested",
       "requestApproved": "Request approved",
-      "requestCancelled": "Request closed without a decision",
+      "requestCancelled": "Request closed without a result",
       "requestRejected": "Request rejected",
+      "requestStepApproved": "Step of a request approved",
       "roleAdded": "Role added",
       "roleChanged": "Role changed",
       "secretRenewed": "New client secret made",
@@ -293,7 +306,8 @@
       "portalRole": "Role in the portal",
       "reason": "Reason",
       "requestable": "Can be requested",
-      "status": "Status"
+      "status": "Status",
+      "step": "Step"
     },
     "filter": {
       "all": "Everything",

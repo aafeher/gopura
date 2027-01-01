@@ -6,7 +6,8 @@
     "not_requestable": "Ez a szerepkör már nem igényelhető.",
     "over": "Ennek az igénylésnek az utolsó napja elmúlt, ezért csak elutasítani lehet.",
     "request_closed": "Ez az igénylés már lezárult. Töltsd be újra az oldalt, és látod az eredményt.",
-    "self_approval": "A saját hozzáféréséről senki nem dönt. Ezt valaki másnak kell megtennie."
+    "self_approval": "A saját hozzáféréséről senki nem dönt. Ezt valaki másnak kell megtennie.",
+    "step_decided": "Erről a lépésről közben már döntöttek. Zárd be ezt az ablakot, és látod, mire vár most az igénylés."
   },
   "application": {
     "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",

@@ -66,7 +66,7 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 1. The person picks a role, a reason and an end date.
 2. Gopura checks the rules: requestable, longest duration, exclusions.
-3. Each approval step notifies its approver. Reminders follow.
+3. The approval steps follow each other. Each one notifies its approver.
 4. The final approval writes the assignment, the work item, the log entry and the job **in one transaction**.
 5. The job adds the person to the role's group. It is repeatable and retries until it succeeds.
 6. At the next sign-in the application finds the role in the token.

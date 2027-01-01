@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Up to five people can decide about a request for a role, one after the other.
+
+### Changed
+
+- The API names the deciders of a role as the list `approvers`, and the decisions about a request as the list `decisions`. A decision says which step it is about.
+
 ## [0.1.0] - 2026-12-31
 
 The first release. People ask for access to an application, the right person decides, and the access ends on its day.

@@ -245,6 +245,8 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
     ), request as (
       insert into access_request (requester_id, subject_id, role_id, reason, valid_until)
       select person.id, person.id, role.id, 'Work', '2099-12-31' from person, role where username = 'imre' returning id
+    ), request_step as (
+      insert into request_step (request_id, position, approver_kind) select id, 1, 'application_owner' from request
     )
     insert into river_job (args, kind, max_attempts, queue)
     select jsonb_build_object('notice', 'requested', 'request_id', request.id, 'person_id', person.id), 'notice', 84, 'mail'
@@ -263,7 +265,7 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   sql "update river_job set scheduled_at = now() where kind = 'notice'"
   wait_until 60 arrived kata@gopura.test
   [[ $(mails) == *'"total":2'*'"Subject":"imre hozzáférést igényel: Wiki"'* ]]
-  sql "delete from access_request; delete from approval_step; delete from role; delete from application;
+  sql "delete from request_step; delete from access_request; delete from approval_step; delete from role; delete from application;
     delete from person where username in ('kata', 'imre')"
   sql_keycloak "delete from user_entity where id in ('anna', 'bela')"
 }

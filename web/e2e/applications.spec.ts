@@ -30,7 +30,7 @@ const failure = (status: number, code: string) => ({
 });
 
 /** What a role has as long as nobody says something else. */
-const usual = { requestable: true, approver: { kind: "manager" } };
+const usual = { requestable: true, approvers: [{ kind: "manager" }] };
 
 /** Adds an application through the API, and waits until its page is there. */
 async function added(page: Page, baseURL: string | undefined) {
@@ -214,7 +214,7 @@ const applications: Details[] = [
         description: texts("Reads every page.", "Minden oldalt olvashat."),
         requestable: true,
         maxDays: 365,
-        approver: { kind: "application_owner" },
+        approvers: [{ kind: "application_owner" }],
       },
       {
         id: id(3),
@@ -223,14 +223,17 @@ const applications: Details[] = [
         description: {},
         requestable: false,
         maxDays: 30,
-        approver: {
-          kind: "person",
-          person: {
-            id: id(9),
-            displayName: "Maximiliana Featherstonehaugh-Cholmondeley",
-            username: "m.featherstonehaugh",
+        approvers: [
+          { kind: "manager" },
+          {
+            kind: "person",
+            person: {
+              id: id(9),
+              displayName: "Maximiliana Featherstonehaugh-Cholmondeley",
+              username: "m.featherstonehaugh",
+            },
           },
-        },
+        ],
       },
     ],
     version: "2026-12-30T10:00:00Z",
@@ -731,11 +734,43 @@ test("an administrator says who decides about a role, and for how long it lasts"
     name: { en: "Reader" },
     description: {},
     requestable: false,
-    approver: { kind: "application_owner" },
+    approvers: [{ kind: "application_owner" }],
     version: expect.any(String) as unknown,
   });
   await expect(role).toContainText("The owner of the application decides");
   await expect(role).not.toContainText("days");
+
+  // Several people decide, one after the other.
+  await role.getByRole("link").click();
+  await expect(page.getByRole("button", { name: /^Remove step/ })).toHaveCount(
+    0,
+  );
+  await button(page, "Another step").click();
+  const first = page.getByRole("group", { name: /^Step 1:/ });
+  const second = page.getByRole("group", { name: /^Step 2:/ });
+  await expect(
+    second.getByRole("radio", { name: /^The manager/ }),
+  ).toBeFocused();
+  await expect(first.getByRole("radio", { name: /^The owner/ })).toBeChecked();
+  await button(page, "Another step").click();
+  await page
+    .getByRole("group", { name: /^Step 3:/ })
+    .getByRole("radio", { name: "Always the same person" })
+    .click();
+  await button(page, "Save").click();
+  await expect(person).toBeFocused();
+  await person.click();
+  await page.getByRole("option", { name: "Béla Kiss" }).first().click();
+  // The others keep what they have when one goes.
+  await button(page, "Remove step 1").click();
+  await expect(button(page, "Another step")).toBeFocused();
+  await expect(
+    first.getByRole("radio", { name: /^The manager/ }),
+  ).toBeChecked();
+  await expect(person).toHaveAccessibleName(/Béla Kiss/);
+  await button(page, "Save").click();
+  await expect(role).toContainText("Step 1: The manager of whoever");
+  await expect(role).toContainText("Step 2: Béla Kiss");
   await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 });
 

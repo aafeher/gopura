@@ -184,8 +184,8 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 			Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
 		Roles: []store.NewRole{
-			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: access.ApproverManager}},
-			{Key: "editor", RoleSettings: store.RoleSettings{Name: texts, ApproverKind: access.ApproverManager}},
+			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, Steps: []store.Step{{Kind: access.ApproverManager}}}},
+			{Key: "editor", RoleSettings: store.RoleSettings{Name: texts, Steps: []store.Step{{Kind: access.ApproverManager}}}},
 		},
 	}, admin, time.Now())
 	if err != nil {
@@ -237,7 +237,7 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 			Name: store.Texts{"en": "Wiki"}, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, SignatureAlgorithm: "ES256",
 		},
 		Roles: []store.NewRole{{Key: "viewer", RoleSettings: store.RoleSettings{
-			Name: store.Texts{"en": "Reader"}, Requestable: true, ApproverKind: access.ApproverPerson, ApproverID: &admin,
+			Name: store.Texts{"en": "Reader"}, Requestable: true, Steps: []store.Step{{Kind: access.ApproverPerson, PersonID: &admin}},
 		}}},
 	}, admin, time.Now())
 	if err != nil {
@@ -252,7 +252,7 @@ func TestARoleIsPassedOnWhenTheEngineIsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Decide(t.Context(), store.Decision{RequestID: request, Approve: true}, admin, today, time.Now()); err != nil {
+	if err := db.Decide(t.Context(), store.Decision{RequestID: request, Step: 1, Approve: true}, admin, today, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	ready := func() bool {

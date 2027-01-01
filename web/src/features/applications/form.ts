@@ -27,14 +27,20 @@ export interface Settings {
 
 type Role = Details["roles"][number];
 
+/** What the form holds about one who decides. */
+export interface StepValues {
+  kind: Role["approvers"][number]["kind"];
+  /** Only for the kind "person". */
+  person: Manager | undefined;
+}
+
 /** What the form of a role holds. */
 export interface RoleValues {
   key: string;
   name: Texts;
   description: Texts;
-  approverKind: Role["approver"]["kind"];
-  /** Only for the kind "person". */
-  approver: Manager | undefined;
+  /** Who decides, one after the other. There is at least one. */
+  steps: StepValues[];
   /** As it was typed. Empty means no limit. */
   maxDays: string;
   requestable: boolean;
@@ -49,12 +55,15 @@ export const newSettings = (): Settings => ({
   pkce: true,
   signatureAlgorithm: "ES256",
 });
+export const newStep = (): StepValues => ({
+  kind: "manager",
+  person: undefined,
+});
 export const newRole = (): RoleValues => ({
   key: "",
   name: {},
   description: {},
-  approverKind: "manager",
-  approver: undefined,
+  steps: [newStep()],
   maxDays: "",
   requestable: true,
 });
@@ -62,8 +71,7 @@ export const roleValuesOf = (role: Role): RoleValues => ({
   key: role.key,
   name: { ...role.name },
   description: { ...role.description },
-  approverKind: role.approver.kind,
-  approver: role.approver.person,
+  steps: role.approvers.map(({ kind, person }) => ({ kind, person })),
   maxDays: role.maxDays === undefined ? "" : String(role.maxDays),
   requestable: role.requestable,
 });
@@ -114,11 +122,10 @@ export const settingsBody = (settings: Settings) => ({
 
 export const roleSettingsBody = (role: RoleValues) => ({
   ...textsBody(role),
-  approver: {
-    kind: role.approverKind,
-    ...(role.approverKind === "person" &&
-      role.approver && { personId: role.approver.id }),
-  },
+  approvers: role.steps.map(({ kind, person }) => ({
+    kind,
+    ...(kind === "person" && person && { personId: person.id }),
+  })),
   ...(role.maxDays.trim() && { maxDays: Number(role.maxDays) }),
   requestable: role.requestable,
 });
@@ -142,9 +149,9 @@ export function emptyTexts(body: ReturnType<typeof textsBody>): string[] {
 export const wrongRole = (body: ReturnType<typeof roleBody>): string[] => [
   ...(body.key ? [] : ["key"]),
   ...emptyTexts(body),
-  ...(body.approver.kind === "person" && !body.approver.personId
-    ? ["approver.personId"]
-    : []),
+  ...body.approvers.flatMap(({ kind, personId }, at) =>
+    kind === "person" && !personId ? [`approvers[${String(at)}].personId`] : [],
+  ),
   ...(body.maxDays === undefined || Number.isSafeInteger(body.maxDays)
     ? []
     : ["maxDays"]),

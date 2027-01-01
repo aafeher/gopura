@@ -18,6 +18,8 @@ var (
 	ErrNobodyDecides = errors.New("nobody could decide about this request")
 	// ErrSelfApproval means that somebody wants to decide about their own access.
 	ErrSelfApproval = errors.New("nobody decides about their own access")
+	// ErrStepDecided means that somebody has seen an earlier step.
+	ErrStepDecided = errors.New("somebody has decided about this step already")
 	// ErrNotApprover means that somebody else decides.
 	ErrNotApprover = errors.New("somebody else decides about this request")
 )
@@ -42,7 +44,7 @@ type Person struct {
 	Active bool
 }
 
-// Request is a request for a role, with everybody who could decide about it.
+// Request is a request for a role in one of its steps, with everybody who could decide about it then.
 type Request struct {
 	// RequesterID asks, SubjectID would get the role.
 	RequesterID, SubjectID string
@@ -85,7 +87,8 @@ func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err
 
 // Wish is a new request, before it is accepted.
 type Wish struct {
-	Request
+	// Steps are the same request in each of its steps, one after the other. There is at least one.
+	Steps []Request
 	// Requestable says whether people can ask for the role now.
 	Requestable bool
 	// MaxDays is the longest time for the role. It is nil if there is no limit.
@@ -105,8 +108,14 @@ func (w Wish) Check() error {
 		return ErrOver
 	case w.LastDay.After(LatestDay(w.Today, w.MaxDays)):
 		return ErrTooLong
-	case w.Decider() == "" && !w.OtherAdministrator:
+	case len(w.Steps) == 0:
 		return ErrNobodyDecides
+	}
+	// Otherwise it would wait for ever in a later step.
+	for _, step := range w.Steps {
+		if step.Decider() == "" && !w.OtherAdministrator {
+			return ErrNobodyDecides
+		}
 	}
 	return nil
 }

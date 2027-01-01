@@ -2,10 +2,11 @@
 import { computed, nextTick, ref } from "vue";
 
 import ConfirmedButton from "../../components/ConfirmedButton.vue";
+import DecisionList from "../../components/DecisionList.vue";
 import RoleName from "../../components/RoleName.vue";
 import StatusBadge from "../../components/StatusBadge.vue";
 import { failureText, t, textOf } from "../../i18n";
-import { formatDay, formatTime } from "../../i18n/format";
+import { formatDay, formatNumber, formatTime } from "../../i18n/format";
 import { type AccessRequest, useTakeBack } from "./queries";
 
 /** What somebody has asked for, and what has become of it. */
@@ -32,23 +33,24 @@ function closed(): void {
   if (request.status !== "pending") void nextTick(focus);
 }
 
+/** What is still to come. A decision speaks for itself. */
 const state = computed(() => {
-  const { status, waitsFor, decidedBy, closedAt } = request;
-  const time = closedAt ? formatTime(closedAt) : "";
-  const name = decidedBy?.displayName ?? "";
-  switch (status) {
-    case "pending":
-      return waitsFor
-        ? t("access.request.waitsFor", { name: waitsFor.displayName })
-        : t("access.request.waitsForAdministrator");
-    case "approved":
-      return t("access.request.approved", { name, time });
-    case "rejected":
-      return t("access.request.rejected", { name, time });
-    case "cancelled":
-      return t("access.request.cancelled", { time });
-  }
-  return "";
+  const { status, waitsFor, closedAt, step, steps } = request;
+  if (status === "cancelled")
+    return t("access.request.cancelled", {
+      time: closedAt ? formatTime(closedAt) : "",
+    });
+  if (status !== "pending") return "";
+  const waits = waitsFor
+    ? t("access.request.waitsFor", { name: waitsFor.displayName })
+    : t("access.request.waitsForAdministrator");
+  return steps > 1
+    ? t("access.request.step", {
+        step: formatNumber(step),
+        steps: formatNumber(steps),
+        state: waits,
+      })
+    : waits;
 });
 </script>
 
@@ -58,13 +60,11 @@ const state = computed(() => {
       <RoleName :application="request.application" :role="request.role" />
       <StatusBadge :status="request.status" />
     </div>
-    <p>{{ state }}</p>
-    <p
-      v-if="request.comment"
-      class="border-s-2 border-line-strong ps-3 whitespace-pre-line wrap-anywhere"
-    >
-      {{ request.comment }}
-    </p>
+    <DecisionList
+      v-if="request.decisions.length > 0"
+      :decisions="request.decisions"
+    />
+    <p v-if="state">{{ state }}</p>
     <dl class="grid gap-x-6 gap-y-1 text-muted rail:grid-cols-5">
       <dt>{{ t("request.lastDay") }}</dt>
       <dd class="rail:col-span-4 text-fg-secondary">

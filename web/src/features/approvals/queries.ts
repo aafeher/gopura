@@ -20,7 +20,7 @@ export function useApprovals() {
 export function useDecide(id: string) {
   const cache = useQueryCache();
   return useMutation({
-    mutation: (body: { result: Result; comment?: string }) =>
+    mutation: (body: Schemas["Decision"]) =>
       done(
         api.POST("/api/v1/access-requests/{id}/decision", {
           params: { path: { id } },
