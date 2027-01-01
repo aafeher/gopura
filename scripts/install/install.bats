@@ -202,8 +202,8 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
   answers /api/v1/session 401
   answers /admin/ 404
   answers /realms/master 404
-  # The portal makes the realm by itself.
-  wait_until 60 answers /realms/gopura/.well-known/openid-configuration 200
+  # The portal has made the realm by itself before the start was complete.
+  answers /realms/gopura/.well-known/openid-configuration 200
 }
 
 @test "nobody has all rights in the sign-in engine" {
@@ -214,7 +214,8 @@ inspect() { docker inspect "$(docker compose ps --all --quiet "$1")" --format "$
 @test "a lost key is replaced as the guide says" {
   rm secrets/portal-key
   ./setup.sh </dev/null
-  docker compose up --detach --wait --force-recreate gopura
+  # It does not become healthy.
+  docker compose up --detach --force-recreate gopura
   wait_until 60 logged "the sign-in engine refuses the portal"
   recover
   docker compose up --detach --wait --force-recreate gopura
@@ -554,7 +555,7 @@ EOF
   for service in proxy gopura keycloak postgres; do
     docker start "$(docker compose ps --all --quiet "$service")"
   done
-  wait_until 60 docker compose exec -T gopura /usr/local/bin/gopura health
+  wait_until 120 docker compose exec -T gopura /usr/local/bin/gopura health
   wait_until 120 bash -c "[[ \$(docker inspect $(docker compose ps --quiet keycloak) --format '{{.State.Health.Status}}') == healthy ]]"
   answers / 200
 }
@@ -680,7 +681,7 @@ EOF
   docker compose kill
   start
   answers /api/v1/session 401
-  wait_until 60 answers /realms/gopura/.well-known/openid-configuration 200
+  answers /realms/gopura/.well-known/openid-configuration 200
   wait_until 30 no_temporary_access
 }
 

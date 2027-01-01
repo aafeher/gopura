@@ -138,6 +138,8 @@ func TestReadyFollowsTheDatabase(t *testing.T) {
 		}
 	}
 	want("/health/ready", http.StatusOK)
+	// There is no sign-in engine.
+	want("/health/set-up", http.StatusServiceUnavailable)
 	reconnect := db.Disconnect(t)
 	want("/health/ready", http.StatusServiceUnavailable)
 	want("/health/live", http.StatusOK)

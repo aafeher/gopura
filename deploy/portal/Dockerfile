@@ -25,6 +25,7 @@ COPY --from=build /src/bin/gopura /usr/local/bin/gopura
 ENV GOPURA_LISTEN=:8080
 USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --start-interval=1s CMD ["/usr/local/bin/gopura", "health"]
+# It is healthy when people can sign in, so the first start takes as long as the one of the sign-in engine.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=240s --start-interval=1s CMD ["/usr/local/bin/gopura", "health"]
 ENTRYPOINT ["/usr/local/bin/gopura"]
 CMD ["serve"]

@@ -62,6 +62,8 @@ database() {
 
 health_is() { [[ $(docker inspect --format '{{.State.Health.Status}}' "$name") == "$1" ]]; }
 
+says_health() { docker exec "$name" /usr/local/bin/gopura health 2>&1 | grep -q "$1"; }
+
 # Asks the portal over the network, like the proxy. The database image has no HTTP client.
 fetch() {
   # shellcheck disable=SC2016 # The shell in the container expands them.
@@ -102,7 +104,7 @@ fetch() {
   [[ $output == *"GOPURA_DATABASE_URL: not set"* ]]
 }
 
-@test "the portal is healthy only with a database, and stops when it is asked to" {
+@test "the portal is ready only with a database, healthy only with the sign-in, and stops when it is asked to" {
   local options
   mapfile -t options < <(database gopura owner)
   docker run --rm "${hardened[@]}" "${options[@]}" "$image" migrate
@@ -114,8 +116,9 @@ fetch() {
   options+=(--volume "$secrets/key:/run/secrets/key:ro" --env GOPURA_KEYCLOAK_URL=http://keycloak:8080 --env GOPURA_URL=https://gopura.test
     --env GOPURA_KEY_FILE=/run/secrets/key --env GOPURA_KEYCLOAK_SETUP_SECRET_FILE=/run/secrets/key)
   docker run --detach --name "$name" "${hardened[@]}" "${options[@]}" \
-    --health-interval 1s --health-retries 1 "$image"
-  wait_until 20 health_is healthy
+    --health-interval 1s --health-start-period 1ms --health-retries 1 "$image"
+  wait_until 20 says_health "sign-in is not set up"
+  wait_until 20 health_is unhealthy
 
   # The interface is in the image.
   run fetch 8080 /
@@ -127,9 +130,9 @@ fetch() {
   [[ $output != *" 200 OK"* ]]
 
   docker pause "$name-db"
-  wait_until 20 health_is unhealthy
+  wait_until 20 says_health "portal is not ready"
   docker unpause "$name-db"
-  wait_until 30 health_is healthy
+  wait_until 30 says_health "sign-in is not set up"
 
   docker stop "$name"
   [ "$(docker inspect --format '{{.State.ExitCode}}' "$name")" -eq 0 ]

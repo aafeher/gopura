@@ -381,6 +381,21 @@ unchanged() { [ "$(state)" = "$before" ] && run ! grep -E "docker (stop|compose 
   run ! grep -E "docker (stop|run --rm --name|compose up)" "$calls"
 }
 
+@test "a way back whose start has failed begins with a stop, because Docker does not wait for an unhealthy portal" {
+  release 1.1.0 "Second."
+  echo "--wait-timeout 600 --remove-orphans" >"$here/fail"
+  run update --yes
+  [ "$status" -eq 3 ]
+  [ "$(<"$top/data/update/state")" = restored ]
+  : >"$here/fail"
+  : >"$calls"
+  echo id >"$here/running"
+  run update --yes
+  echo "$output"
+  [ ! -e "$top/data/update/state" ]
+  [[ $(grep -oE "^docker (stop|compose up)" "$calls" | head -n 1) == "docker stop" ]]
+}
+
 @test "a full disk on the way back does not cut off the settings" {
   release 1.1.0 "Second."
   before=$(state)

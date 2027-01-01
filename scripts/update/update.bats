@@ -45,6 +45,9 @@ EOF
     base=previous publish 90.0.1
     git -C "$origin" rm -r --quiet .
     fill "$source"
+    # There the previous release has its own number. Otherwise its notes would count as news.
+    sed "s/^## \\[${previous#v}\\]/## [90.0.1]/" "$origin/CHANGELOG.md" >"$BATS_FILE_TMPDIR/part"
+    mv "$BATS_FILE_TMPDIR/part" "$origin/CHANGELOG.md"
   else
     fill "$source"
     publish 90.0.1

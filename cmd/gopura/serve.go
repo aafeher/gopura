@@ -91,14 +91,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	working, cancel := context.WithCancel(ctx)
 	var background sync.WaitGroup
 	background.Go(func() {
-		setUpSignIn(working, logger, "the sign-in engine is not ready, nobody can sign in.", func(ctx context.Context) error {
+		setUp(working, logger, s.health, func(ctx context.Context) error {
 			err := engine.EnsureRealm(ctx)
 			if err == nil {
 				logger.Info("the sign-in engine is ready")
 			}
 			return err
-		}, time.Second)
-		setUpSignIn(working, logger, "the first administrator could not be made.", func(ctx context.Context) error {
+		}, func(ctx context.Context) error {
 			return ensureAdministrator(ctx, cfg.Administrator, db, engine, logger)
 		}, time.Second)
 		// A newer portal may want other settings, and somebody may have changed them in the engine by hand.
@@ -116,6 +115,16 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	background.Go(wait)
 	return s.run(ctx)
+}
+
+// setUp makes the realm and the first administrator. Only then the portal is healthy: at the first start nobody else can
+// sign in.
+func setUp(ctx context.Context, logger *slog.Logger, health *api.Health, realm, administrator func(context.Context) error, pause time.Duration) {
+	setUpSignIn(ctx, logger, "the sign-in engine is not ready, nobody can sign in.", realm, pause)
+	setUpSignIn(ctx, logger, "the first administrator could not be made.", administrator, pause)
+	if ctx.Err() == nil {
+		health.SetUp()
+	}
 }
 
 // Short, because nobody can sign in until then.

@@ -52,6 +52,10 @@ func TestHealthFollowsThePortal(t *testing.T) {
 				t.Errorf("without a database: exit code = %d, output = %q, %q, want 1", code, stdout, stderr)
 			}
 			failure = nil
+			if code, stdout, stderr := runHealthAt(t, address); code != 1 || stdout != "" || !strings.Contains(stderr, "sign-in is not set up") {
+				t.Errorf("before the sign-in is set up: exit code = %d, output = %q, %q, want 1", code, stdout, stderr)
+			}
+			s.health.SetUp()
 			if code, stdout, stderr := runHealthAt(t, address); code != 0 || stdout != "ready\n" {
 				t.Errorf("exit code = %d, output = %q, %q, want 0", code, stdout, stderr)
 			}
