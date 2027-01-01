@@ -675,37 +675,38 @@ test("a failure offers another try", async ({ page, problems }) => {
   await expect(page.getByRole("alert")).toContainText("does not exist");
 });
 
+const views = {
+  list: "/people",
+  invited: `/people/${people[1]?.id ?? ""}`,
+  "not-sent": `/people/${people[4]?.id ?? ""}`,
+  form: "/people/invite",
+  active: `/people/${people[2]?.id ?? ""}`,
+  edit: `/people/${people[2]?.id ?? ""}/edit`,
+  manager: `/people/${people[2]?.id ?? ""}/edit`,
+  role: `/people/${people[2]?.id ?? ""}`,
+  deactivate: `/people/${people[2]?.id ?? ""}`,
+  left: `/people/${people[5]?.id ?? ""}`,
+  reactivate: `/people/${people[5]?.id ?? ""}`,
+};
+
 for (const language of ["en", "hu"] as const)
   for (const colorScheme of ["dark", "light"] as const)
-    test(`looks right: ${language}, ${colorScheme}`, async ({
-      page,
-      problems,
-    }) => {
-      problems.allow(/status of 422/);
-      await page.addInitScript((language) => {
-        localStorage.setItem("language", language);
-      }, language);
-      await page.emulateMedia({ colorScheme });
-      await pretend(page);
-      await page.route("**/api/v1/people", (route) =>
-        route.request().method() === "POST"
-          ? route.continue()
-          : route.fallback(),
-      );
-      const views = {
-        list: "/people",
-        invited: `/people/${people[1]?.id ?? ""}`,
-        "not-sent": `/people/${people[4]?.id ?? ""}`,
-        form: "/people/invite",
-        active: `/people/${people[2]?.id ?? ""}`,
-        edit: `/people/${people[2]?.id ?? ""}/edit`,
-        manager: `/people/${people[2]?.id ?? ""}/edit`,
-        role: `/people/${people[2]?.id ?? ""}`,
-        deactivate: `/people/${people[2]?.id ?? ""}`,
-        left: `/people/${people[5]?.id ?? ""}`,
-        reactivate: `/people/${people[5]?.id ?? ""}`,
-      };
-      for (const [name, path] of Object.entries(views)) {
+    for (const [name, path] of Object.entries(views))
+      test(`${name} looks right: ${language}, ${colorScheme}`, async ({
+        page,
+        problems,
+      }) => {
+        problems.allow(/status of 422/);
+        await page.addInitScript((language) => {
+          localStorage.setItem("language", language);
+        }, language);
+        await page.emulateMedia({ colorScheme });
+        await pretend(page);
+        await page.route("**/api/v1/people", (route) =>
+          route.request().method() === "POST"
+            ? route.continue()
+            : route.fallback(),
+        );
         await page.goto(path);
         await expect(page.locator("[data-title]").last()).toBeVisible();
         await expect(rows(page)).toHaveCount(3);
@@ -742,5 +743,4 @@ for (const language of ["en", "hu"] as const)
           const { violations } = await axe.analyze();
           expect(violations).toEqual([]);
         }
-      }
-    });
+      });

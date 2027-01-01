@@ -526,26 +526,26 @@ test("a list that cannot be loaded can be asked for again", async ({
   await expect(send(page)).toBeVisible();
 });
 
+const views = {
+  catalog: "/request",
+  form: `/request/${id(1)}`,
+  mistakes: `/request/${id(1)}`,
+  pending: `/request/${id(2)}`,
+  held: `/request/${id(3)}`,
+  access: "/access",
+};
+
 for (const language of ["en", "hu"]) {
   for (const colorScheme of ["dark", "light"] as const) {
-    test(`everything fits and is accessible: ${language}, ${colorScheme}`, async ({
-      page,
-    }) => {
-      test.setTimeout(90_000);
-      await page.emulateMedia({ colorScheme });
-      await page.addInitScript((tag) => {
-        localStorage.setItem("language", tag);
-      }, language);
-      await pretend(page);
-      const views = {
-        catalog: "/request",
-        form: `/request/${id(1)}`,
-        mistakes: `/request/${id(1)}`,
-        pending: `/request/${id(2)}`,
-        held: `/request/${id(3)}`,
-        access: "/access",
-      };
-      for (const [name, path] of Object.entries(views)) {
+    for (const [name, path] of Object.entries(views))
+      test(`${name} fits and is accessible: ${language}, ${colorScheme}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.addInitScript((tag) => {
+          localStorage.setItem("language", tag);
+        }, language);
+        await pretend(page);
         await page.goto(path);
         await expect(title(page)).toBeVisible();
         await expect(page.locator("main li")).toHaveCount(
@@ -573,7 +573,6 @@ for (const language of ["en", "hu"]) {
           const { violations } = await new AxeBuilder({ page }).analyze();
           expect(violations).toEqual([]);
         }
-      }
-    });
+      });
   }
 }
