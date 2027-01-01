@@ -9,7 +9,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 | Stolen password                             | Passkey or second factor, brute force protection. No password that a person chose ever reaches the portal        |
 | Stolen session cookie                       | `__Host-` cookie, `HttpOnly`, short lifetime, new session at every sign-in, fresh sign-in for critical decisions |
 | Approving one's own access                  | [Data rules](data-model.md#rules-the-code-must-keep) 1–3, enforced in the domain code and tested                 |
-| Somebody grants access directly in Keycloak | Admin console closed from outside, daily drift check, admin events in the log                                    |
+| Somebody grants access directly in Keycloak | Admin console closed from outside, [daily drift check](data-model.md#control) that tells every administrator     |
 | Administrator covers tracks                 | Insert-only table, hash chain, signed checkpoints sent to the log stream                                         |
 | Stolen backup or database copy              | Secrets encrypted with a key that is not in the database, encrypted backups                                      |
 | Cross-site scripting or request forgery     | Strict content security policy, no HTML from data, origin check on every change                                  |

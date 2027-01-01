@@ -279,6 +279,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/differences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the access that people really have differs from what is approved */
+        get: operations["list-differences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/differences/{id}/correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give the person what is approved, or take away what is not. If that does not help, the next check finds it again. */
+        post: operations["correct-difference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/log-entries": {
         parameters: {
             query?: never;
@@ -874,12 +908,12 @@ export interface components {
              */
             at?: string;
             /** @enum {string} */
-            check: "database" | "jobs" | "log" | "sign_in" | "mail" | "certificate" | "entrance" | "backup";
+            check: "database" | "jobs" | "log" | "drift" | "sign_in" | "mail" | "certificate" | "entrance" | "backup";
             /**
              * @description The check and what it has found
              * @enum {string}
              */
-            code: "backup.failed" | "backup.never" | "backup.ok" | "backup.old" | "certificate.ended" | "certificate.ends_soon" | "certificate.failed" | "certificate.not_yet" | "certificate.ok" | "certificate.other_host" | "database.failed" | "database.ok" | "entrance.failed" | "entrance.ok" | "jobs.failing" | "jobs.given_up" | "jobs.ok" | "log.broken" | "log.late" | "log.never" | "log.ok" | "mail.failed" | "mail.none" | "mail.ok" | "sign_in.failed" | "sign_in.ok";
+            code: "backup.failed" | "backup.never" | "backup.ok" | "backup.old" | "certificate.ended" | "certificate.ends_soon" | "certificate.failed" | "certificate.not_yet" | "certificate.ok" | "certificate.other_host" | "database.failed" | "database.ok" | "drift.found" | "drift.late" | "drift.never" | "drift.ok" | "entrance.failed" | "entrance.ok" | "jobs.failing" | "jobs.given_up" | "jobs.ok" | "log.broken" | "log.late" | "log.never" | "log.ok" | "mail.failed" | "mail.none" | "mail.ok" | "sign_in.failed" | "sign_in.ok";
             /** Format: int64 */
             count?: number;
             /** @enum {string} */
@@ -937,6 +971,31 @@ export interface components {
             /** Format: date */
             lastDay: string;
         };
+        Difference: {
+            /** @description The user name in the sign-in engine */
+            account: string;
+            application: components["schemas"]["Named"];
+            id: string;
+            /**
+             * @description Extra is a role that nobody has approved. Missing is one that is approved, and that the person does not have.
+             * @enum {string}
+             */
+            kind: "extra" | "missing";
+            /** @description Missing if the portal does not know the account */
+            person?: components["schemas"]["PersonName"];
+            /** @description Missing if the portal does not know the role */
+            role?: components["schemas"]["Named"];
+            roleKey: string;
+            /**
+             * Format: date-time
+             * @description When a check found it first
+             */
+            since: string;
+        };
+        DifferenceList: {
+            /** @description The oldest first */
+            differences: components["schemas"]["Difference"][];
+        };
         ExcludedBy: {
             /** @description Why nobody may have both, as an administrator has written it */
             reason: string;
@@ -984,11 +1043,11 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "deputy" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.confirmed" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -1002,7 +1061,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.confirmed" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -3327,6 +3386,163 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-differences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DifferenceList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "correct-difference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

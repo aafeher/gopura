@@ -4,6 +4,11 @@
     "subject": "{person} hozzáférést igényel: {application}",
     "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. {instead} helyetteseként te is dönthetsz róla. Az indoklást a Gopurában olvashatod."
   },
+  "drift": {
+    "button": "Eltérések megnyitása",
+    "subject": "Van hozzáférés, amely eltér a jóváhagyottól",
+    "text": "A napi ellenőrzés összevetette a jóváhagyott hozzáféréseket a ténylegesekkel. Nyitott eltérések száma: {count}. Kérjük, nézd meg őket, és döntsd el, mi legyen velük."
+  },
   "passed_on": {
     "button": "Igénylés megnyitása",
     "subject": "Még senki nem döntött: {person}, {application}",

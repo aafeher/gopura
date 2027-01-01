@@ -75,7 +75,7 @@ Operators see exactly what runs, and an update is a verified tag.
 ### D-15 Drift is reported, not repaired
 
 Automatic removal could lock people out because of a mistake in our own data.
-**Consequence:** a person decides. Automatic repair may come later, per role, off by default.
+**Consequence:** a person decides, difference by difference, on the page "Status". Automatic repair may come later, per role, off by default.
 
 ### D-16 The log is kept forever by default
 

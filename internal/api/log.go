@@ -30,7 +30,7 @@ func NewLog(db *store.Store, zone *time.Location) *Log { return &Log{store: db, 
 type LogEntry struct {
 	ID          string      `json:"id" doc:"Its number. A later entry has a higher one."`
 	At          time.Time   `json:"at"`
-	Action      string      `json:"action" enum:"access.confirmed,access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.review_begun,application.review_closed,application.secret_renewed,application.secret_shown,person.changed,person.deputy_chosen,person.deputy_ended,person.invited,person.invited_again,person.last_day_changed,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.passed_on,request.rejected,request.step_approved,role.added,role.changed,role.exclusion_added,role.exclusion_ended"`
+	Action      string      `json:"action" enum:"access.confirmed,access.drift_corrected,access.drift_found,access.drift_gone,access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.review_begun,application.review_closed,application.secret_renewed,application.secret_shown,person.changed,person.deputy_chosen,person.deputy_ended,person.invited,person.invited_again,person.last_day_changed,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.passed_on,request.rejected,request.step_approved,role.added,role.changed,role.exclusion_added,role.exclusion_ended"`
 	Actor       *PersonName `json:"actor,omitempty" doc:"Who did it. Missing if it was the portal itself."`
 	Person      *PersonName `json:"person,omitempty" doc:"Whom it is about"`
 	Application *Named      `json:"application,omitempty"`
@@ -45,7 +45,7 @@ type LogPage struct {
 
 // LogChange is exported for the same reason.
 type LogChange struct {
-	Field  string   `json:"field" enum:"approver,approverKind,deputy,fields,firstDay,key,lastDay,manager,maxDays,otherRole,owner,pkce,portalRole,reason,redirectUris,requestable,reviewMonths,signatureAlgorithm,status,step,url"`
+	Field  string   `json:"field" enum:"approver,approverKind,deputy,difference,fields,firstDay,key,lastDay,manager,maxDays,otherRole,owner,pkce,portalRole,reason,redirectUris,requestable,reviewMonths,signatureAlgorithm,status,step,url"`
 	Before []string `json:"before,omitzero" nullable:"false" doc:"Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application."`
 	After  []string `json:"after,omitzero" nullable:"false" doc:"The same for afterwards"`
 }
@@ -178,7 +178,7 @@ func logEntryOf(entry store.LogEntry) LogEntry {
 
 // Under these names the fields of the log appear in the API. Those without a name are elsewhere in the answer.
 var logFields = map[string]string{
-	"approver_id": "approver", "approver_kind": "approverKind", "deputy_id": "deputy", "due_on": "lastDay", "ends_on": "lastDay", "fields": "fields", "key": "key", "manager_id": "manager", "max_days": "maxDays",
+	"approver_id": "approver", "approver_kind": "approverKind", "deputy_id": "deputy", "difference": "difference", "due_on": "lastDay", "ends_on": "lastDay", "fields": "fields", "key": "key", "manager_id": "manager", "max_days": "maxDays",
 	"other_role_id": "otherRole", "owner_id": "owner", "pkce": "pkce", "reason": "reason", "redirect_uris": "redirectUris", "requestable": "requestable", "review_months": "reviewMonths", "role": "portalRole",
 	"signature_algorithm": "signatureAlgorithm", "status": "status", "step": "step", "url": "url", "valid_from": "firstDay", "valid_until": "lastDay",
 	"application_id": "", "in_place_of": "", "person_id": "", "request_id": "", "review_id": "", "role_id": "", "subject_id": "",

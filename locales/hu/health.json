@@ -9,6 +9,24 @@
       "fix": "Nézd meg, fut-e: docker compose ps --all postgres migrate. Aztán olvasd el a naplóját: docker compose logs postgres migrate"
     }
   },
+  "drift": {
+    "found": {
+      "fix": "Nézd meg az eltéréseket a portál Állapot oldalán. Ott dönti el egy adminisztrátor, mi legyen velük.",
+      "text": "A jóváhagyottól eltérő hozzáférések száma: {count}"
+    },
+    "late": {
+      "fix": "Előbb javítsd ki, amit az oldal még jelez. Az okot a portál naplója írja meg: docker compose logs gopura",
+      "text": "A hozzáféréseket naponta össze kell hasonlítani, de az utolsó sikeres ellenőrzés túl régi: {date}"
+    },
+    "never": {
+      "fix": "Várj néhány percet. Ha a portál közben megszakadt, fél óráig is tarthat. Ha utána sem változik semmi, olvasd el a naplóját: docker compose logs gopura",
+      "text": "A portál még nem hasonlította össze a jóváhagyott hozzáféréseket a ténylegesekkel. Ezt az indulása után rögtön, majd naponta megteszi."
+    },
+    "ok": {
+      "text": "Mindenkinek pontosan a jóváhagyott hozzáférése van meg. Ellenőrizve: {date}"
+    },
+    "title": "Jóváhagyott és tényleges hozzáférés"
+  },
   "jobs": {
     "title": "Háttérmunka",
     "ok": {

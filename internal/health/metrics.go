@@ -73,6 +73,15 @@ func write(results []Result, version string) string {
 				}
 				_, _ = fmt.Fprintf(&text, "gopura_jobs_given_up %d\n", givenUp)
 			}
+		case result.Check == "drift":
+			if result.Code == "ok" || result.Code == "found" {
+				metric("gopura_access_differences", "Roles that people have without an approval, or do not have although they are approved.")
+				open := int64(0)
+				if result.Count != nil {
+					open = *result.Count
+				}
+				_, _ = fmt.Fprintf(&text, "gopura_access_differences %d\n", open)
+			}
 		case result.At == nil:
 		case result.Check == "log":
 			metric("gopura_log_checked_timestamp_seconds", "When the portal last checked the log of what happened.")

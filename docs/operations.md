@@ -400,15 +400,16 @@ services:
 
 Prometheus then finds the metrics at `http://gopura:8081/metrics`. The other services of Gopura reach that address too, and visitors do not: the proxy never leads there.
 
-| Metric                                     | Meaning                                                                                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `gopura_problem{check="…"}`                | 1 if this check of `gopura doctor` finds a problem: `database`, `jobs`, `log`, `sign_in`, `certificate`, `entrance`, `backup` |
-| `gopura_jobs_failing`                      | Work that has failed five times or more, for more than ten minutes                                                            |
-| `gopura_jobs_given_up`                     | Work of the last days that is not tried any more, such as an e-mail that was not sent. Missing while work fails.              |
-| `gopura_log_checked_timestamp_seconds`     | When the portal last checked the log                                                                                          |
-| `gopura_certificate_end_timestamp_seconds` | When the certificate ends                                                                                                     |
-| `gopura_backup_timestamp_seconds`          | When the last backup was made                                                                                                 |
-| `gopura_info{version="…"}`                 | Always 1                                                                                                                      |
+| Metric                                     | Meaning                                                                                                                                |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `gopura_problem{check="…"}`                | 1 if this check of `gopura doctor` finds a problem: `database`, `jobs`, `log`, `drift`, `sign_in`, `certificate`, `entrance`, `backup` |
+| `gopura_jobs_failing`                      | Work that has failed five times or more, for more than ten minutes                                                                     |
+| `gopura_jobs_given_up`                     | Work of the last days that is not tried any more, such as an e-mail that was not sent. Missing while work fails.                       |
+| `gopura_log_checked_timestamp_seconds`     | When the portal last checked the log                                                                                                   |
+| `gopura_access_differences`                | How much access differs from what is approved. Missing if it was not compared lately.                                                  |
+| `gopura_certificate_end_timestamp_seconds` | When the certificate ends                                                                                                              |
+| `gopura_backup_timestamp_seconds`          | When the last backup was made                                                                                                          |
+| `gopura_info{version="…"}`                 | Always 1                                                                                                                               |
 
 The values are up to a minute old. What is not known is missing. A check that takes longer than five seconds counts as a problem here, while the doctor waits for ten. The mail server has no metric: an e-mail that cannot be sent is work that fails, and after about three days work that was given up.
 

@@ -28,6 +28,8 @@ type Engine interface {
 	SetUpApplication(ctx context.Context, application keycloak.Application) (client string, groups map[string]string, err error)
 	JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
 	LeaveRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error
+	Held(ctx context.Context, expected, applications []string) (held []keycloak.Held, accounts int, err error)
+	TakeRole(ctx context.Context, userID, applicationID string, role keycloak.Role, known bool) error
 }
 
 // People is what the jobs need from the database.
@@ -61,6 +63,13 @@ type Reminders interface {
 	AdvanceReviews(ctx context.Context, today, now time.Time) error
 }
 
+// Drift is what the jobs need from the database to compare what is approved with what is real.
+type Drift interface {
+	DriftScope(ctx context.Context) (accounts, applications []string, err error)
+	NoteDrift(ctx context.Context, held []store.Held, accounts int, applications []string, started, now time.Time) error
+	DriftToTake(ctx context.Context, id string) (store.DriftToTake, error)
+}
+
 // Log is what the jobs need from the database to sign the log.
 type Log interface {
 	CheckLog(ctx context.Context, checkpoint func(audit.Checkpoint) error, see func(audit.End) error) (audit.End, error)
@@ -71,6 +80,7 @@ type Log interface {
 type Notices interface {
 	Notice(ctx context.Context, job store.NoticeJob, today time.Time) (notice store.Notice, needed bool, err error)
 	ReviewNotice(ctx context.Context, job store.ReviewNoticeJob, today time.Time) (notice store.ReviewNotice, needed bool, err error)
+	DriftNotice(ctx context.Context, job store.DriftNoticeJob) (notice store.DriftNotice, needed bool, err error)
 }
 
 // Mail sends a message.
@@ -90,6 +100,9 @@ func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Eng
 	river.AddWorker(workers, &reviewNoticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
 	river.AddWorker(workers, &reminderWorker{logger: logger, reminders: db, zone: zone})
+	river.AddWorker(workers, &driftCheckWorker{logger: logger, drift: db, engine: engine})
+	river.AddWorker(workers, &driftWorker{logger: logger, drift: db, engine: engine})
+	river.AddWorker(workers, &driftNoticeWorker{logger: logger, notices: db, mail: sender})
 	river.AddWorker(workers, &checkpointWorker{logger: logger, log: db, signer: signer})
 	return db.Work(ctx, logger, workers)
 }

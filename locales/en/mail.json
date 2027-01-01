@@ -4,6 +4,11 @@
     "subject": "{person} requests access to {application}",
     "text": "{person} requests the role {role} in {application}, until {date}. You are the deputy of {instead}, so you can decide about it. The reason is in Gopura."
   },
+  "drift": {
+    "button": "See the differences",
+    "subject": "Access differs from what is approved",
+    "text": "The daily check has compared what is approved with the access that people really have. Differences that are open: {count}. Please look at them and decide what should happen."
+  },
   "passed_on": {
     "button": "Open the request",
     "subject": "Nobody has decided yet: {person}, {application}",

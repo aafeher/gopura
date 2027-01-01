@@ -50,6 +50,8 @@ const (
 	oldestBackup       = 2 * 24 * time.Hour
 	// The log is checked every hour, and that can take a while.
 	oldestLogCheck = 2 * time.Hour
+	// What is approved is compared with what is real every day.
+	oldestDriftCheck = 2 * 24 * time.Hour
 	// Clocks differ a little.
 	clockError = time.Hour
 )
@@ -111,7 +113,7 @@ func (c *Checker) database(ctx context.Context) []Result {
 	if err != nil {
 		return []Result{{Check: "database", Code: "failed", State: Problem, Err: err}}
 	}
-	return []Result{{Check: "database", Code: "ok", State: OK}, jobs(queue), logOf(queue, c.Now())}
+	return []Result{{Check: "database", Code: "ok", State: OK}, jobs(queue), logOf(queue, c.Now()), drift(queue, c.Now())}
 }
 
 func jobs(queue store.Queue) Result {
@@ -134,6 +136,20 @@ func logOf(queue store.Queue, now time.Time) Result {
 		return Result{Check: "log", Code: "late", State: Problem, At: &check.At}
 	default:
 		return Result{Check: "log", Code: "ok", State: OK, At: &check.At}
+	}
+}
+
+// drift says whether everybody has what is approved, and nothing else. Right after the first start nobody knows it yet.
+func drift(queue store.Queue, now time.Time) Result {
+	switch at := queue.DriftCheck; {
+	case at == nil:
+		return Result{Check: "drift", Code: "never", State: Warning}
+	case now.Sub(*at) > oldestDriftCheck:
+		return Result{Check: "drift", Code: "late", State: Problem, At: at}
+	case queue.Drift > 0:
+		return Result{Check: "drift", Code: "found", State: Warning, At: at, Count: &queue.Drift}
+	default:
+		return Result{Check: "drift", Code: "ok", State: OK, At: at}
 	}
 }
 

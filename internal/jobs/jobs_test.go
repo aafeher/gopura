@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -35,6 +36,9 @@ type fakeEngine struct {
 	// Set up so far.
 	applications []keycloak.Application
 	joined, left []string
+	taken        []string
+	held         []keycloak.Held
+	heldFails    error
 }
 
 func (f *fakeEngine) JoinRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error {
@@ -43,6 +47,14 @@ func (f *fakeEngine) JoinRole(ctx context.Context, userID, applicationKey string
 
 func (f *fakeEngine) LeaveRole(ctx context.Context, userID, applicationKey string, role keycloak.Role) error {
 	return f.move(ctx, &f.left, userID+" "+applicationKey+" "+role.ID+" "+role.Key)
+}
+
+func (f *fakeEngine) Held(_ context.Context, expected, applications []string) ([]keycloak.Held, int, error) {
+	return f.held, len(expected) + len(applications), f.heldFails
+}
+
+func (f *fakeEngine) TakeRole(ctx context.Context, userID, applicationID string, role keycloak.Role, known bool) error {
+	return f.move(ctx, &f.taken, fmt.Sprint(userID, " ", applicationID, " ", role.Key, " ", role.ID, " ", known))
 }
 
 func (f *fakeEngine) move(ctx context.Context, moves *[]string, who string) error {

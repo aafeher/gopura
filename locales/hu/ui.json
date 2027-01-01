@@ -283,6 +283,28 @@
     "done": "Kimásolva",
     "failed": "Nem sikerült. Jelöld ki a szöveget, és másold ki kézzel."
   },
+  "drift": {
+    "description": "Magától semmi sem változik. Egyenként te döntesz róluk.",
+    "done": "Továbbítva. A következő ellenőrzés megmutatja, segített-e.",
+    "extra": "Megvan ez a szerepköre, pedig senki sem hagyta jóvá",
+    "give": {
+      "action": "Megadás újra",
+      "description": "A hozzáférés jóvá van hagyva ehhez: {application}. A portál még egyszer továbbítja.",
+      "one": "Megadás újra: {role} ({application}), {name}",
+      "title": "Újra megadod ezt a szerepkört: {role}, {name}?"
+    },
+    "gone": "Ez már rendeződött.",
+    "missing": "Nincs meg ez a szerepköre, pedig jóvá van hagyva",
+    "since": "Észlelve: {time}",
+    "take": {
+      "action": "Elvétel",
+      "description": "Megszűnik {name} jóvá nem hagyott hozzáférése ehhez: {application}. Ha szüksége van rá, igényelheti.",
+      "one": "Elvétel: {role} ({application}), {name}",
+      "title": "Elveszed ezt a szerepkört: {role}, {name}?"
+    },
+    "title": "Eltérő hozzáférések",
+    "unknownAccount": "Ismeretlen fiók"
+  },
   "home": {
     "allWaiting": {
       "one": "Mind megjelenítése ({count})",
@@ -310,6 +332,9 @@
       "applicationRetired": "Alkalmazás kivezetve",
       "deputyChosen": "Helyettes megadva",
       "deputyEnded": "Helyettes megszüntetve",
+      "driftCorrected": "Eltérés a hozzáférésben javítva",
+      "driftFound": "Eltérés a hozzáférésben",
+      "driftGone": "Eltérés a hozzáférésben megszűnt",
       "exclusionAdded": "Egymást kizáró szerepkörök megadva",
       "exclusionEnded": "Szerepkörök együtt engedélyezve",
       "lastDayChanged": "Utolsó nap módosítva",
@@ -345,6 +370,7 @@
     "field": {
       "approver": "Aki dönt",
       "deputy": "Helyettes",
+      "difference": "Eltérés",
       "fields": "Módosult",
       "manager": "Vezető",
       "maxDays": "Időtartam",
@@ -384,7 +410,9 @@
       "description": "Leírás",
       "expired": "Lejárt az utolsó napja",
       "extended": "Meghosszabbították",
+      "extra": "Jóvá nem hagyott hozzáférés",
       "left": "A felhasználó távozott",
+      "missing": "Hiányzó jóváhagyott hozzáférés",
       "name": "Név",
       "no": "Nem",
       "noLimit": "Nincs korlát",

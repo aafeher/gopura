@@ -8,6 +8,9 @@ export function actionText(action: Entry["action"]): string {
     "access.ended": t("log.action.accessEnded"),
     "access.granted": t("log.action.accessGranted"),
     "access.confirmed": t("log.action.accessConfirmed"),
+    "access.drift_corrected": t("log.action.driftCorrected"),
+    "access.drift_found": t("log.action.driftFound"),
+    "access.drift_gone": t("log.action.driftGone"),
     "application.added": t("log.action.applicationAdded"),
     "application.changed": t("log.action.applicationChanged"),
     "application.reinstated": t("log.action.applicationReinstated"),
@@ -55,6 +58,7 @@ export function fieldText(field: Change["field"]): string {
     approver: t("log.field.approver"),
     approverKind: t("applications.roles.approver"),
     deputy: t("log.field.deputy"),
+    difference: t("log.field.difference"),
     fields: t("log.field.fields"),
     firstDay: t("settings.deputy.firstDay"),
     key: t("applications.form.key"),
@@ -93,6 +97,10 @@ export function valueText(
       manager: t("applications.roles.byManager"),
       application_owner: t("applications.roles.byOwner"),
       person: t("applications.roles.byPerson"),
+    },
+    difference: {
+      extra: t("log.value.extra"),
+      missing: t("log.value.missing"),
     },
     fields: {
       name: t("log.value.name"),
