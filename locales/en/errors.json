@@ -58,5 +58,8 @@
   },
   "sign_in": {
     "unavailable": "The service for signing in does not answer. Try again in a few minutes."
+  },
+  "task": {
+    "closed": "Nobody has to do this any more: somebody else was faster, or the access has changed. Look at the list again."
   }
 }

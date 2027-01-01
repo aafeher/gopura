@@ -10,6 +10,8 @@ defineProps<{
   name: string;
   /** What is wrong with it. */
   error: string | undefined;
+  /** The application never gets it: somebody reads it in a task. */
+  manual: boolean;
 }>();
 const key = defineModel<string>({ required: true });
 </script>
@@ -18,7 +20,13 @@ const key = defineModel<string>({ required: true });
   <UFormField
     :name="name"
     :label="t('applications.form.key')"
-    :help="t('applications.roles.keyHelp')"
+    :help="
+      t(
+        manual
+          ? 'applications.roles.keyHelpManual'
+          : 'applications.roles.keyHelp',
+      )
+    "
     :error="error"
     class="rail:col-span-2"
   >

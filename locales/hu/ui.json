@@ -45,19 +45,23 @@
     "access": {
       "end": "Kivezetés",
       "endDescription": "Senki nem tud többé bejelentkezni. Aki már be van jelentkezve, egy ideig még bent maradhat. Semmi nem törlődik, és később visszavonhatod.",
+      "endDescriptionManual": "Senki nem igényelhet hozzá többé hozzáférést. Akinek van, annál megmarad, amíg le nem jár, és ezt vissza is vonhatod.",
       "endTitle": "Kivezeted ezt: {name}?",
       "give": "Visszaállítás",
       "giveDescription": "Akinek van hozzáférése, ismét be tud jelentkezni, mint korábban.",
+      "giveDescriptionManual": "Újra lehet hozzá hozzáférést igényelni.",
       "giveTitle": "Visszaállítod ezt: {name}?",
       "has": "Ha erre az alkalmazásra már senkinek nincs szüksége, vezesd ki. Ezt később visszavonhatod.",
       "hasNot": "Ebbe az alkalmazásba senki nem tud bejelentkezni. A beállításai és a szerepkörei megmaradnak.",
+      "hasNotManual": "Ehhez az alkalmazáshoz senki nem igényelhet hozzáférést. A beállításai és a szerepkörei megmaradnak.",
       "title": "Kivezetés"
     },
     "add": {
       "action": "Alkalmazás felvétele",
-      "description": "Olyan alkalmazásokhoz, amelyek OpenID Connecttel léptetik be a felhasználókat. Utána megmutatjuk, mit állíts be a másik oldalon.",
+      "description": "Amint egy alkalmazás itt van, hozzáférést lehet hozzá igényelni. Ha OpenID Connecttel lépteti be az embereket, utána látod, mit kell a másik oldalon beállítani.",
       "failed": "{name} felvétele nem sikerült",
       "keyHelp": "Ezzel azonosítja magát az alkalmazás, ez lesz a kliensazonosítója (client ID). Kisbetű, szám és kötőjel lehet benne. Később nem módosítható.",
+      "keyHelpManual": "Az alkalmazás rövid neve a portálon. Kisbetűk, számjegyek és kötőjelek. Később nem módosítható.",
       "keyInvalid": "Legalább két karakter legyen: ékezet nélküli kisbetűk és számok, közöttük egy-egy kötőjel is lehet.",
       "title": "Új alkalmazás"
     },
@@ -81,6 +85,13 @@
       "scopes": "Hatókörök (scope)",
       "secret": "Klienstitok (client secret)",
       "title": "Mit állíts be az alkalmazásban"
+    },
+    "connection": {
+      "help": "Kézzel azt jelenti: jóváhagyás után és a hozzáférés végén az alkalmazás felelőse feladatot kap. Ez később nem módosítható.",
+      "manual": "Valaki kézzel állítja be",
+      "manualNow": "A hozzáféréseket valaki kézzel állítja be az alkalmazásban. Amikor egy kezdődik vagy véget ér, a felelős feladatot kap, ha pedig nincs felelős, az adminisztrátorok.",
+      "oidc": "Az alkalmazás OpenID Connecttel lépteti be az embereket",
+      "title": "Hogyan jutnak hozzáféréshez"
     },
     "edit": {
       "action": "Szerkesztés",
@@ -167,6 +178,7 @@
       "failed": "{name} szerepkör mentése nem sikerült",
       "fixedKey": "A kulcsa nem módosítható: {key}",
       "keyHelp": "Ezt kapja meg az alkalmazás bejelentkezéskor, ezért ismernie kell. A kis- és nagybetű számít. Később nem módosítható.",
+      "keyHelpManual": "Ahogy az alkalmazás nevezi. A kis- és nagybetű számít. Később nem módosítható.",
       "keyInvalid": "Ékezet nélküli betűk és számok legyenek benne, közöttük egy-egy pont, kötőjel vagy aláhúzás is lehet. Minden szerepkörnek saját kulcs kell.",
       "later": "Az igénylésekről kezdetben annak a vezetője dönt, aki a szerepkört kapná. Ezt később szerepkörönként módosíthatod.",
       "managerDecides": "Az igénylésekről annak a vezetője dönt, aki a szerepkört kapná",
@@ -325,7 +337,9 @@
     "action": {
       "accessConfirmed": "Hozzáférés megerősítve egy felülvizsgálatban",
       "accessEnded": "Hozzáférés megszűnt",
+      "accessGiven": "Hozzáférés kézzel beállítva",
       "accessGranted": "Hozzáférés megadva",
+      "accessTaken": "Hozzáférés kézzel elvéve",
       "applicationAdded": "Alkalmazás felvéve",
       "applicationChanged": "Alkalmazás módosítva",
       "applicationReinstated": "Alkalmazás visszaállítva",
@@ -686,6 +700,7 @@
     "goHome": "Ugrás a kezdőlapra",
     "goRequest": "Ugrás az igényléshez",
     "goReviews": "Ugrás a felülvizsgálatokhoz",
+    "goTasks": "Ugrás a feladatokhoz",
     "show": "Billentyűparancsok megjelenítése",
     "singleKeysOff": "A Ctrl és ⌘ nélküli billentyűparancsok ki vannak kapcsolva a beállításokban.",
     "then": "majd",
@@ -712,6 +727,28 @@
       "title": "Nem sikerült megnyitni a portált"
     },
     "loading": "A portál betöltése"
+  },
+  "tasks": {
+    "gone": "Ez a feladat már nincs a listában: elkészült, vagy megváltozott a hozzáférés.",
+    "title": "Feladatok",
+    "description": "Ezekben az alkalmazásokban a portál nem tudja maga beállítani a hozzáféréseket. Végezd el ott, aztán jelezd itt, hogy kész.",
+    "empty": "Nincs kézi teendő.",
+    "give": "Add meg ezt a szerepkört: {role}",
+    "take": "Vedd el ezt a szerepkört: {role}",
+    "open": "Megnyitás: {application}",
+    "since": "Mióta: {time}",
+    "action": "Kész",
+    "giveOne": "Kész: {name} megkapta, {role} ({application})",
+    "takeOne": "Kész: {name} már nem rendelkezik vele, {role} ({application})",
+    "giveTitle": "{name} megkapta már ezt a szerepkört: {role}?",
+    "takeTitle": "{name} már nem rendelkezik ezzel a szerepkörrel: {role}?",
+    "question": "Csak akkor erősítsd meg, ha az alkalmazásban is kész: {application}. A napló megőrzi hozzá a nevedet.",
+    "confirm": "Igen, kész",
+    "done": "Késznek jelölve.",
+    "waiting": {
+      "one": "{count} feladat vár rád",
+      "other": "{count} feladat vár rád"
+    }
   },
   "unsaved": {
     "description": "Még nincs elmentve, és ha továbblépsz, elvész.",

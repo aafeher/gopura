@@ -173,7 +173,7 @@ func (s *Store) beginReview(ctx context.Context, tx pgx.Tx, applicationID string
 		return ErrNoApplication
 	case err != nil:
 		return err
-	case application.Status != ApplicationActive:
+	case application.Status != ApplicationActive && application.Connection != ConnectionManual:
 		return ErrNothingToReview
 	case actorID == nil && (application.NextReviewOn == nil || application.NextReviewOn.After(today)):
 		return nil // Somebody has just changed the schedule.

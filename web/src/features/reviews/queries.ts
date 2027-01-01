@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
 
 import { api, contentOf, done } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import { tasksKey } from "../tasks/queries";
 
 type Schemas = components["schemas"];
 export type Review = Schemas["ReviewSummary"];
@@ -46,6 +47,8 @@ export function useDecide(id: string, assignmentId: string) {
     // After a failure the page reads the review again: somebody else may have been faster.
     onSettled: () => {
       void cache.invalidateQueries({ key: reviewsKey });
+      // What has ended can be a task for somebody.
+      void cache.invalidateQueries({ key: tasksKey });
     },
   });
 }

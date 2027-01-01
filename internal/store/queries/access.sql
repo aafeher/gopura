@@ -123,8 +123,8 @@ insert into assignment (person_id, role_id, request_id, valid_from, valid_until)
 values (@person_id, @role_id, @request_id, @now, @valid_until)
 returning id;
 
--- name: AddWorkItem :exec
-insert into work_item (assignment_id, kind, created_at) values (@assignment_id, @kind, @now);
+-- name: AddWorkItem :one
+insert into work_item (assignment_id, kind, created_at) values (@assignment_id, @kind, @now) returning id;
 
 -- name: FinishWorkItems :exec
 update work_item set status = 'done', done_at = @now::timestamptz where id = any(@ids::uuid[]) and status = 'open';
@@ -144,10 +144,10 @@ where id in (select g.id from assignment g where g.ended_at is null and g.person
 returning id, role_id;
 
 -- name: AssignmentsOf :many
--- What somebody has now. It is ready if the sign-in engine knows it. After an extension it does already, because it was
+-- What somebody has now. It is ready if nobody has to set it up by hand any more, or if the sign-in engine knows it. After an extension it does already, because it was
 -- told about the assignment before, and not that the role has ended.
 select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
-  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
+  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status, a.connection,
   r.requestable, r.max_days, exists (
     select from access_request q where q.role_id = r.id and q.subject_id = g.person_id and q.status = 'pending'
   )::boolean as pending,
@@ -155,13 +155,16 @@ select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
     select from role_exclusion x join assignment h on h.person_id = g.person_id and h.ended_at is null
     where x.ended_at is null and x.role_a_id = least(r.id, h.role_id) and x.role_b_id = greatest(r.id, h.role_id)
   )::boolean as excluded,
-  exists (
+  case when a.connection = 'manual' then not exists (
+    select from work_item w join assignment e on e.id = w.assignment_id
+    where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'manual_add' and w.status = 'open'
+  ) else exists (
     select from work_item w join assignment e on e.id = w.assignment_id
     where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'keycloak_add' and w.status = 'done' and (e.id = g.id or not exists (
       select from work_item gone join assignment o on o.id = gone.assignment_id
       where o.person_id = g.person_id and o.role_id = g.role_id and gone.kind = 'keycloak_remove' and gone.done_at >= w.done_at
     ))
-  )::boolean as ready
+  ) end::boolean as ready
 from assignment g join role r on r.id = g.role_id join application a on a.id = r.application_id
 where g.person_id = @person_id and g.ended_at is null
 order by a.key, r.id;

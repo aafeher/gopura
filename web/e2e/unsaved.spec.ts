@@ -30,6 +30,7 @@ const wiki: components["schemas"]["ApplicationDetails"] = {
   name: { en: "Wiki" },
   description: {},
   url: "https://wiki.test/",
+  connection: "oidc",
   redirectUris: ["https://wiki.test/callback"],
   pkce: true,
   signatureAlgorithm: "ES256",

@@ -381,11 +381,12 @@ func (q *Queries) Reviews(ctx context.Context, arg ReviewsParams) ([]ReviewsRow,
 
 const reviewsToBegin = `-- name: ReviewsToBegin :many
 select a.id from application a
-where a.next_review_on <= $1::date and a.status = 'active'
+where a.next_review_on <= $1::date and (a.status = 'active' or a.connection = 'manual')
   and not exists (select from review v where v.application_id = a.id and v.closed_at is null)
 order by a.id
 `
 
+// Nobody gets into a retired application, unless people set the access up there.
 func (q *Queries) ReviewsToBegin(ctx context.Context, today time.Time) ([]string, error) {
 	rows, err := q.db.Query(ctx, reviewsToBegin, today)
 	if err != nil {

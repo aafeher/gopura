@@ -70,12 +70,13 @@ func (Texts) Schema(huma.Registry) *huma.Schema {
 
 // Application is exported because its name becomes the name of the type in the client.
 type Application struct {
-	ID     string `json:"id"`
-	Key    string `json:"key" doc:"The name with which the application introduces itself, its client ID"`
-	Name   Texts  `json:"name"`
-	URL    string `json:"url" doc:"Where people open it"`
-	Status string `json:"status" enum:"active,retired" doc:"Nobody can sign in to a retired one"`
-	Ready  bool   `json:"ready" doc:"False until everything is set up in the background, after every change, usually for a second"`
+	ID         string `json:"id"`
+	Key        string `json:"key" doc:"The name with which the application introduces itself, its client ID"`
+	Name       Texts  `json:"name"`
+	URL        string `json:"url" doc:"Where people open it"`
+	Connection string `json:"connection" enum:"oidc,manual" doc:"How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it."`
+	Status     string `json:"status" enum:"active,retired" doc:"Nobody can get access to a retired one, and with oidc nobody can sign in there"`
+	Ready      bool   `json:"ready" doc:"False until everything is set up in the background, after every change, usually for a second"`
 }
 
 // ApplicationList is exported for the same reason.
@@ -145,7 +146,7 @@ type ApplicationSettings struct {
 	Description        Texts    `json:"description,omitempty" doc:"If there is one, the default language is required"`
 	URL                string   `json:"url" maxLength:"255" doc:"Where people open it. HTTPS, except on the own computer."`
 	OwnerID            string   `json:"ownerId,omitempty" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" doc:"Missing if the application has none"`
-	RedirectURIs       []string `json:"redirectUris" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer."`
+	RedirectURIs       []string `json:"redirectUris" nullable:"false" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one."`
 	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not."`
 	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256"`
 	ReviewMonths       *int32   `json:"reviewMonths,omitempty" enum:"3,6,12" doc:"The time from one review of the access to the next. Missing for no reviews. The first one counts from today."`
@@ -153,7 +154,8 @@ type ApplicationSettings struct {
 
 // NewApplication is exported for the same reason.
 type NewApplication struct {
-	Key string `json:"key" minLength:"2" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"It cannot be changed later"`
+	Key        string `json:"key" minLength:"2" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"It cannot be changed later"`
+	Connection string `json:"connection,omitempty" default:"oidc" enum:"oidc,manual" doc:"How the application learns who may use it. It cannot be changed later."`
 	ApplicationSettings
 	Roles []NewRole `json:"roles" nullable:"false" minItems:"1" maxItems:"50"`
 }
@@ -324,11 +326,14 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 }
 
 func describeApplication(entry store.ApplicationEntry) Application {
-	return Application{ID: entry.ID, Key: entry.Key, Name: entry.Name, URL: entry.URL, Status: entry.Status, Ready: entry.Ready}
+	return Application{ID: entry.ID, Key: entry.Key, Name: entry.Name, URL: entry.URL, Connection: entry.Connection, Status: entry.Status, Ready: entry.Ready}
 }
 
 func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID string) (*applicationOutput, error) {
 	wrong := a.wrongSettings(wanted.ApplicationSettings)
+	if (wanted.Connection == store.ConnectionManual) != (len(wanted.RedirectURIs) == 0) {
+		wrong = append(wrong, "body.redirectUris")
+	}
 	var keys []string
 	for i, role := range wanted.Roles {
 		location := fmt.Sprintf("body.roles[%d].", i)
@@ -347,7 +352,7 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 	}
 	now := a.now()
 	application := store.NewApplication{
-		Key: wanted.Key, ApplicationSettings: a.settingsOf(wanted.ApplicationSettings, now), Roles: make([]store.NewRole, len(wanted.Roles)),
+		Key: wanted.Key, Connection: wanted.Connection, ApplicationSettings: a.settingsOf(wanted.ApplicationSettings, now), Roles: make([]store.NewRole, len(wanted.Roles)),
 	}
 	for i, role := range wanted.Roles {
 		application.Roles[i] = store.NewRole{Key: role.Key, RoleSettings: roleSettingsOf(role.RoleSettings)}
@@ -457,6 +462,8 @@ func applicationProblem(err error) error {
 		return fail(codeKeyTaken)
 	case errors.Is(err, store.ErrApplicationChanged):
 		return fail(codeApplicationChanged)
+	case errors.Is(err, store.ErrRedirects):
+		return invalid("body.redirectUris")
 	case errors.Is(err, store.ErrNoOwner):
 		return invalid("body.ownerId")
 	}

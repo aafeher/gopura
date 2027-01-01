@@ -641,6 +641,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the person who is signed in can do by hand in applications that the portal cannot reach */
+        get: operations["list-tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that a task is done in the application */
+        post: operations["finish-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -690,6 +724,11 @@ export interface components {
             administrator: boolean;
         };
         Application: {
+            /**
+             * @description How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
+             * @enum {string}
+             */
+            connection: "oidc" | "manual";
             id: string;
             /** @description The name with which the application introduces itself, its client ID */
             key: string;
@@ -700,7 +739,7 @@ export interface components {
             /** @description False until everything is set up in the background, after every change, usually for a second */
             ready: boolean;
             /**
-             * @description Nobody can sign in to a retired one
+             * @description Nobody can get access to a retired one, and with oidc nobody can sign in there
              * @enum {string}
              */
             status: "active" | "retired";
@@ -723,7 +762,7 @@ export interface components {
              * @default true
              */
             pkce: boolean;
-            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. */
+            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. */
             redirectUris: string[];
             /**
              * Format: int32
@@ -746,6 +785,11 @@ export interface components {
             version: string;
         };
         ApplicationDetails: {
+            /**
+             * @description How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
+             * @enum {string}
+             */
+            connection: "oidc" | "manual";
             /** @description Empty if there is none */
             description: {
                 [key: string]: string;
@@ -785,7 +829,7 @@ export interface components {
             /** @enum {string} */
             signatureAlgorithm: "ES256" | "RS256";
             /**
-             * @description Nobody can sign in to a retired one
+             * @description Nobody can get access to a retired one, and with oidc nobody can sign in there
              * @enum {string}
              */
             status: "active" | "retired";
@@ -877,7 +921,7 @@ export interface components {
             /** Format: date-time */
             since: string;
             /**
-             * @description Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application.
+             * @description Only with active the application lets the person in. With settingUp the role is not there yet, with retired nobody gets into the application. Whoever has a role that is set up by hand keeps it when the application is retired.
              * @enum {string}
              */
             status: "active" | "settingUp" | "retired";
@@ -1043,11 +1087,11 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "connection" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.given" | "access.granted" | "access.taken" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -1061,7 +1105,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.drift_corrected" | "access.drift_found" | "access.drift_gone" | "access.ended" | "access.given" | "access.granted" | "access.taken" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -1111,6 +1155,12 @@ export interface components {
             roleId: string;
         };
         NewApplication: {
+            /**
+             * @description How the application learns who may use it. It cannot be changed later.
+             * @default oidc
+             * @enum {string}
+             */
+            connection: "oidc" | "manual";
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
@@ -1128,7 +1178,7 @@ export interface components {
              * @default true
              */
             pkce: boolean;
-            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. */
+            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. */
             redirectUris: string[];
             /**
              * Format: int32
@@ -1293,7 +1343,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "task.closed" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -1530,6 +1580,25 @@ export interface components {
             comment?: string;
             /** @enum {string} */
             result: "approve" | "reject";
+        };
+        Task: {
+            application: components["schemas"]["Named"];
+            id: string;
+            /**
+             * @description Whether the person gets the role in the application, or does not have it any more
+             * @enum {string}
+             */
+            kind: "give" | "take";
+            person: components["schemas"]["PersonName"];
+            role: components["schemas"]["Named"];
+            /** Format: date-time */
+            since: string;
+            /** @description Where people open the application */
+            url: string;
+        };
+        TaskList: {
+            /** @description What waits longest is the first */
+            tasks: components["schemas"]["Task"][];
         };
     };
     responses: never;
@@ -5701,6 +5770,163 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "finish-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

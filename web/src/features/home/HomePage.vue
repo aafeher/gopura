@@ -13,6 +13,7 @@ import ApprovalRow from "../approvals/ApprovalRow.vue";
 import { useApprovals } from "../approvals/queries";
 import { useReviews } from "../reviews/queries";
 import ReviewRow from "../reviews/ReviewRow.vue";
+import { useTasks } from "../tasks/queries";
 
 /** What waits for the person, what ends soon, and what they have. */
 const shown = 5;
@@ -29,11 +30,14 @@ const reviews = computed(
   () => reviewed.value?.reviews.filter(({ waiting }) => waiting > 0) ?? [],
 );
 
+const { data: todo, error: todoError, refetch: todoAgain } = useTasks();
+
 /** Everything appears together, so that nothing moves. */
 const loading = computed(
   () =>
     (!open.value && !openError.value) ||
     (!reviewed.value && !reviewError.value) ||
+    (!todo.value && !todoError.value) ||
     (!held.value && !heldError.value),
 );
 const today = computed(() => held.value?.today ?? "");
@@ -69,7 +73,8 @@ const lists = computed(() => {
       v-if="
         !loading &&
         ((open ? open.approvals.length : openError) ||
-          (reviewed ? reviews.length : reviewError))
+          (reviewed ? reviews.length : reviewError) ||
+          (todo ? todo.tasks.length : todoError))
       "
       aria-labelledby="waiting"
       class="space-y-3"
@@ -87,6 +92,21 @@ const lists = computed(() => {
         :error="reviewError"
         @again="reviewAgain()"
       />
+      <LoadFailed
+        v-if="todoError && !todo"
+        :error="todoError"
+        @again="todoAgain()"
+      />
+      <RouterLink
+        v-if="todo?.tasks.length"
+        :to="{ name: 'tasks' }"
+        class="flex min-h-11 items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 hover:bg-raised-hover"
+      >
+        <span class="font-medium">{{ t("tasks.title") }}</span>
+        <span class="text-muted">{{
+          plural("tasks.waiting", todo.tasks.length)
+        }}</span>
+      </RouterLink>
       <ul
         v-if="reviews.length"
         class="divide-y divide-line rounded-card border border-line bg-surface"

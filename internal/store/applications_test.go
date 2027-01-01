@@ -44,7 +44,7 @@ func TestAnApplicationComesWithItsRolesItsLogAndItsJob(t *testing.T) {
 		t.Fatalf("Application() = %+v, %v", got, err)
 	}
 	want := ApplicationDetail{
-		ApplicationEntry: ApplicationEntry{ID: id, Key: "wiki", Name: wanted.Name, URL: wanted.URL, Status: "active"},
+		ApplicationEntry: ApplicationEntry{ID: id, Key: "wiki", Name: wanted.Name, URL: wanted.URL, Status: "active", Connection: ConnectionOIDC},
 		Description:      wanted.Description, Owner: got.Owner, RedirectURIs: wanted.RedirectURIs, PKCE: true, SignatureAlgorithm: "ES256",
 		Roles: []Role{
 			{ID: got.Roles[0].ID, Key: "viewer", RoleSettings: wanted.Roles[0].RoleSettings, Approvers: []*PersonName{nil}},

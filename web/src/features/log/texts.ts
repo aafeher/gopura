@@ -6,6 +6,8 @@ import type { Change, Entry, Kind } from "./queries";
 export function actionText(action: Entry["action"]): string {
   const texts: Record<Entry["action"], string> = {
     "access.ended": t("log.action.accessEnded"),
+    "access.given": t("log.action.accessGiven"),
+    "access.taken": t("log.action.accessTaken"),
     "access.granted": t("log.action.accessGranted"),
     "access.confirmed": t("log.action.accessConfirmed"),
     "access.drift_corrected": t("log.action.driftCorrected"),
@@ -57,6 +59,7 @@ export function fieldText(field: Change["field"]): string {
   const texts: Record<Change["field"], string> = {
     approver: t("log.field.approver"),
     approverKind: t("applications.roles.approver"),
+    connection: t("applications.connection.title"),
     deputy: t("log.field.deputy"),
     difference: t("log.field.difference"),
     fields: t("log.field.fields"),
@@ -97,6 +100,10 @@ export function valueText(
       manager: t("applications.roles.byManager"),
       application_owner: t("applications.roles.byOwner"),
       person: t("applications.roles.byPerson"),
+    },
+    connection: {
+      oidc: t("applications.connection.oidc"),
+      manual: t("applications.connection.manual"),
     },
     difference: {
       extra: t("log.value.extra"),

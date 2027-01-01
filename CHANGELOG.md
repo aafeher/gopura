@@ -13,6 +13,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A person can have a last day. When it is over, the portal deactivates them.
 - The owner of an application confirms every 3, 6 or 12 months who still needs their access. What nobody confirms within three weeks ends. Applications that exist already have no schedule: set it in the settings of each one. Administrators can also begin a review at any time.
 - Once a day the portal compares the approved access with the one that people really have in the sign-in engine. Administrators get a message about what differs, and decide on the page "Status" what should happen.
+- Applications without OpenID Connect. After an approval, and when access ends, their owner gets a task to do by hand, and says when it is done.
 
 ### Changed
 

@@ -3,7 +3,7 @@ insert into application (
   key, name, description, url, owner_id, connection, redirect_uris, pkce, signature_algorithm, created_at, updated_at
 )
 values (
-  @key, @name, @description, @url, sqlc.narg(owner_id), 'oidc', @redirect_uris, @pkce, @signature_algorithm, @now, @now
+  @key, @name, @description, @url, sqlc.narg(owner_id), @connection, @redirect_uris, @pkce, @signature_algorithm, @now, @now
 )
 returning id;
 
@@ -30,13 +30,13 @@ where r.application_id = @application_id
 order by s.role_id, s.position;
 
 -- name: Applications :many
-select id, key, name, url, status, coalesce(keycloak_version = updated_at, false)::boolean as ready
+select id, key, name, url, connection, status, (connection = 'manual' or coalesce(keycloak_version = updated_at, false))::boolean as ready
 from application
 order by key;
 
 -- name: ApplicationByID :one
-select a.id, a.key, a.name, a.description, a.url, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
-  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
+select a.id, a.key, a.name, a.description, a.url, a.connection, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
+  (a.connection = 'manual' or coalesce(a.keycloak_version = a.updated_at, false))::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
   a.review_months, a.next_review_on, v.id as review_id, v.due_on as review_due_on
 from application a left join person p on p.id = a.owner_id left join review v on v.application_id = a.id and v.closed_at is null
 where a.id = @id;
@@ -50,7 +50,7 @@ order by r.id;
 
 -- name: LockApplication :one
 -- Its roles too: whoever changes one locks the application first.
-select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
+select name, description, url, owner_id, connection, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
 from application where id = @id
 for update;
 
@@ -88,4 +88,5 @@ update application set keycloak_version = null where id = @id;
 update role set keycloak_group_id = @keycloak_group_id::text where id = @id;
 
 -- name: ApplicationIDs :many
-select id from application order by key;
+-- Those that the sign-in engine has to know.
+select id from application where connection <> 'manual' order by key;

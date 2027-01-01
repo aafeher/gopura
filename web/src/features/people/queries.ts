@@ -7,6 +7,7 @@ import {
 
 import { api, contentOf } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import { tasksKey } from "../tasks/queries";
 
 export type Person = components["schemas"]["Person"];
 export type Manager = components["schemas"]["Manager"];
@@ -58,6 +59,8 @@ function useChanged() {
     void cache.invalidateQueries({ key: [listKey] });
     // Others show the name of their manager.
     void cache.invalidateQueries({ key: ["person"] });
+    // The access of somebody who leaves can be a task.
+    void cache.invalidateQueries({ key: tasksKey });
   };
 }
 

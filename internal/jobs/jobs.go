@@ -61,6 +61,7 @@ type Expiry interface {
 type Reminders interface {
 	Remind(ctx context.Context, today, now time.Time) error
 	AdvanceReviews(ctx context.Context, today, now time.Time) error
+	RemindOfTasks(ctx context.Context, today, now time.Time) error
 }
 
 // Drift is what the jobs need from the database to compare what is approved with what is real.
@@ -81,6 +82,8 @@ type Notices interface {
 	Notice(ctx context.Context, job store.NoticeJob, today time.Time) (notice store.Notice, needed bool, err error)
 	ReviewNotice(ctx context.Context, job store.ReviewNoticeJob, today time.Time) (notice store.ReviewNotice, needed bool, err error)
 	DriftNotice(ctx context.Context, job store.DriftNoticeJob) (notice store.DriftNotice, needed bool, err error)
+	TaskNotice(ctx context.Context, job store.TaskNoticeJob, today time.Time) (notice store.TaskNotice, needed bool, err error)
+	TellDoers(ctx context.Context, job store.TaskNoticeJob, today time.Time) error
 }
 
 // Mail sends a message.
@@ -98,6 +101,7 @@ func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Eng
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &reviewNoticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
+	river.AddWorker(workers, &taskNoticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
 	river.AddWorker(workers, &reminderWorker{logger: logger, reminders: db, zone: zone})
 	river.AddWorker(workers, &driftCheckWorker{logger: logger, drift: db, engine: engine})
@@ -318,8 +322,8 @@ type reminderWorker struct {
 func (w *reminderWorker) Work(ctx context.Context, job *river.Job[store.ReminderJob]) error {
 	now := time.Now()
 	today := access.Today(now, w.zone)
-	// Both, even if one of them fails.
-	err := errors.Join(w.reminders.Remind(ctx, today, now), w.reminders.AdvanceReviews(ctx, today, now))
+	// All of them, even if one fails.
+	err := errors.Join(w.reminders.Remind(ctx, today, now), w.reminders.RemindOfTasks(ctx, today, now), w.reminders.AdvanceReviews(ctx, today, now))
 	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
 		w.logger.Warn("the reminders or the reviews could not go on. Trying again.", "attempt", job.Attempt, "error", err)
 	}

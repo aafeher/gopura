@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,6 +24,8 @@ var (
 	ErrKeyTaken = errors.New("another one has this key")
 	// ErrApplicationChanged means that somebody else changed the application in the meantime.
 	ErrApplicationChanged = errors.New("the application has changed in the meantime")
+	// ErrRedirects means that an application without OIDC has an address to return to, or that another one has none.
+	ErrRedirects = errors.New("the addresses to return to do not fit the connection")
 	// ErrNoOwner means that nobody has the ID of the owner, or that they have left.
 	ErrNoOwner = errors.New("no such owner")
 	// ErrNoApprover means that nobody has the ID of the approver, or that they have left.
@@ -56,6 +59,8 @@ type ApplicationSettings struct {
 // NewApplication is an application that is added, with its roles.
 type NewApplication struct {
 	Key string
+	// Connection says how the application learns who may use it: ConnectionOIDC, if it is empty. It never changes.
+	Connection string
 	ApplicationSettings
 	Roles []NewRole
 }
@@ -90,7 +95,9 @@ type ApplicationEntry struct {
 	Name    Texts
 	URL     string
 	Status  string
-	// Ready says whether the sign-in engine has this version of the application.
+	// Connection is ConnectionOIDC or ConnectionManual.
+	Connection string
+	// Ready says whether the sign-in engine has this version of the application. One that it never hears of is always ready.
 	Ready bool
 }
 
@@ -137,7 +144,7 @@ func (s *Store) Applications(ctx context.Context) ([]ApplicationEntry, error) {
 	}
 	applications := make([]ApplicationEntry, len(rows))
 	for i, row := range rows {
-		applications[i] = ApplicationEntry{ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Ready: row.Ready}
+		applications[i] = ApplicationEntry{ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Connection: row.Connection, Ready: row.Ready}
 	}
 	return applications, nil
 }
@@ -161,7 +168,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 	}
 	application := ApplicationDetail{
 		ApplicationEntry: ApplicationEntry{
-			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Ready: row.Ready,
+			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Connection: row.Connection, Ready: row.Ready,
 		},
 		Description: row.Description, RedirectURIs: row.RedirectUris, PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
 		ReviewMonths: row.ReviewMonths, NextReview: row.NextReviewOn, OpenReview: row.ReviewID, ReviewUntil: row.ReviewDueOn,
@@ -187,9 +194,13 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 }
 
 // AddApplication saves an application with its roles, and returns the ID. A job then sets it up in the sign-in engine. The
-// errors are ErrKeyTaken, ErrNoOwner and NoApproverError.
+// errors are ErrKeyTaken, ErrNoOwner, ErrRedirects and NoApproverError.
 func (s *Store) AddApplication(ctx context.Context, application NewApplication, actorID string, now time.Time) (string, error) {
 	id := ""
+	application.Connection = cmp.Or(application.Connection, ConnectionOIDC)
+	if (application.Connection == ConnectionManual) != (len(application.RedirectURIs) == 0) {
+		return "", ErrRedirects
+	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
 		err := checkStays(ctx, queries, application.OwnerID, ErrNoOwner)
@@ -198,19 +209,24 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}
 		if id, err = queries.AddApplication(ctx, generated.AddApplicationParams{
 			Key: application.Key, Name: application.Name, Description: orEmpty(application.Description), Url: application.URL,
-			OwnerID: application.OwnerID, RedirectUris: application.RedirectURIs, Pkce: application.PKCE,
+			OwnerID: application.OwnerID, Connection: application.Connection, RedirectUris: append([]string{}, application.RedirectURIs...), Pkce: application.PKCE,
 			SignatureAlgorithm: application.SignatureAlgorithm, Now: now,
 		}); err != nil {
 			return err
 		}
-		if err := addEvent(ctx, queries, event{
+		entry := event{
 			at: now, actorID: &actorID, action: "application.added", objectType: "application", objectID: id,
 			after: map[string]any{
-				"key": application.Key, "url": application.URL, "owner_id": application.OwnerID, "redirect_uris": application.RedirectURIs,
-				"pkce": application.PKCE, "signature_algorithm": application.SignatureAlgorithm,
+				"key": application.Key, "connection": application.Connection, "url": application.URL, "owner_id": application.OwnerID,
 				"review_months": application.ReviewMonths,
 			},
-		}); err != nil {
+		}
+		if application.Connection != ConnectionManual {
+			maps.Copy(entry.after, map[string]any{
+				"redirect_uris": application.RedirectURIs, "pkce": application.PKCE, "signature_algorithm": application.SignatureAlgorithm,
+			})
+		}
+		if err := addEvent(ctx, queries, entry); err != nil {
 			return err
 		}
 		if err := queries.SetReviewMonths(ctx, generated.SetReviewMonthsParams{ID: id, Months: application.ReviewMonths, Today: application.Today}); err != nil {
@@ -225,7 +241,7 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 				return err
 			}
 		}
-		return s.addJob(ctx, tx, ApplicationJob{ApplicationID: id})
+		return s.setUp(ctx, tx, id, application.Connection)
 	})
 	if violates(err, "application_key_key") {
 		return "", ErrKeyTaken
@@ -327,7 +343,7 @@ func violates(err error, constraint string) bool {
 // changeApplication locks an application, lets change do its part, and adds the job that passes the result on. Change says
 // whether there is anything new. If the application does not exist, the error is ErrNoApplication.
 func (s *Store) changeApplication(
-	ctx context.Context, id string, change func(*generated.Queries, generated.LockApplicationRow) (changed bool, err error),
+	ctx context.Context, id string, change func(pgx.Tx, *generated.Queries, generated.LockApplicationRow) (changed bool, err error),
 ) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -338,10 +354,10 @@ func (s *Store) changeApplication(
 		if err != nil {
 			return err
 		}
-		if changed, err := change(queries, before); err != nil || !changed {
+		if changed, err := change(tx, queries, before); err != nil || !changed {
 			return err
 		}
-		return s.addJob(ctx, tx, ApplicationJob{ApplicationID: id})
+		return s.setUp(ctx, tx, id, before.Connection)
 	})
 	if err != nil {
 		return fmt.Errorf("change an application: %w", err)
@@ -349,15 +365,27 @@ func (s *Store) changeApplication(
 	return nil
 }
 
+// setUp lets the sign-in engine know about an application, or about a change of it.
+func (s *Store) setUp(ctx context.Context, tx pgx.Tx, id, connection string) error {
+	if connection == ConnectionManual {
+		return nil
+	}
+	return s.addJob(ctx, tx, ApplicationJob{ApplicationID: id})
+}
+
 // EditApplication changes the settings of an application. Version is the one that whoever makes the change has seen. An
-// owner who has left may stay, but cannot be chosen. The errors are ErrNoApplication, ErrApplicationChanged and ErrNoOwner.
+// owner who has left may stay, but cannot be chosen. The errors are ErrNoApplication, ErrApplicationChanged,
+// ErrRedirects and ErrNoOwner.
 func (s *Store) EditApplication(
 	ctx context.Context, id string, version time.Time, wanted ApplicationSettings, actorID string, now time.Time,
 ) error {
 	wanted.Description = orEmpty(wanted.Description)
-	return s.changeApplication(ctx, id, func(queries *generated.Queries, seen generated.LockApplicationRow) (bool, error) {
+	return s.changeApplication(ctx, id, func(tx pgx.Tx, queries *generated.Queries, seen generated.LockApplicationRow) (bool, error) {
 		if !seen.UpdatedAt.Equal(version) {
 			return false, ErrApplicationChanged
+		}
+		if (seen.Connection == ConnectionManual) != (len(wanted.RedirectURIs) == 0) {
+			return false, ErrRedirects
 		}
 		// The log holds no texts that people write, only that they are new.
 		texts := changedTexts(seen.Name, wanted.Name, seen.Description, wanted.Description)
@@ -385,10 +413,16 @@ func (s *Store) EditApplication(
 			if err := checkStays(ctx, queries, wanted.OwnerID, ErrNoOwner); err != nil {
 				return false, err
 			}
+			if seen.Connection == ConnectionManual {
+				// What waits there is theirs from now on.
+				if err := s.addJob(ctx, tx, TaskNoticeJob{Notice: NoticeTasks, ApplicationID: id}); err != nil {
+					return false, err
+				}
+			}
 		}
 		if err := queries.EditApplication(ctx, generated.EditApplicationParams{
 			ID: id, Name: wanted.Name, Description: wanted.Description, Url: wanted.URL, OwnerID: wanted.OwnerID,
-			RedirectUris: wanted.RedirectURIs, Pkce: wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm, Now: now,
+			RedirectUris: append([]string{}, wanted.RedirectURIs...), Pkce: wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm, Now: now,
 		}); err != nil {
 			return false, err
 		}
@@ -422,7 +456,7 @@ func changedTexts(name, newName, description, newDescription Texts) []string {
 // SetApplicationActive retires an application, so that nobody can sign in there any more, or takes that back. Nothing is
 // deleted. The error is ErrNoApplication.
 func (s *Store) SetApplicationActive(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
-	return s.changeApplication(ctx, id, func(queries *generated.Queries, before generated.LockApplicationRow) (bool, error) {
+	return s.changeApplication(ctx, id, func(_ pgx.Tx, queries *generated.Queries, before generated.LockApplicationRow) (bool, error) {
 		action, status := "application.retired", ApplicationRetired
 		if wanted {
 			action, status = "application.reinstated", ApplicationActive
@@ -443,7 +477,7 @@ func (s *Store) SetApplicationActive(ctx context.Context, id string, wanted bool
 // AddRole adds a role to an application. The errors are ErrNoApplication, ErrKeyTaken and
 // ErrNoApprover.
 func (s *Store) AddRole(ctx context.Context, applicationID string, role NewRole, actorID string, now time.Time) error {
-	err := s.changeApplication(ctx, applicationID, func(queries *generated.Queries, _ generated.LockApplicationRow) (bool, error) {
+	err := s.changeApplication(ctx, applicationID, func(_ pgx.Tx, queries *generated.Queries, _ generated.LockApplicationRow) (bool, error) {
 		if err := addRole(ctx, queries, applicationID, role, actorID, now); err != nil {
 			return false, err
 		}
@@ -462,7 +496,7 @@ func (s *Store) EditRole(
 	ctx context.Context, applicationID, id string, version time.Time, wanted RoleSettings, actorID string, now time.Time,
 ) error {
 	wanted.Description = orEmpty(wanted.Description)
-	return s.changeApplication(ctx, applicationID, func(queries *generated.Queries, application generated.LockApplicationRow) (bool, error) {
+	return s.changeApplication(ctx, applicationID, func(_ pgx.Tx, queries *generated.Queries, application generated.LockApplicationRow) (bool, error) {
 		seen, err := queries.RoleOfApplication(ctx, generated.RoleOfApplicationParams{ID: id, ApplicationID: applicationID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, ErrNoRole
@@ -526,7 +560,10 @@ func (s *Store) EditRole(
 // question to the engine: if the answer gets lost, the log still says why the earlier secret does not work any more. The
 // error is ErrNoApplication.
 func (s *Store) NoteClientSecret(ctx context.Context, id string, renew bool, actorID string, now time.Time) error {
-	return s.changeApplication(ctx, id, func(queries *generated.Queries, _ generated.LockApplicationRow) (bool, error) {
+	return s.changeApplication(ctx, id, func(_ pgx.Tx, queries *generated.Queries, seen generated.LockApplicationRow) (bool, error) {
+		if seen.Connection == ConnectionManual {
+			return false, ErrNoApplication // It has none.
+		}
 		action := "application.secret_shown"
 		if renew {
 			action = "application.secret_renewed"

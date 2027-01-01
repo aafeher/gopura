@@ -92,6 +92,12 @@ components:
     Application:
       additionalProperties: false
       properties:
+        connection:
+          description: How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
+          enum:
+            - oidc
+            - manual
+          type: string
         id:
           type: string
         key:
@@ -106,7 +112,7 @@ components:
           description: False until everything is set up in the background, after every change, usually for a second
           type: boolean
         status:
-          description: Nobody can sign in to a retired one
+          description: Nobody can get access to a retired one, and with oidc nobody can sign in there
           enum:
             - active
             - retired
@@ -119,6 +125,7 @@ components:
         - key
         - name
         - url
+        - connection
         - status
         - ready
       type: object
@@ -144,11 +151,10 @@ components:
           description: Whether a sign-in without PKCE is refused. Only for old applications it is not.
           type: boolean
         redirectUris:
-          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer.
+          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one.
           items:
             type: string
           maxItems: 20
-          minItems: 1
           type: array
           uniqueItems: true
         reviewMonths:
@@ -183,6 +189,12 @@ components:
     ApplicationDetails:
       additionalProperties: false
       properties:
+        connection:
+          description: How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
+          enum:
+            - oidc
+            - manual
+          type: string
         description:
           additionalProperties:
             type: string
@@ -244,7 +256,7 @@ components:
             - RS256
           type: string
         status:
-          description: Nobody can sign in to a retired one
+          description: Nobody can get access to a retired one, and with oidc nobody can sign in there
           enum:
             - active
             - retired
@@ -269,6 +281,7 @@ components:
         - key
         - name
         - url
+        - connection
         - status
         - ready
       type: object
@@ -418,7 +431,7 @@ components:
           format: date-time
           type: string
         status:
-          description: Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application.
+          description: Only with active the application lets the person in. With settingUp the role is not there yet, with retired nobody gets into the application. Whoever has a role that is set up by hand keeps it when the application is retired.
           enum:
             - active
             - settingUp
@@ -786,6 +799,7 @@ components:
           enum:
             - approver
             - approverKind
+            - connection
             - deputy
             - difference
             - fields
@@ -820,7 +834,9 @@ components:
             - access.drift_found
             - access.drift_gone
             - access.ended
+            - access.given
             - access.granted
+            - access.taken
             - application.added
             - application.changed
             - application.reinstated
@@ -882,7 +898,9 @@ components:
             - access.drift_found
             - access.drift_gone
             - access.ended
+            - access.given
             - access.granted
+            - access.taken
             - application.added
             - application.changed
             - application.reinstated
@@ -1013,6 +1031,13 @@ components:
     NewApplication:
       additionalProperties: false
       properties:
+        connection:
+          default: oidc
+          description: How the application learns who may use it. It cannot be changed later.
+          enum:
+            - oidc
+            - manual
+          type: string
         description:
           additionalProperties:
             type: string
@@ -1038,11 +1063,10 @@ components:
           description: Whether a sign-in without PKCE is refused. Only for old applications it is not.
           type: boolean
         redirectUris:
-          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer.
+          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one.
           items:
             type: string
           maxItems: 20
-          minItems: 1
           type: array
           uniqueItems: true
         reviewMonths:
@@ -1376,6 +1400,7 @@ components:
             - review.decided
             - review.nothing
             - review.open
+            - task.closed
             - mail.missing
             - person.changed
             - person.account_missing
@@ -1809,6 +1834,49 @@ components:
         - by
         - result
         - at
+      type: object
+    Task:
+      additionalProperties: false
+      properties:
+        application:
+          $ref: "#/components/schemas/Named"
+        id:
+          type: string
+        kind:
+          description: Whether the person gets the role in the application, or does not have it any more
+          enum:
+            - give
+            - take
+          type: string
+        person:
+          $ref: "#/components/schemas/PersonName"
+        role:
+          $ref: "#/components/schemas/Named"
+        since:
+          format: date-time
+          type: string
+        url:
+          description: Where people open the application
+          type: string
+      required:
+        - id
+        - kind
+        - since
+        - person
+        - application
+        - role
+        - url
+      type: object
+    TaskList:
+      additionalProperties: false
+      properties:
+        tasks:
+          description: What waits longest is the first
+          items:
+            $ref: "#/components/schemas/Task"
+          type: array
+      required:
+        - tasks
       type: object
 info:
   title: Gopura
@@ -4826,3 +4894,106 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Whether everything works that the installation depends on
+  /api/v1/tasks:
+    get:
+      operationId: list-tasks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: What the person who is signed in can do by hand in applications that the portal cannot reach
+  /api/v1/tasks/{id}/completion:
+    post:
+      operationId: finish-task
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Say that a task is done in the application

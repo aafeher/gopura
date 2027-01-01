@@ -8,8 +8,9 @@ where id = @id;
 update application set next_review_on = (@today::date + make_interval(months => review_months))::date where id = @id;
 
 -- name: ReviewsToBegin :many
+-- Nobody gets into a retired application, unless people set the access up there.
 select a.id from application a
-where a.next_review_on <= @today::date and a.status = 'active'
+where a.next_review_on <= @today::date and (a.status = 'active' or a.connection = 'manual')
   and not exists (select from review v where v.application_id = a.id and v.closed_at is null)
 order by a.id;
 

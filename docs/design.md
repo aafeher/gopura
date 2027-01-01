@@ -71,7 +71,7 @@ Text colors reach 4.5:1 and field borders 3:1 on the backgrounds they are used o
 | Approvals            | Oldest first: who, what, why, until when, and any conflict                                            |
 | Reviews              | Progress, then row by row: keep or remove. Only to remove asks first.                                 |
 | People, Applications | List and detail. Every right with its source and approver.                                            |
-| Tasks                | Manual work for administrators                                                                        |
+| Tasks                | What is to be done by hand in an application, oldest first                                            |
 | Audit log            | Timeline with filters, detail beside it                                                               |
 | Status               | Whether the installation has a problem, then what helps                                               |
 | Settings             | My profile, sign-in security, deputy, language, theme                                                 |
@@ -97,17 +97,17 @@ Every view has all of these: loading (skeleton in the final layout), empty (what
 
 ## Keyboard
 
-| Keys                     | Action                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------- |
-| `Ctrl K` / `⌘ K`         | Command palette: go anywhere, find people, applications and requests, run actions |
-| `?`                      | List of shortcuts for this screen                                                 |
-| `/`                      | Search on this screen                                                             |
-| `G` then `H` `R` `M` `A` | Go to home, request, my access, approvals                                         |
-| `↑` `↓` or `J` `K`       | Move in a list                                                                    |
-| `Enter`, `Esc`           | Open, close or go back                                                            |
-| `X`, `Shift X`           | Select a row, select a range                                                      |
-| `A`, `R`                 | Open approve or reject for the selected request. **Never decides by itself.**     |
-| `Ctrl Enter` / `⌘ Enter` | Submit the form                                                                   |
+| Keys                             | Action                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------- |
+| `Ctrl K` / `⌘ K`                 | Command palette: go anywhere, find people, applications and requests, run actions |
+| `?`                              | List of shortcuts for this screen                                                 |
+| `/`                              | Search on this screen                                                             |
+| `G` then `H` `R` `M` `A` `V` `T` | Go to home, request, my access, approvals, reviews, tasks                         |
+| `↑` `↓` or `J` `K`               | Move in a list                                                                    |
+| `Enter`, `Esc`                   | Open, close or go back                                                            |
+| `X`, `Shift X`                   | Select a row, select a range                                                      |
+| `A`, `R`                         | Open approve or reject for the selected request. **Never decides by itself.**     |
+| `Ctrl Enter` / `⌘ Enter`         | Submit the form                                                                   |
 
 - Shortcuts are shown in tooltips and in the palette.
 - Single-key shortcuts never fire while typing, and can be switched off in the settings (WCAG 2.1.4).

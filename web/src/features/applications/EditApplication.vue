@@ -49,7 +49,7 @@ async function submit(): Promise<void> {
   if (saving.value || !version()) return;
   const body = settingsBody(settings.value);
   await send(
-    emptySettings(body),
+    emptySettings(body, settings.value.connection),
     () => edit({ ...body, version: version() }),
     () =>
       router.replace({

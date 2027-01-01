@@ -50,6 +50,7 @@ const old =
     />
   </UFormField>
   <UFormField
+    v-if="settings.connection !== 'manual'"
     name="redirectUris"
     :label="t('applications.form.redirects')"
     :help="t('applications.form.redirectsHelp')"
@@ -96,7 +97,11 @@ const old =
   <p class="-mt-2 text-12 text-muted rail:col-span-2">
     {{ t("reviews.schedule.help") }}
   </p>
-  <details :open="old" class="rail:col-span-2">
+  <details
+    v-if="settings.connection !== 'manual'"
+    :open="old"
+    class="rail:col-span-2"
+  >
     <summary class="min-h-10 cursor-pointer py-2.5 font-medium">
       {{ t("applications.form.old") }}
     </summary>

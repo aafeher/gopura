@@ -152,7 +152,7 @@ type Assignment struct {
 	Role        Named     `json:"role"`
 	Since       time.Time `json:"since"`
 	LastDay     string    `json:"lastDay" format:"date"`
-	Status      string    `json:"status" enum:"active,settingUp,retired" doc:"Only with active the application lets the person in. With settingUp the sign-in engine does not know the role yet, with retired nobody gets into the application."`
+	Status      string    `json:"status" enum:"active,settingUp,retired" doc:"Only with active the application lets the person in. With settingUp the role is not there yet, with retired nobody gets into the application. Whoever has a role that is set up by hand keeps it when the application is retired."`
 	Extendable  bool      `json:"extendable" doc:"The person can ask for more time today"`
 }
 
@@ -287,7 +287,7 @@ func (a *Access) assignments(ctx context.Context, personID string) (*assignments
 
 func assignmentStatus(one store.Assignment) string {
 	switch {
-	case one.Retired:
+	case one.Retired && !one.Manual:
 		return "retired"
 	case !one.Ready:
 		return "settingUp"

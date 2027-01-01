@@ -42,6 +42,7 @@ const {
 } = useSetActive(id);
 const access = computed(() => {
   const active = application.value?.status !== "retired";
+  const byHand = application.value?.connection === "manual";
   return {
     destructive: active,
     run: () => setActive(!active),
@@ -50,12 +51,20 @@ const access = computed(() => {
     ...(active
       ? {
           title: t("applications.access.endTitle", { name: name.value }),
-          description: t("applications.access.endDescription"),
+          description: t(
+            byHand
+              ? "applications.access.endDescriptionManual"
+              : "applications.access.endDescription",
+          ),
           action: t("applications.access.end"),
         }
       : {
           title: t("applications.access.giveTitle", { name: name.value }),
-          description: t("applications.access.giveDescription"),
+          description: t(
+            byHand
+              ? "applications.access.giveDescriptionManual"
+              : "applications.access.giveDescription",
+          ),
           action: t("applications.access.give"),
         }),
   };
@@ -237,7 +246,16 @@ function deciders({ approvers }: Details["roles"][number]): string[] {
           <ReviewSection :application="details" />
         </div>
         <div class="mt-6 border-t border-line pt-6">
-          <ConnectionValues :application="details" />
+          <ConnectionValues
+            v-if="details.connection !== 'manual'"
+            :application="details"
+          />
+          <template v-else>
+            <h3 class="text-16 font-semibold">
+              {{ t("applications.connection.title") }}
+            </h3>
+            <p class="mt-2">{{ t("applications.connection.manualNow") }}</p>
+          </template>
         </div>
         <div class="mt-6 border-t border-line pt-6">
           <h3 class="text-16 font-semibold">
@@ -246,7 +264,11 @@ function deciders({ approvers }: Details["roles"][number]): string[] {
           <p class="mt-2 text-muted">
             {{
               details.status === "retired"
-                ? t("applications.access.hasNot")
+                ? t(
+                    details.connection === "manual"
+                      ? "applications.access.hasNotManual"
+                      : "applications.access.hasNot",
+                  )
                 : t("applications.access.has")
             }}
           </p>

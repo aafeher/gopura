@@ -43,6 +43,14 @@ const all = [
     inMenu: true,
   },
   {
+    name: "tasks",
+    title: () => t("tasks.title"),
+    icon: "i-lucide-clipboard-check",
+    keys: ["G", "T"],
+    go: () => t("shortcuts.goTasks"),
+    inMenu: true,
+  },
+  {
     name: "people",
     title: () => t("people.title"),
     icon: "i-lucide-users",
