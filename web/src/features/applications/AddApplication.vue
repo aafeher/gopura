@@ -2,7 +2,8 @@
 import UButton from "@nuxt/ui/components/Button.vue";
 import UFormField from "@nuxt/ui/components/FormField.vue";
 import UInput from "@nuxt/ui/components/Input.vue";
-import { nextTick, reactive, ref } from "vue";
+import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
+import { computed, nextTick, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { t } from "../../i18n";
@@ -34,11 +35,13 @@ const { mutateAsync: add, isLoading: sending, error, reset } = useAdd();
 
 const key = ref("");
 const settings = ref(newSettings());
+const manual = computed(() => settings.value.connection === "manual");
 let count = 0;
 const another = () => ({ ...newRole(), id: ++count });
 const roles = reactive([another()]);
 const content = () => ({
   key: key.value.trim().toLowerCase(),
+  connection: settings.value.connection,
   ...settingsBody(settings.value),
   roles: roles.map(roleBody),
 });
@@ -79,7 +82,7 @@ async function submit(): Promise<void> {
   await send(
     [
       ...(body.key ? [] : ["key"]),
-      ...emptySettings(body),
+      ...emptySettings(body, body.connection),
       ...body.roles.flatMap((role, at) =>
         wrongRole(role).map((name) => `roles[${String(at)}].${name}`),
       ),
@@ -114,10 +117,29 @@ useShortcuts([
       autocomplete="off"
       @submit.prevent="submit"
     >
+      <div class="rail:col-span-2">
+        <URadioGroup
+          v-model="settings.connection"
+          :legend="t('applications.connection.title')"
+          :items="[
+            { value: 'oidc', label: t('applications.connection.oidc') },
+            { value: 'manual', label: t('applications.connection.manual') },
+          ]"
+        />
+        <p class="mt-2 text-12 text-muted">
+          {{ t("applications.connection.help") }}
+        </p>
+      </div>
       <UFormField
         name="key"
         :label="t('applications.form.key')"
-        :help="t('applications.add.keyHelp')"
+        :help="
+          t(
+            manual
+              ? 'applications.add.keyHelpManual'
+              : 'applications.add.keyHelp',
+          )
+        "
         :error="wrong.has('key') && (taken || t('applications.add.keyInvalid'))"
         class="rail:col-span-2"
       >
@@ -150,6 +172,7 @@ useShortcuts([
         </legend>
         <RoleKey
           v-model="role.key"
+          :manual="manual"
           :name="`roles[${String(at)}].key`"
           :error="
             wrong.has(`roles[${String(at)}].key`)

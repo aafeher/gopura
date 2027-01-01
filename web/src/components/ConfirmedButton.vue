@@ -10,6 +10,8 @@ const props = defineProps<{
   title: string;
   description: string;
   action: string;
+  /** What the button in the question says, if it is not the same. */
+  answer?: string;
   destructive: boolean;
   /** Fails if it did not work. The problem says why. */
   run: () => Promise<unknown>;
@@ -30,8 +32,8 @@ const dangerous = ref(false);
 let answered: () => Promise<unknown> = props.run;
 function ask(): void {
   emit("asked");
-  const { title, description, action, destructive } = props;
-  question.value = { title, description, action };
+  const { title, description, action, answer, destructive } = props;
+  question.value = { title, description, action: answer ?? action };
   dangerous.value = destructive;
   answered = props.run;
   open.value = true;

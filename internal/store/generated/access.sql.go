@@ -247,8 +247,8 @@ func (q *Queries) AddRequestSteps(ctx context.Context, arg AddRequestStepsParams
 	return err
 }
 
-const addWorkItem = `-- name: AddWorkItem :exec
-insert into work_item (assignment_id, kind, created_at) values ($1, $2, $3)
+const addWorkItem = `-- name: AddWorkItem :one
+insert into work_item (assignment_id, kind, created_at) values ($1, $2, $3) returning id
 `
 
 type AddWorkItemParams struct {
@@ -257,9 +257,11 @@ type AddWorkItemParams struct {
 	Now          time.Time
 }
 
-func (q *Queries) AddWorkItem(ctx context.Context, arg AddWorkItemParams) error {
-	_, err := q.db.Exec(ctx, addWorkItem, arg.AssignmentID, arg.Kind, arg.Now)
-	return err
+func (q *Queries) AddWorkItem(ctx context.Context, arg AddWorkItemParams) (string, error) {
+	row := q.db.QueryRow(ctx, addWorkItem, arg.AssignmentID, arg.Kind, arg.Now)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const administratorsBut = `-- name: AdministratorsBut :many
@@ -291,7 +293,7 @@ func (q *Queries) AdministratorsBut(ctx context.Context, but []string) ([]string
 
 const assignmentsOf = `-- name: AssignmentsOf :many
 select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
-  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status,
+  a.id as application_id, a.name as application_name, a.url as application_url, a.status as application_status, a.connection,
   r.requestable, r.max_days, exists (
     select from access_request q where q.role_id = r.id and q.subject_id = g.person_id and q.status = 'pending'
   )::boolean as pending,
@@ -299,13 +301,16 @@ select g.id, g.valid_from, g.valid_until, r.id as role_id, r.name as role_name,
     select from role_exclusion x join assignment h on h.person_id = g.person_id and h.ended_at is null
     where x.ended_at is null and x.role_a_id = least(r.id, h.role_id) and x.role_b_id = greatest(r.id, h.role_id)
   )::boolean as excluded,
-  exists (
+  case when a.connection = 'manual' then not exists (
+    select from work_item w join assignment e on e.id = w.assignment_id
+    where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'manual_add' and w.status = 'open'
+  ) else exists (
     select from work_item w join assignment e on e.id = w.assignment_id
     where e.person_id = g.person_id and e.role_id = g.role_id and w.kind = 'keycloak_add' and w.status = 'done' and (e.id = g.id or not exists (
       select from work_item gone join assignment o on o.id = gone.assignment_id
       where o.person_id = g.person_id and o.role_id = g.role_id and gone.kind = 'keycloak_remove' and gone.done_at >= w.done_at
     ))
-  )::boolean as ready
+  ) end::boolean as ready
 from assignment g join role r on r.id = g.role_id join application a on a.id = r.application_id
 where g.person_id = $1 and g.ended_at is null
 order by a.key, r.id
@@ -321,6 +326,7 @@ type AssignmentsOfRow struct {
 	ApplicationName   map[string]string
 	ApplicationUrl    string
 	ApplicationStatus string
+	Connection        string
 	Requestable       bool
 	MaxDays           *int32
 	Pending           bool
@@ -328,7 +334,7 @@ type AssignmentsOfRow struct {
 	Ready             bool
 }
 
-// What somebody has now. It is ready if the sign-in engine knows it. After an extension it does already, because it was
+// What somebody has now. It is ready if nobody has to set it up by hand any more, or if the sign-in engine knows it. After an extension it does already, because it was
 // told about the assignment before, and not that the role has ended.
 func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]AssignmentsOfRow, error) {
 	rows, err := q.db.Query(ctx, assignmentsOf, personID)
@@ -349,6 +355,7 @@ func (q *Queries) AssignmentsOf(ctx context.Context, personID string) ([]Assignm
 			&i.ApplicationName,
 			&i.ApplicationUrl,
 			&i.ApplicationStatus,
+			&i.Connection,
 			&i.Requestable,
 			&i.MaxDays,
 			&i.Pending,

@@ -54,7 +54,9 @@ async function run(): Promise<void> {
     >
   </p>
   <ConfirmedButton
-    v-else-if="application.status === 'active'"
+    v-else-if="
+      application.status === 'active' || application.connection === 'manual'
+    "
     :title="t('reviews.begin.title', { name: textOf(application.name) })"
     :description="t('reviews.begin.description')"
     :action="t('reviews.begin.action')"

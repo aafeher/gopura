@@ -135,6 +135,7 @@ async function submit(): Promise<void> {
     <RoleKey
       v-else
       v-model="role.key"
+      :manual="application?.connection === 'manual'"
       name="key"
       :error="
         wrong.has('key')

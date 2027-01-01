@@ -10,11 +10,14 @@ import type { Manager } from "../people/queries";
 import type { Details } from "./queries";
 
 type Texts = Record<string, string>;
+type Connection = Details["connection"];
 type Algorithm =
   components["schemas"]["ApplicationDetails"]["signatureAlgorithm"];
 
 /** What the form of an application holds. */
 export interface Settings {
+  /** It is chosen once, and never changes. */
+  connection: Connection;
   name: Texts;
   description: Texts;
   url: string;
@@ -49,6 +52,7 @@ export interface RoleValues {
 }
 
 export const newSettings = (): Settings => ({
+  connection: "oidc",
   name: {},
   description: {},
   url: "",
@@ -80,6 +84,7 @@ export const roleValuesOf = (role: Role): RoleValues => ({
 });
 
 export const settingsOf = (application: Details): Settings => ({
+  connection: application.connection,
   name: { ...application.name },
   description: { ...application.description },
   url: application.url,
@@ -111,14 +116,17 @@ export const textsBody = ({
 export const settingsBody = (settings: Settings) => ({
   ...textsBody(settings),
   url: settings.url.trim(),
-  redirectUris: [
-    ...new Set(
-      settings.redirects
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
-  ],
+  redirectUris:
+    settings.connection === "manual"
+      ? []
+      : [
+          ...new Set(
+            settings.redirects
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean),
+          ),
+        ],
   ...(settings.owner && { ownerId: settings.owner.id }),
   pkce: settings.pkce,
   signatureAlgorithm: settings.signatureAlgorithm,
@@ -163,10 +171,13 @@ export const wrongRole = (body: ReturnType<typeof roleBody>): string[] => [
 ];
 export const emptySettings = (
   body: ReturnType<typeof settingsBody>,
+  connection: Connection,
 ): string[] => [
   ...emptyTexts(body),
   ...(body.url ? [] : ["url"]),
-  ...(body.redirectUris.length > 0 ? [] : ["redirectUris"]),
+  ...(body.redirectUris.length > 0 || connection === "manual"
+    ? []
+    : ["redirectUris"]),
 ];
 
 /** The fields that the portal refused, such as "roles[0].key". */

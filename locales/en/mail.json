@@ -26,7 +26,7 @@
   },
   "approved": {
     "subject": "Your access to {application} is approved",
-    "text": "You get the role {role} in {application}, until {date}. It is usually ready within a minute.",
+    "text": "You get the role {role} in {application}, until {date}. Gopura shows when it is ready.",
     "button": "Open my access"
   },
   "rejected": {
@@ -48,5 +48,15 @@
     "subject": "Access to {application} ends soon if nobody confirms it",
     "text": "Some access to {application} has not been confirmed yet. It ends after {date}. If people still need it, please confirm it before then.",
     "button": "Open the review"
+  },
+  "tasks": {
+    "button": "Open the tasks",
+    "subject": "To do by hand: access to {application}",
+    "text": "Gopura cannot set up access in {application} itself. Tasks that wait for you: {count}. Please do them in the application, and then mark them as done in Gopura."
+  },
+  "tasks_reminder": {
+    "button": "Open the tasks",
+    "subject": "Reminder: access to {application} waits for somebody",
+    "text": "Access to {application} has to be set up or taken away by hand, and this has been waiting for days. Tasks that are open: {count}. Until they are done, people do not have what was approved, or still have what has ended."
   }
 }

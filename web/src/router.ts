@@ -25,6 +25,7 @@ import SettingsPage from "./features/settings/SettingsPage.vue";
 import StatusPage from "./features/status/StatusPage.vue";
 import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
 import SignInFailedPage from "./features/sign-in/SignInFailedPage.vue";
+import TasksPage from "./features/tasks/TasksPage.vue";
 import { t } from "./i18n";
 import { isAdministrator, session } from "./session";
 import { focusTitle } from "./shell/focus";
@@ -88,6 +89,12 @@ export const router = createRouter({
         { path: "", name: "reviews", components: {} },
         { path: ":id", name: "review", component: ReviewDetail },
       ],
+    },
+    {
+      path: "/tasks",
+      name: "tasks",
+      component: TasksPage,
+      meta: { title: () => t("tasks.title") },
     },
     {
       path: "/people",

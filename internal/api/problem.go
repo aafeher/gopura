@@ -55,6 +55,7 @@ const (
 	codeUnsupportedType    Code = "request.unsupported_type"
 	codeServerFailed       Code = "server.failed"
 	codeOtherPerson        Code = "session.other_person"
+	codeTaskClosed         Code = "task.closed"
 	codeSessionMissing     Code = "session.missing"
 )
 
@@ -79,6 +80,7 @@ var codes = []struct {
 	{codeReviewDecided, http.StatusConflict},
 	{codeNothingToReview, http.StatusConflict},
 	{codeReviewOpen, http.StatusConflict},
+	{codeTaskClosed, http.StatusConflict},
 	{codeMailMissing, http.StatusConflict},
 	{codePersonChanged, http.StatusConflict},
 	{codeAccountMissing, http.StatusConflict},

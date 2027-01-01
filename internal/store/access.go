@@ -515,7 +515,7 @@ func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, ac
 	if err != nil {
 		return err
 	}
-	// The person keeps the role, so nothing tells the sign-in engine to take it away.
+	// The person keeps the role, so nothing takes it away in the application.
 	for _, earlier := range extended {
 		if err := addEvent(ctx, queries, event{
 			at: now, actorID: &actorID, action: "access.ended", objectType: "assignment", objectID: earlier,
@@ -530,9 +530,6 @@ func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, ac
 	if err != nil {
 		return err
 	}
-	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: id, Kind: joins, Now: now}); err != nil {
-		return err
-	}
 	if err := addEvent(ctx, queries, event{
 		at: now, actorID: &actorID, action: "access.granted", objectType: "assignment", objectID: id,
 		after: map[string]any{
@@ -541,7 +538,7 @@ func (s *Store) assign(ctx context.Context, tx pgx.Tx, request AccessRequest, ac
 	}); err != nil {
 		return err
 	}
-	return s.addJob(ctx, tx, MembershipJob{PersonID: request.SubjectID, RoleID: request.RoleID})
+	return s.passOnAccess(ctx, tx, id, request.SubjectID, request.RoleID, true, len(extended) > 0, now)
 }
 
 // Assignment is a role that somebody has.
@@ -552,8 +549,8 @@ type Assignment struct {
 	Since, LastDay            time.Time
 	// Ready says whether the sign-in engine knows it, so that the application lets the person in.
 	Ready bool
-	// Retired says that nobody gets into the application any more.
-	Retired bool
+	// Retired says that the application is not in use any more. Nobody gets in, unless people set the access up there (Manual).
+	Retired, Manual bool
 	// Requestable says whether people can ask for the role now, MaxDays for how long (nil if there is no limit), and Pending
 	// whether the person has asked for more already. Excluded says that they have another role too that excludes this one.
 	Requestable, Pending, Excluded bool
@@ -571,7 +568,7 @@ func (s *Store) AssignmentsOf(ctx context.Context, personID string) ([]Assignmen
 		assignments[i] = Assignment{
 			ID: row.ID, RoleID: row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			URL: row.ApplicationUrl, Since: row.ValidFrom, LastDay: row.ValidUntil, Ready: row.Ready,
-			Retired: row.ApplicationStatus != ApplicationActive, Requestable: row.Requestable, Pending: row.Pending, Excluded: row.Excluded, MaxDays: row.MaxDays,
+			Retired: row.ApplicationStatus != ApplicationActive, Manual: row.Connection == ConnectionManual, Requestable: row.Requestable, Pending: row.Pending, Excluded: row.Excluded, MaxDays: row.MaxDays,
 		}
 	}
 	return assignments, nil
@@ -657,9 +654,6 @@ type endOf struct{ assignmentID, personID, roleID, reason, inPlaceOf string }
 // passOnEnd notes the end of an access and passes it on. The actor is nil if it is the portal itself.
 func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, end endOf, actorID *string, now time.Time) error {
 	queries := s.queries.WithTx(tx)
-	if err := queries.AddWorkItem(ctx, generated.AddWorkItemParams{AssignmentID: end.assignmentID, Kind: leaves, Now: now}); err != nil {
-		return err
-	}
 	entry := event{
 		at: now, actorID: actorID, action: "access.ended", objectType: "assignment", objectID: end.assignmentID,
 		after: map[string]any{"person_id": end.personID, "role_id": end.roleID, "reason": end.reason},
@@ -670,7 +664,7 @@ func (s *Store) passOnEnd(ctx context.Context, tx pgx.Tx, end endOf, actorID *st
 	if err := addEvent(ctx, queries, entry); err != nil {
 		return err
 	}
-	return s.addJob(ctx, tx, MembershipJob{PersonID: end.personID, RoleID: end.roleID})
+	return s.passOnAccess(ctx, tx, end.assignmentID, end.personID, end.roleID, false, false, now)
 }
 
 // CancelAccessRequest takes a request back, as long as it waits for a decision. Only whoever has made it can do that.

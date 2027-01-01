@@ -58,5 +58,8 @@
   },
   "sign_in": {
     "unavailable": "A bejelentkezésért felelős szolgáltatás nem válaszol. Próbáld újra néhány perc múlva."
+  },
+  "task": {
+    "closed": "Ezzel már senkinek sincs dolga: valaki megelőzött, vagy közben megváltozott a hozzáférés. Nézd meg újra a listát."
   }
 }

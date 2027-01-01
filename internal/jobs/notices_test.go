@@ -54,6 +54,8 @@ type fakeNotices struct {
 	needed bool
 	review store.ReviewNotice
 	drift  store.DriftNotice
+	tasks  store.TaskNotice
+	told   *[]string
 }
 
 func (f fakeNotices) Notice(context.Context, store.NoticeJob, time.Time) (store.Notice, bool, error) {
@@ -66,6 +68,15 @@ func (f fakeNotices) ReviewNotice(context.Context, store.ReviewNoticeJob, time.T
 
 func (f fakeNotices) DriftNotice(context.Context, store.DriftNoticeJob) (store.DriftNotice, bool, error) {
 	return f.drift, f.needed, nil
+}
+
+func (f fakeNotices) TaskNotice(context.Context, store.TaskNoticeJob, time.Time) (store.TaskNotice, bool, error) {
+	return f.tasks, f.needed, nil
+}
+
+func (f fakeNotices) TellDoers(_ context.Context, job store.TaskNoticeJob, _ time.Time) error {
+	*f.told = append(*f.told, job.ApplicationID)
+	return nil
 }
 
 func tell(t *testing.T, notices fakeNotices, job store.NoticeJob, sender *fakeMail, attempt int) (string, error) {
@@ -207,6 +218,52 @@ func TestWhatAMessageAboutDifferencesSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sent := sender.sent(); len(sent) != 1 || sent[0].ID != "drift.7.jane" || sent[0].Path != "/status" || sent[0].Text != "drift" || sent[0].Language != "en" || sent[0].Values["count"] != "2" {
+		t.Errorf("sent %+v", sent)
+	}
+}
+
+func TestWhatAMessageAboutTasksSays(t *testing.T) {
+	sender, told := &fakeMail{}, []string{}
+	w := &taskNoticeWorker{logger: slog.New(slog.DiscardHandler), mail: sender, zone: time.UTC, notices: fakeNotices{
+		needed: true, told: &told, tasks: store.TaskNotice{Email: "jane@example.org", Language: "hu", ApplicationName: store.Texts{"en": "Wiki", "hu": "Tudástár"}, Open: []string{"a", "b", "c"}},
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	for _, person := range []string{"", "jane"} {
+		job := store.TaskNoticeJob{Notice: store.NoticeTasks, ApplicationID: "7", PersonID: person}
+		if err := w.Work(ctx, &river.Job[store.TaskNoticeJob]{JobRow: &rivertype.JobRow{ID: 12, Attempt: 1, MaxAttempts: 84}, Args: job}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := sender.sent()
+	if len(told) != 1 || len(sent) != 1 || sent[0].ID != "tasks.12.0" || sent[0].Path != "/tasks" || sent[0].Text != "tasks" || sent[0].Language != "hu" ||
+		sent[0].Values["application"] != "Tudástár" || sent[0].Values["count"] != "3" {
+		t.Errorf("told %v, sent %+v", told, sent)
+	}
+}
+
+// laterTasks has one more task each time that somebody looks.
+type laterTasks struct {
+	fakeNotices
+	seen  int
+	tasks []string
+}
+
+func (l *laterTasks) TaskNotice(context.Context, store.TaskNoticeJob, time.Time) (store.TaskNotice, bool, error) {
+	l.seen = min(l.seen+1, len(l.tasks))
+	return store.TaskNotice{Email: "jane@example.org", Open: l.tasks[:l.seen]}, true, nil
+}
+
+func TestATaskThatComesDuringAMessageIsToldToo(t *testing.T) {
+	sender := &fakeMail{}
+	w := &taskNoticeWorker{logger: slog.New(slog.DiscardHandler), mail: sender, zone: time.UTC, notices: &laterTasks{tasks: []string{"a", "b"}}}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	job := &river.Job[store.TaskNoticeJob]{JobRow: &rivertype.JobRow{ID: 12, Attempt: 1, MaxAttempts: 84}, Args: store.TaskNoticeJob{Notice: store.NoticeTasks, ApplicationID: "7", PersonID: "jane"}}
+	if err := w.Work(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if sent := sender.sent(); len(sent) != 2 || sent[0].ID == sent[1].ID || sent[1].Values["count"] != "2" {
 		t.Errorf("sent %+v", sent)
 	}
 }

@@ -85,13 +85,14 @@ type request struct {
 }
 
 type application struct {
-	key            string
-	name           store.Texts
-	description    store.Texts
-	owner          string
-	pkce           bool
-	algorithm      string
-	retired        bool
+	key         string
+	name        store.Texts
+	description store.Texts
+	owner       string
+	pkce        bool
+	algorithm   string
+	retired     bool
+	// Without an address to return to, somebody sets the access up by hand.
 	url, signInURL string
 	roles          []role
 }
@@ -137,6 +138,14 @@ func (d demo) applications() []application {
 				{"chloe", "To enter my hours.", 365, approved},
 				{"ben", "To enter my hours.", 365, open},
 			}, administrator}},
+		},
+		{
+			key: "archive", name: store.Texts{"en": "Archive", "hu": "Irattár"},
+			description: store.Texts{"en": "Signed contracts. It knows no common sign-in.", "hu": "Aláírt szerződések. Nem ismeri a közös bejelentkezést."},
+			owner:       "martin", algorithm: "ES256", url: "https://archive.example.org/",
+			roles: []role{{"reader", "Reader", "Olvasó", []request{
+				{"anna", "I look for the contracts of our suppliers.", 90, approved},
+			}, ""}},
 		},
 		{
 			key: "newsletter", name: store.Texts{"en": "Newsletter", "hu": "Hírlevél"}, retired: true,
@@ -337,9 +346,13 @@ func (d demo) addApplication(ctx context.Context, a application, actor string) e
 			return err
 		}
 		added := store.NewApplication{Key: a.key, ApplicationSettings: store.ApplicationSettings{
-			Name: a.name, Description: a.description, URL: a.url, OwnerID: owner, RedirectURIs: []string{a.signInURL}, PKCE: a.pkce,
-			SignatureAlgorithm: a.algorithm,
+			Name: a.name, Description: a.description, URL: a.url, OwnerID: owner, PKCE: a.pkce, SignatureAlgorithm: a.algorithm,
 		}}
+		if a.signInURL == "" {
+			added.Connection = store.ConnectionManual
+		} else {
+			added.RedirectURIs = []string{a.signInURL}
+		}
 		for _, r := range a.roles {
 			steps := []store.Step{{Kind: access.ApproverManager}}
 			if r.then != "" {

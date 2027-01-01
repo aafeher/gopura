@@ -6,6 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 import { connectionLost } from "../connection";
 import { useApprovals } from "../features/approvals/queries";
 import { useReviews } from "../features/reviews/queries";
+import { useTasks } from "../features/tasks/queries";
 import { plural, t } from "../i18n";
 import { usePreferences } from "../preferences";
 import { isAdministrator, signingOut, signOut } from "../session";
@@ -31,7 +32,8 @@ let commandsNext = false;
 const commandKeys = ["mod", "K"];
 const { data: approvals } = useApprovals();
 const { data: reviews } = useReviews();
-/** What waits for a decision, by page. */
+const { data: tasks } = useTasks();
+/** What waits for the person, by page. */
 const waiting = computed(() => {
   const requests = approvals.value?.approvals.length ?? 0;
   const access =
@@ -47,6 +49,9 @@ const waiting = computed(() => {
       count: access,
       label: plural("reviews.waiting", access),
     };
+  const todo = tasks.value?.tasks.length ?? 0;
+  if (todo)
+    entries["tasks"] = { count: todo, label: plural("tasks.waiting", todo) };
   return entries;
 });
 const mainPages = computed(() =>
@@ -144,7 +149,7 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. There the account has the search, the reviews, the settings and the pages for administrators, and the settings have the theme. -->
+      <!-- A phone has room for five entries. There the account has the search, the reviews, the tasks, the settings and the pages for administrators, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="

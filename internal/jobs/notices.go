@@ -150,3 +150,61 @@ func (*reviewNoticeWorker) Timeout(*river.Job[store.ReviewNoticeJob]) time.Durat
 func (*reviewNoticeWorker) NextRetry(job *river.Job[store.ReviewNoticeJob]) time.Time {
 	return nextMail(job.Attempt)
 }
+
+// taskNoticeWorker tells people by e-mail that there are tasks for them.
+type taskNoticeWorker struct {
+	river.WorkerDefaults[store.TaskNoticeJob]
+	logger  *slog.Logger
+	notices Notices
+	mail    Mail
+	zone    *time.Location
+}
+
+// Work is called by the queue.
+func (w *taskNoticeWorker) Work(ctx context.Context, job *river.Job[store.TaskNoticeJob]) error {
+	err := w.tell(ctx, job.ID, job.Args)
+	warnNotSent(w.logger, job.JobRow, err, "notice", job.Args.Notice, "application", job.Args.ApplicationID, "person", job.Args.PersonID)
+	return err
+}
+
+func (w *taskNoticeWorker) tell(ctx context.Context, id int64, job store.TaskNoticeJob) error {
+	today := access.Today(time.Now(), w.zone)
+	if job.PersonID == "" {
+		return w.notices.TellDoers(ctx, job, today)
+	}
+	told := map[string]bool{}
+	for {
+		notice, needed, err := w.notices.TaskNotice(ctx, job, today)
+		if err != nil || !needed {
+			return err
+		}
+		news := slices.DeleteFunc(slices.Clone(notice.Open), func(task string) bool { return told[task] })
+		if len(news) == 0 {
+			return nil
+		}
+		language := w.mail.Language(notice.Language)
+		if err := w.mail.Send(ctx, mail.Message{
+			// The same person can get this message again later.
+			ID: job.Notice + "." + strconv.FormatInt(id, 10) + "." + strconv.Itoa(len(told)), To: notice.Email, Language: language, Text: job.Notice, Path: "/tasks",
+			Values: map[string]string{
+				"application": nameIn(w.mail, notice.ApplicationName, language), "count": strconv.Itoa(len(notice.Open)),
+			},
+		}); err != nil {
+			return err
+		}
+		// Meanwhile there may be another one. Its own message was not added, because this one is still running.
+		for _, task := range news {
+			told[task] = true
+		}
+	}
+}
+
+// Timeout is called by the queue. There can be a second message.
+func (*taskNoticeWorker) Timeout(*river.Job[store.TaskNoticeJob]) time.Duration {
+	return 2*mail.Patience + 10*time.Second
+}
+
+// NextRetry is called by the queue.
+func (*taskNoticeWorker) NextRetry(job *river.Job[store.TaskNoticeJob]) time.Time {
+	return nextMail(job.Attempt)
+}

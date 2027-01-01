@@ -26,7 +26,7 @@
   },
   "approved": {
     "subject": "Jóváhagyták a hozzáférésedet: {application}",
-    "text": "Megkapod ezt a szerepkört: {application}, {role}, eddig: {date}. Általában egy percen belül használhatod.",
+    "text": "Megkapod ezt a szerepkört: {application}, {role}, eddig: {date}. A Gopurában látod, mikor használhatod.",
     "button": "Hozzáféréseim megnyitása"
   },
   "rejected": {
@@ -48,5 +48,15 @@
     "subject": "Hamarosan megszűnnek a meg nem erősített hozzáférések: {application}",
     "text": "Néhány hozzáférést még senki nem erősített meg. Alkalmazás: {application}. Ezek {date} után megszűnnek. Ha valakinek még kell, erősítsd meg addig.",
     "button": "Felülvizsgálat megnyitása"
+  },
+  "tasks": {
+    "button": "Feladatok megnyitása",
+    "subject": "Kézi teendő: hozzáférés, {application}",
+    "text": "A Gopura ebben az alkalmazásban nem tudja maga beállítani a hozzáféréseket: {application}. Rád váró feladatok: {count}. Végezd el őket az alkalmazásban, utána jelöld késznek a Gopurában."
+  },
+  "tasks_reminder": {
+    "button": "Feladatok megnyitása",
+    "subject": "Emlékeztető: kézi teendő, {application}",
+    "text": "Ebben az alkalmazásban kézzel kell hozzáférést megadni vagy elvenni, és ez már napok óta várat magára: {application}. Nyitott feladatok: {count}. Amíg nincsenek kész, valakinek hiányzik, amit jóváhagytak, vagy még megvan, ami már lejárt."
   }
 }

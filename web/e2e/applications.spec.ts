@@ -192,6 +192,7 @@ const applications: Details[] = [
       "What we know about floods and dams.\nAsk the owner before you delete a page.",
       "Amit az árvizekről és a gátakról tudunk.\nMielőtt törölsz egy oldalt, kérdezd meg a felelőst.",
     ),
+    connection: "oidc",
     url: "https://wiki.example.org/",
     status: "active",
     ready: true,
@@ -604,6 +605,7 @@ test("an application is added with its roles, and the engine has it", async ({
   await field(page, "Address").press("Control+Enter");
   expect((await sent).postDataJSON()).toEqual({
     key,
+    connection: "oidc",
     name: { en: "Shop  for all", hu: "Bolt" },
     description: {},
     url: "https://shop.test/",

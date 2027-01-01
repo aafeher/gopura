@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryCache } from "@pinia/colada";
+import { tasksKey } from "../tasks/queries";
 
 import { api, contentOf, done } from "../../api/client";
 import type { components } from "../../api/generated/schema";
@@ -41,6 +42,8 @@ export function useDecide(id: string) {
     // After a failure too: somebody else may have been faster.
     onSettled: () => {
       void cache.invalidateQueries({ key: approvalsKey });
+      // Perhaps the same person has to set it up.
+      void cache.invalidateQueries({ key: tasksKey });
     },
   });
 }

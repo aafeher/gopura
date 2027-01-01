@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/aafeher/gopura/internal/store"
 )
 
 // wish is a request. began is 2027-01-04.
@@ -255,5 +257,19 @@ func TestTheRequesterReadsTheDecision(t *testing.T) {
 	page := answered[AccessRequestPage](p, http.MethodGet, "/access-requests", "", 200)
 	if one := page.Requests[0]; one.Status != "rejected" || len(one.Decisions) != 1 || one.Decisions[0].Comment != "Not now" || one.Decisions[0].Result != "reject" || one.Decisions[0].By.DisplayName != "Max Boss" || one.WaitsFor != nil {
 		t.Errorf("request = %+v", one)
+	}
+}
+
+func TestWhereAnAccessStands(t *testing.T) {
+	for want, one := range map[string][]store.Assignment{
+		"active":    {{Ready: true}, {Ready: true, Retired: true, Manual: true}},
+		"settingUp": {{}, {Retired: true, Manual: true}},
+		"retired":   {{Retired: true}, {Ready: true, Retired: true}},
+	} {
+		for _, assignment := range one {
+			if got := assignmentStatus(assignment); got != want {
+				t.Errorf("%+v is %s, want %s", assignment, got, want)
+			}
+		}
 	}
 }
