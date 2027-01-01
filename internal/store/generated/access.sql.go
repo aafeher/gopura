@@ -12,6 +12,8 @@ const accessRequests = `-- name: AccessRequests :many
 select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.requester_id, q.subject_id,
   p.display_name as subject_name, p.username as subject_username,
   r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind, s.position as step,
+  (s.reminded_at is not null)::boolean as reminded, (s.passed_on_at is not null)::boolean as passed_on,
+  coalesce((select max(d.decided_at) from decision d where d.request_id = q.id), q.created_at)::timestamptz as waits_since,
   (select count(*) from request_step e where e.request_id = q.id)::integer as steps,
   m.id as manager_id, m.display_name as manager_name, m.username as manager_username, coalesce(m.status = 'active', false)::boolean as manager_active,
   o.id as owner_id, o.display_name as owner_name, o.username as owner_username, coalesce(o.status = 'active', false)::boolean as owner_active,
@@ -64,6 +66,9 @@ type AccessRequestsRow struct {
 	ApplicationStatus string
 	ApproverKind      string
 	Step              int32
+	Reminded          bool
+	PassedOn          bool
+	WaitsSince        time.Time
 	Steps             int32
 	ManagerID         *string
 	ManagerName       *string
@@ -116,6 +121,9 @@ func (q *Queries) AccessRequests(ctx context.Context, arg AccessRequestsParams) 
 			&i.ApplicationStatus,
 			&i.ApproverKind,
 			&i.Step,
+			&i.Reminded,
+			&i.PassedOn,
+			&i.WaitsSince,
 			&i.Steps,
 			&i.ManagerID,
 			&i.ManagerName,
@@ -642,6 +650,36 @@ func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (Members
 		&i.OpenItems,
 	)
 	return i, err
+}
+
+const noteOthersAsked = `-- name: NoteOthersAsked :exec
+update request_step set passed_on_at = $1::timestamptz where request_id = $2 and position = $3
+`
+
+type NoteOthersAskedParams struct {
+	Now       time.Time
+	RequestID string
+	Position  int32
+}
+
+func (q *Queries) NoteOthersAsked(ctx context.Context, arg NoteOthersAskedParams) error {
+	_, err := q.db.Exec(ctx, noteOthersAsked, arg.Now, arg.RequestID, arg.Position)
+	return err
+}
+
+const noteReminder = `-- name: NoteReminder :exec
+update request_step set reminded_at = $1::timestamptz where request_id = $2 and position = $3
+`
+
+type NoteReminderParams struct {
+	Now       time.Time
+	RequestID string
+	Position  int32
+}
+
+func (q *Queries) NoteReminder(ctx context.Context, arg NoteReminderParams) error {
+	_, err := q.db.Exec(ctx, noteReminder, arg.Now, arg.RequestID, arg.Position)
+	return err
 }
 
 const recipient = `-- name: Recipient :one

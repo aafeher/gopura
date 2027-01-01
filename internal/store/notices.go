@@ -16,6 +16,8 @@ import (
 const (
 	NoticeRequested = "requested" // For whoever has to decide.
 	NoticeDecided   = "decided"   // For whoever has asked.
+	NoticeReminder  = "reminder"  // For whoever has to decide, and has not for some days.
+	NoticePassedOn  = "passed_on" // For those who are asked because nobody else decides.
 )
 
 // mailQueue has workers of its own, so that a mail server that hangs does not hold up any access.
@@ -47,6 +49,8 @@ type Notice struct {
 	// Language is empty if the person has not chosen one.
 	Language string
 	Request  AccessRequest
+	// For is the person in whose place the recipient decides as a deputy, otherwise nil.
+	For *PersonName
 }
 
 // Notice returns what a message has to say. The second result is false if there is nothing to say any more: the person has
@@ -61,7 +65,7 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob, today time.Time) (Not
 	if err != nil {
 		return Notice{}, false, err
 	}
-	if job.Notice == NoticeRequested {
+	if job.Notice != NoticeDecided {
 		administrator, err := s.queries.IsAdministrator(ctx, job.PersonID)
 		if err != nil {
 			return Notice{}, false, fmt.Errorf("read whether somebody is an administrator: %w", err)
@@ -72,7 +76,7 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob, today time.Time) (Not
 		}
 		if _, err := request.MayDecide(job.PersonID, administrator); err != nil {
 			err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-				return s.tellDeciders(ctx, tx, request.ID, request.Step, request.Request)
+				return s.tellInstead(ctx, tx, job.Notice, request)
 			})
 			return Notice{}, false, err
 		}
@@ -80,12 +84,28 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob, today time.Time) (Not
 	if recipient.Email == nil || recipient.Status != statusActive {
 		return Notice{}, false, nil
 	}
-	return Notice{Email: *recipient.Email, Language: recipient.Locale, Request: request}, true, nil
+	notice := Notice{Email: *recipient.Email, Language: recipient.Locale, Request: request}
+	if request.Status == RequestPending && request.Deputy() == job.PersonID {
+		notice.For = request.WaitsFor
+	}
+	return notice, true, nil
+}
+
+// tellInstead adds the message for those whom it concerns by now.
+func (s *Store) tellInstead(ctx context.Context, tx pgx.Tx, notice string, request AccessRequest) error {
+	if notice != NoticePassedOn {
+		return s.tellDeciders(ctx, tx, notice, request.ID, request.Step, request.Request)
+	}
+	// Whoever has to decide knows it already.
+	if owner := request.SecondOwner(); owner != "" {
+		return s.addJob(ctx, tx, NoticeJob{Notice: notice, RequestID: request.ID, PersonID: owner, Step: request.Step})
+	}
+	return nil
 }
 
 // tellDeciders adds a message for the person who has to decide and for their deputy, or for every administrator if there is
 // nobody.
-func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID string, step int32, request access.Request) error {
+func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, notice, requestID string, step int32, request access.Request) error {
 	deciders := []string{request.Decider()}
 	if deciders[0] == "" {
 		var err error
@@ -97,7 +117,7 @@ func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID string, s
 		deciders = append(deciders, deputy)
 	}
 	for _, person := range deciders {
-		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeRequested, RequestID: requestID, PersonID: person, Step: step}); err != nil {
+		if err := s.addJob(ctx, tx, NoticeJob{Notice: notice, RequestID: requestID, PersonID: person, Step: step}); err != nil {
 			return err
 		}
 	}

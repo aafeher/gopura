@@ -38,7 +38,6 @@ const usual: Schemas["Approval"] = {
   lastDay: "2027-06-08",
   createdAt: "2027-03-08T10:00:00Z",
   retired: false,
-  asDeputy: false,
   step: 1,
   steps: 1,
   decisions: [],
@@ -385,10 +384,10 @@ test("a later step shows what was decided before", async ({ page }) => {
   expect(decisions).toEqual([{ step: 2, result: "approve" }]);
 });
 
-test("a deputy reads for whom they decide", async ({ page }) => {
+test("whoever decides for somebody reads why", async ({ page }) => {
   await pretend(page, {
     approvals: [
-      { ...usual, inPlaceOf: person(42, "jane", "Jane Doe"), asDeputy: true },
+      { ...usual, inPlaceOf: person(42, "jane", "Jane Doe"), as: "deputy" },
     ],
   });
   await page.goto(`/approvals/${usual.id}`);
@@ -396,6 +395,17 @@ test("a deputy reads for whom they decide", async ({ page }) => {
     page.getByText("You decide for Jane Doe, as a deputy."),
   ).toBeVisible();
   await expect(page.getByText("As an administrator")).toBeHidden();
+
+  await page.unrouteAll();
+  await pretend(page, {
+    approvals: [
+      { ...usual, inPlaceOf: person(42, "jane", "Jane Doe"), as: "owner" },
+    ],
+  });
+  await page.reload();
+  await expect(
+    page.getByText("As the owner of the application you can decide instead"),
+  ).toBeVisible();
 });
 
 test("somebody else was faster", async ({ page, problems }) => {

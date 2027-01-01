@@ -48,12 +48,15 @@ func (w *noticeWorker) tell(ctx context.Context, job store.NoticeJob) error {
 		return err
 	}
 	request := notice.Request
-	text, path := "requested", "/approvals/"+request.ID
+	text, path := job.Notice, "/approvals/"+request.ID
 	if job.Notice == store.NoticeDecided {
 		text, path = "approved", "/access"
 		if request.Status == store.RequestRejected {
 			text = "rejected"
 		}
+	}
+	if job.Notice == store.NoticeRequested && notice.For != nil {
+		text = "deputy"
 	}
 	id := job.Notice + "." + job.RequestID + "." + job.PersonID
 	if job.Step > 1 {
@@ -61,12 +64,16 @@ func (w *noticeWorker) tell(ctx context.Context, job store.NoticeJob) error {
 		id += "." + strconv.Itoa(int(job.Step))
 	}
 	language := w.mail.Language(notice.Language)
+	instead := ""
+	if notice.For != nil {
+		instead = notice.For.DisplayName
+	}
 	return w.mail.Send(ctx, mail.Message{
 		ID: id, To: notice.Email, Language: language, Text: text, Path: path,
 		// Neither the reason nor the comment: they are personal, and a message passes through other hands.
 		Values: map[string]string{
 			"person": request.Subject.DisplayName, "date": request.LastDay.Format(time.DateOnly),
-			"application": w.name(request.ApplicationName, language), "role": w.name(request.RoleName, language),
+			"application": w.name(request.ApplicationName, language), "role": w.name(request.RoleName, language), "instead": instead,
 		},
 	})
 }

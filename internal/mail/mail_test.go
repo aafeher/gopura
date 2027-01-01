@@ -171,7 +171,7 @@ func (s *server) sender(t *testing.T, settings config.Mail) *Sender {
 
 var request = Message{
 	ID: "requested.1.2", To: "jane@example.org", Text: "requested", Path: "/approvals/1",
-	Values: map[string]string{"person": "Anna Kovács-Szentgyörgyi", "application": "Wiki", "role": "Reader", "date": "2027-06-08"},
+	Values: map[string]string{"instead": "Jane Doe", "person": "Anna Kovács-Szentgyörgyi", "application": "Wiki", "role": "Reader", "date": "2027-06-08"},
 }
 
 func TestNothingIsSentWithoutTheEncryptionThatWasAskedFor(t *testing.T) {
@@ -402,10 +402,10 @@ func TestEveryTextIsCompleteInEveryLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, language := range config.Languages {
-		if len(sender.texts[language]) != 3 {
+		if len(sender.texts[language]) != 6 {
 			t.Errorf("%s has %d messages", language, len(sender.texts[language]))
 		}
-		for _, name := range []string{"requested", "approved", "rejected"} {
+		for _, name := range []string{"requested", "deputy", "reminder", "passed_on", "approved", "rejected"} {
 			message := request
 			message.Language, message.Text = language, name
 			letter, err := sender.write(message)

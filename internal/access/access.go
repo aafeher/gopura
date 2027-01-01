@@ -54,7 +54,15 @@ type Request struct {
 	Manager, Owner, Chosen *Person
 	// Deputies says who takes the place of whom today. They are all here.
 	Deputies map[string]string
+	// PassedOn says that nobody has decided for PassOnAfter, so the owner of the application may too.
+	PassedOn bool
 }
+
+// Nobody waits for ever for a decision: whoever has to decide is reminded, and later others are asked too.
+const (
+	RemindAfter = 3 * 24 * time.Hour
+	PassOnAfter = 7 * 24 * time.Hour
+)
 
 // concerns says whether the request is about somebody's own access.
 func (r Request) concerns(id string) bool { return id == r.RequesterID || id == r.SubjectID }
@@ -81,9 +89,19 @@ func (r Request) Deputy() string {
 	return ""
 }
 
-// MayDecide says whether somebody may approve or reject the request. The deputy and an administrator may do so in place of
-// the person who has to decide. The log has to say that, and inPlaceOf is the ID of that person. The errors are ErrSelfApproval and
-// ErrNotApprover.
+// SecondOwner returns the ID of the owner of the application if they may decide in the place of the one who has to, because
+// that person has not done so for too long. Otherwise it is empty, also if the owner is the deputy and may decide anyway.
+func (r Request) SecondOwner() string {
+	decider := r.Decider()
+	if !r.PassedOn || decider == "" || r.Owner == nil || !r.Owner.Active || r.Owner.ID == decider || r.Owner.ID == r.Deputy() || r.concerns(r.Owner.ID) {
+		return ""
+	}
+	return r.Owner.ID
+}
+
+// MayDecide says whether somebody may approve or reject the request. The deputy, an administrator and the
+// SecondOwner may do so in place of the person who has to decide. The log has to say that, and inPlaceOf is the ID of that
+// person. The errors are ErrSelfApproval and ErrNotApprover.
 func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err error) {
 	decider := r.Decider()
 	switch {
@@ -91,7 +109,7 @@ func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err
 		return "", ErrSelfApproval
 	case id != "" && id == decider:
 		return "", nil
-	case administrator, id != "" && id == r.Deputy():
+	case administrator, id != "" && (id == r.Deputy() || id == r.SecondOwner()):
 		return decider, nil
 	}
 	return "", ErrNotApprover

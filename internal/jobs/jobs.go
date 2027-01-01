@@ -54,6 +54,11 @@ type Expiry interface {
 	Expire(ctx context.Context, today, now time.Time) error
 }
 
+// Reminders is what the jobs need from the database to remind those who have to decide.
+type Reminders interface {
+	Remind(ctx context.Context, today, now time.Time) error
+}
+
 // Log is what the jobs need from the database to sign the log.
 type Log interface {
 	CheckLog(ctx context.Context, checkpoint func(audit.Checkpoint) error, see func(audit.End) error) (audit.End, error)
@@ -80,6 +85,7 @@ func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Eng
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
 	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
+	river.AddWorker(workers, &reminderWorker{logger: logger, reminders: db, zone: zone})
 	river.AddWorker(workers, &checkpointWorker{logger: logger, log: db, signer: signer})
 	return db.Work(ctx, logger, workers)
 }
@@ -278,6 +284,29 @@ func (w *expiryWorker) Work(ctx context.Context, job *river.Job[store.ExpiryJob]
 
 // NextRetry is called by the queue.
 func (w *expiryWorker) NextRetry(job *river.Job[store.ExpiryJob]) time.Time {
+	return time.Now().Add(pauseAfter(job.Attempt))
+}
+
+// reminderWorker reminds those who have to decide.
+type reminderWorker struct {
+	river.WorkerDefaults[store.ReminderJob]
+	logger    *slog.Logger
+	reminders Reminders
+	zone      *time.Location
+}
+
+// Work is called by the queue.
+func (w *reminderWorker) Work(ctx context.Context, job *river.Job[store.ReminderJob]) error {
+	now := time.Now()
+	err := w.reminders.Remind(ctx, access.Today(now, w.zone), now)
+	if err != nil && !errors.Is(err, context.Canceled) { // The portal stops, and does it again after the start.
+		w.logger.Warn("nobody could be reminded of a request that waits. Trying again.", "attempt", job.Attempt, "error", err)
+	}
+	return err
+}
+
+// NextRetry is called by the queue.
+func (w *reminderWorker) NextRetry(job *river.Job[store.ReminderJob]) time.Time {
 	return time.Now().Add(pauseAfter(job.Attempt))
 }
 

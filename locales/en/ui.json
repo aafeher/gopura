@@ -13,6 +13,7 @@
     "request": {
       "approved": "Approved by {name}, {time}",
       "cancelled": "Closed without a result, {time}",
+      "passedOn": "Nobody has decided for a week, so others were asked too.",
       "rejected": "Rejected by {name}, {time}",
       "step": "Step {step} of {steps}: {state}",
       "title": "My requests",
@@ -190,6 +191,7 @@
       "title": "Approve the access for {name}?"
     },
     "asDeputy": "You decide for {name}, as a deputy. The log names both of you.",
+    "asOwner": "{name} has to decide about it, but nobody has for a week. As the owner of the application you can decide instead, and the log names both of you.",
     "asked": "Requested",
     "choose": "Choose a request from the list to decide about it.",
     "commentHelp": "Whoever has asked will read this.",
@@ -286,6 +288,7 @@
       "requestAdded": "Access requested",
       "requestApproved": "Request approved",
       "requestCancelled": "Request closed without a result",
+      "requestPassedOn": "Request passed on to others",
       "requestRejected": "Request rejected",
       "requestStepApproved": "Step of a request approved",
       "roleAdded": "Role added",

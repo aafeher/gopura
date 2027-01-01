@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Up to five people can decide about a request for a role, one after the other.
 - Whoever is away can choose a deputy in the settings, who decides in their place.
+- Whoever does not decide for 3 days gets a reminder. After 7 days the owner of the application can decide too, and that person and the administrators get a message. After the update this happens at once for requests that wait that long already.
 
 ### Changed
 

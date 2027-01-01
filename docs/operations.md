@@ -198,7 +198,7 @@ Browsers that have visited the installation once use only HTTPS for its host nam
 
 ## E-mail
 
-With a mail server administrators can invite people, and people can replace a forgotten password and confirm their address. Whoever has to decide about a new request gets a message, their deputy too, and so does whoever has asked when it is decided. If somebody else has to decide later, they see the request in the portal. An installation works without a mail server, and `setup.sh` then warns. Nobody can be invited in that case, "Forgot your password?" does not appear, and requests are visible in the portal only.
+With a mail server administrators can invite people, and people can replace a forgotten password and confirm their address. Whoever has to decide about a new request gets a message, their deputy too, and so does whoever has asked when it is decided. If somebody else has to decide later, they see the request in the portal. If nobody decides, [more messages](data-model.md#process) follow after 3 and 7 days. An installation works without a mail server, and `setup.sh` then warns. Nobody can be invited in that case, "Forgot your password?" does not appear, and requests are visible in the portal only.
 
 - **Add it later:** run `./setup.sh` again and answer its questions, then `docker compose up --detach --wait`.
 - **Encryption:** `starttls` and `tls` both demand an encrypted connection and a valid certificate for the name of the server. If the server offers none, no mail is sent. `none` is meant for a server in your own network, and never sends a password.

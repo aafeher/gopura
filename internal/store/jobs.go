@@ -69,6 +69,17 @@ func (ExpiryJob) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: untilItSucceeds.MaxAttempts, UniqueOpts: onlyOne.UniqueOpts}
 }
 
+// ReminderJob reminds those who have to decide, and passes on what nobody decides about.
+type ReminderJob struct{}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (ReminderJob) Kind() string { return "reminder" }
+
+// InsertOpts lets a job that fails go after a few attempts. The next hour brings another one.
+func (ReminderJob) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: onlyOne.UniqueOpts}
+}
+
 // CheckpointJob checks and signs what is new in the log.
 type CheckpointJob struct{}
 
@@ -115,6 +126,7 @@ func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Wo
 		PeriodicJobs: []*river.PeriodicJob{
 			river.NewPeriodicJob(quarterly{}, func() (river.JobArgs, *river.InsertOpts) { return ExpiryJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return CheckpointJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
+			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return ReminderJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 		},
 		JobTimeout:           jobTimeout,
 		RescueStuckJobsAfter: rescueAfter,

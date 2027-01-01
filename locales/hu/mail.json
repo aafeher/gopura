@@ -1,4 +1,19 @@
 {
+  "deputy": {
+    "button": "Igénylés megnyitása",
+    "subject": "{person} hozzáférést igényel: {application}",
+    "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. {instead} helyetteseként te is dönthetsz róla. Az indoklást a Gopurában olvashatod."
+  },
+  "passed_on": {
+    "button": "Igénylés megnyitása",
+    "subject": "Még senki nem döntött: {person}, {application}",
+    "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. Egy hete senki nem döntött róla. Te is dönthetsz."
+  },
+  "reminder": {
+    "button": "Igénylés megnyitása",
+    "subject": "Emlékeztető: {person} hozzáférést igényel: {application}",
+    "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. Az igénylés napok óta döntésre vár. Te dönthetsz róla."
+  },
   "requested": {
     "subject": "{person} hozzáférést igényel: {application}",
     "text": "{person} ezt a szerepkört igényli: {application}, {role}, eddig: {date}. Kérjük, dönts róla. Az indoklást a Gopurában olvashatod.",

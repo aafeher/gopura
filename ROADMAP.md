@@ -62,7 +62,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 
 ## M3 Governance
 
-- [ ] **M3.1 Approval chains.** Several steps, deputies, reminders, escalation.
+- [x] **M3.1 Approval chains.** Several steps, deputies, reminders, escalation.
 - [ ] **M3.2 Role exclusions.** Roles nobody may hold together, checked at request and at final approval.
 - [ ] **M3.3 Leavers.** One action, or a leaving date, ends all access.
 - [ ] **M3.4 Reviews.** Periodic confirmation by the role owner, reminders, automatic result.

@@ -42,6 +42,12 @@ order by s.position;
 insert into request_step (request_id, position, approver_kind, approver_id, created_at)
 select @request_id, position, approver_kind, approver_id, @now::timestamptz from approval_step where role_id = @role_id;
 
+-- name: NoteReminder :exec
+update request_step set reminded_at = @now::timestamptz where request_id = @request_id and position = @position;
+
+-- name: NoteOthersAsked :exec
+update request_step set passed_on_at = @now::timestamptz where request_id = @request_id and position = @position;
+
 -- name: AddAccessRequest :one
 insert into access_request (requester_id, subject_id, role_id, reason, valid_until, created_at)
 values (@requester_id, @subject_id, @role_id, @reason, @valid_until, @now)
@@ -53,6 +59,8 @@ returning id;
 select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.requester_id, q.subject_id,
   p.display_name as subject_name, p.username as subject_username,
   r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind, s.position as step,
+  (s.reminded_at is not null)::boolean as reminded, (s.passed_on_at is not null)::boolean as passed_on,
+  coalesce((select max(d.decided_at) from decision d where d.request_id = q.id), q.created_at)::timestamptz as waits_since,
   (select count(*) from request_step e where e.request_id = q.id)::integer as steps,
   m.id as manager_id, m.display_name as manager_name, m.username as manager_username, coalesce(m.status = 'active', false)::boolean as manager_active,
   o.id as owner_id, o.display_name as owner_name, o.username as owner_username, coalesce(o.status = 'active', false)::boolean as owner_active,

@@ -76,6 +76,7 @@ type AccessRequest struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	ClosedAt    *time.Time  `json:"closedAt,omitempty" doc:"Missing as long as it waits for a decision"`
 	WaitsFor    *PersonName `json:"waitsFor,omitempty" doc:"Who has to decide. Missing if these are the administrators, or if it is closed."`
+	PassedOn    bool        `json:"passedOn" doc:"Nobody has decided for a week, so the owner of the application and the administrators were asked too"`
 	Progress
 }
 
@@ -111,8 +112,8 @@ type Approval struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	HeldUntil   string      `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
 	Retired     bool        `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
-	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if a deputy or an administrator would decide in the place of that person."`
-	AsDeputy    bool        `json:"asDeputy" doc:"The person who asks is the deputy of inPlaceOf today"`
+	InPlaceOf   *PersonName `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if somebody else would decide in the place of that person."`
+	As          string      `json:"as,omitempty" enum:"deputy,owner,administrator" doc:"Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision."`
 	Progress
 }
 
@@ -228,7 +229,7 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 		list.Approvals[i] = Approval{
 			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
-			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), AsDeputy: request.AsDeputy, Progress: progressOf(request.AccessRequest),
+			CreatedAt: request.CreatedAt, Retired: request.Retired, InPlaceOf: nameOf(request.InPlaceOf), As: request.As, Progress: progressOf(request.AccessRequest),
 		}
 		if request.HeldUntil != nil {
 			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)
@@ -380,7 +381,7 @@ func describeRequest(request store.AccessRequest) AccessRequest {
 		ID: request.ID, Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 		Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
 		Status: request.Status, CreatedAt: request.CreatedAt, ClosedAt: request.ClosedAt,
-		WaitsFor: nameOf(request.WaitsFor), Progress: progressOf(request),
+		WaitsFor: nameOf(request.WaitsFor), PassedOn: request.Status == store.RequestPending && request.PassedOn, Progress: progressOf(request),
 	}
 }
 
