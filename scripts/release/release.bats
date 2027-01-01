@@ -25,7 +25,8 @@ setup_file() {
   ssh-keygen -q -t ed25519 -N "" -C "" -f "$BATS_FILE_TMPDIR/key"
   ssh-keygen -q -t ed25519 -N "" -C "" -f "$BATS_FILE_TMPDIR/foreign"
   echo "maintainer namespaces=\"git\" $(cat "$BATS_FILE_TMPDIR/key.pub")" >>deploy/release-signers
-  awk '{ print } /^## \[Unreleased\]/ { print "\n## [0.0.7] - 2026-01-01\n\nFor the test.\n\n### Added\n\n- One thing.\n\n## [0.0.6] - 2026-01-01\n\nOlder." }' \
+  # After what is not released yet, which belongs to neither of them.
+  awk '/^## \[[0-9]/ && !added { added = 1; print "## [0.0.7] - 2026-01-01\n\nFor the test.\n\n### Added\n\n- One thing.\n\n## [0.0.6] - 2026-01-01\n\nOlder.\n" } { print }' \
     CHANGELOG.md >changed && mv changed CHANGELOG.md
   git add --all
   git commit --quiet --message "a release"
