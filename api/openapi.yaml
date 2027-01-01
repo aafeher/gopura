@@ -686,6 +686,14 @@ components:
         - sentAt
         - expiresAt
       type: object
+    LastDayChange:
+      additionalProperties: false
+      properties:
+        lastDay:
+          description: Missing if the person stays
+          format: date
+          type: string
+      type: object
     LogChange:
       additionalProperties: false
       properties:
@@ -743,6 +751,7 @@ components:
             - person.deputy_ended
             - person.invited
             - person.invited_again
+            - person.last_day_changed
             - person.left
             - person.manager_changed
             - person.returned
@@ -798,6 +807,7 @@ components:
             - person.deputy_ended
             - person.invited
             - person.invited_again
+            - person.last_day_changed
             - person.left
             - person.manager_changed
             - person.returned
@@ -1110,8 +1120,12 @@ components:
         invitation:
           $ref: "#/components/schemas/Invitation"
           description: The last one that was sent, as long as the person is invited. Missing if it could not be sent.
+        lastDay:
+          description: When it is over, the person is deactivated. Missing if they stay.
+          format: date
+          type: string
         status:
-          description: Invited people have not signed in yet
+          description: Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then.
           enum:
             - invited
             - active
@@ -1181,16 +1195,24 @@ components:
         invitation:
           $ref: "#/components/schemas/Invitation"
           description: The last one that was sent, as long as the person is invited. Missing if it could not be sent.
+        lastDay:
+          description: When it is over, the person is deactivated. Missing if they stay.
+          format: date
+          type: string
         manager:
           $ref: "#/components/schemas/Manager"
           description: Missing if the person has none
         status:
-          description: Invited people have not signed in yet
+          description: Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then.
           enum:
             - invited
             - active
             - leaving
             - left
+          type: string
+        today:
+          description: As the organization counts it. A last day cannot be before it.
+          format: date
           type: string
         username:
           description: The name for the sign-in
@@ -1200,6 +1222,7 @@ components:
           format: date-time
           type: string
       required:
+        - today
         - version
         - id
         - displayName
@@ -1249,6 +1272,7 @@ components:
             - person.not_invited
             - person.left
             - person.own_account
+            - person.last_administrator
             - person.own_role
             - session.other_person
             - person.username_taken
@@ -3345,7 +3369,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
-      summary: Deactivate somebody, who is signed out and cannot sign in any more, or take that back. Nobody deactivates themselves.
+      summary: Deactivate somebody, who is signed out, loses every access and cannot sign in any more, or let them sign in again. Nobody deactivates themselves.
   /api/v1/people/{id}/administrator:
     put:
       operationId: set-administrator
@@ -3508,6 +3532,96 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Service Unavailable
       summary: Send the invitation again. Links in earlier ones stop working.
+  /api/v1/people/{id}/last-day:
+    put:
+      operationId: set-last-day
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LastDayChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonDetails"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "408":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Timeout
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Say when somebody leaves. They are deactivated as soon as that day is over. Nobody changes their own last day.
   /api/v1/requestable-roles:
     get:
       operationId: list-requestable-roles

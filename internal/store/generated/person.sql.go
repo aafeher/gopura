@@ -113,7 +113,7 @@ func (q *Queries) ChangeAccount(ctx context.Context, arg ChangeAccountParams) (s
 
 const deactivate = `-- name: Deactivate :exec
 update person
-set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null,
+set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null, ends_on = null,
   updated_at = greatest($1, updated_at + interval '1 microsecond')
 where id = $2
 `
@@ -123,7 +123,7 @@ type DeactivateParams struct {
 	ID  string
 }
 
-// The invitation no longer counts, also if the person returns.
+// The invitation and the leaving date no longer count, also if the person returns.
 func (q *Queries) Deactivate(ctx context.Context, arg DeactivateParams) error {
 	_, err := q.db.Exec(ctx, deactivate, arg.Now, arg.ID)
 	return err
@@ -279,7 +279,7 @@ func (q *Queries) LockManagers(ctx context.Context) error {
 }
 
 const lockPerson = `-- name: LockPerson :one
-select keycloak_user_id, email, given_name, family_name, manager_id, status, updated_at from person where id = $1 for no key update
+select keycloak_user_id, email, given_name, family_name, manager_id, status, ends_on, updated_at from person where id = $1 for no key update
 `
 
 type LockPersonRow struct {
@@ -289,6 +289,7 @@ type LockPersonRow struct {
 	FamilyName     *string
 	ManagerID      *string
 	Status         string
+	EndsOn         *time.Time
 	UpdatedAt      time.Time
 }
 
@@ -303,13 +304,14 @@ func (q *Queries) LockPerson(ctx context.Context, id string) (LockPersonRow, err
 		&i.FamilyName,
 		&i.ManagerID,
 		&i.Status,
+		&i.EndsOn,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const people = `-- name: People :many
-select p.id, p.username, p.email, p.display_name, p.status, p.invited_at,
+select p.id, p.username, p.email, p.display_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator
@@ -339,6 +341,7 @@ type PeopleRow struct {
 	Email         *string
 	DisplayName   string
 	Status        string
+	EndsOn        *time.Time
 	InvitedAt     *time.Time
 	Administrator bool
 }
@@ -364,6 +367,7 @@ func (q *Queries) People(ctx context.Context, arg PeopleParams) ([]PeopleRow, er
 			&i.Email,
 			&i.DisplayName,
 			&i.Status,
+			&i.EndsOn,
 			&i.InvitedAt,
 			&i.Administrator,
 		); err != nil {
@@ -377,8 +381,35 @@ func (q *Queries) People(ctx context.Context, arg PeopleParams) ([]PeopleRow, er
 	return items, nil
 }
 
+const peopleToDeactivate = `-- name: PeopleToDeactivate :many
+select p.id from person p
+where p.ends_on < $1::date or p.status = 'left' and exists (select from assignment g where g.person_id = p.id and g.ended_at is null)
+order by p.ends_on, p.id
+`
+
+// Those whose last day is over. Whoever was deactivated before version 0.2.0 kept the access, which ends now too.
+func (q *Queries) PeopleToDeactivate(ctx context.Context, today time.Time) ([]string, error) {
+	rows, err := q.db.Query(ctx, peopleToDeactivate, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personByID = `-- name: PersonByID :one
-select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.invited_at,
+select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator,
@@ -396,6 +427,7 @@ type PersonByIDRow struct {
 	GivenName       *string
 	FamilyName      *string
 	Status          string
+	EndsOn          *time.Time
 	InvitedAt       *time.Time
 	Administrator   bool
 	ManagerID       *string
@@ -416,6 +448,7 @@ func (q *Queries) PersonByID(ctx context.Context, id string) (PersonByIDRow, err
 		&i.GivenName,
 		&i.FamilyName,
 		&i.Status,
+		&i.EndsOn,
 		&i.InvitedAt,
 		&i.Administrator,
 		&i.ManagerID,
@@ -493,6 +526,36 @@ type SaveSettingsParams struct {
 func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) error {
 	_, err := q.db.Exec(ctx, saveSettings, arg.Locale, arg.Theme, arg.ID)
 	return err
+}
+
+const setLastDay = `-- name: SetLastDay :exec
+update person set ends_on = $1::date, updated_at = greatest($2, updated_at + interval '1 microsecond') where id = $3
+`
+
+type SetLastDayParams struct {
+	EndsOn *time.Time
+	Now    time.Time
+	ID     string
+}
+
+func (q *Queries) SetLastDay(ctx context.Context, arg SetLastDayParams) error {
+	_, err := q.db.Exec(ctx, setLastDay, arg.EndsOn, arg.Now, arg.ID)
+	return err
+}
+
+const someAdministratorStays = `-- name: SomeAdministratorStays :one
+select exists (
+  select from portal_role r join person p on p.id = r.person_id
+  where r.role = 'administrator' and r.ended_at is null and p.status = 'active' and p.ends_on is null
+)::boolean
+`
+
+// Somebody who is an administrator and has no leaving date.
+func (q *Queries) SomeAdministratorStays(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, someAdministratorStays)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const withdrawInvitation = `-- name: WithdrawInvitation :execrows

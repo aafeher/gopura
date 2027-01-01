@@ -446,7 +446,7 @@ func personWith(status, account string) store.PersonDetail {
 }
 
 func TestOnlyWhoeverHasLeftIsDisabled(t *testing.T) {
-	for status, want := range map[string]bool{"left": false, "active": true, "invited": true, "leaving": true} {
+	for status, want := range map[string]bool{"left": false, "active": true, "invited": true} {
 		engine := &fakeEngine{enabled: map[string]bool{}}
 		if err := work(t, &fakePeople{person: personWith(status, "a")}, engine); err != nil || engine.enabled["a"] != want {
 			t.Errorf("%s: enabled %v, %v, want %v", status, engine.enabled["a"], err, want)
@@ -644,5 +644,30 @@ func TestOnlyALogThatIsIntactIsSigned(t *testing.T) {
 		if test.log.last.Position != test.signed || (test.says == "") != (said.Len() == 0) || !strings.Contains(said.String(), test.says) {
 			t.Errorf("%s: signed up to %d, log = %q", name, test.log.last.Position, said.String())
 		}
+	}
+}
+
+type fakeExpiry struct {
+	done []string
+	days []time.Time
+	fail error
+}
+
+func (f *fakeExpiry) Leave(_ context.Context, today, _ time.Time) error {
+	f.done, f.days = append(f.done, "leave"), append(f.days, today)
+	return f.fail
+}
+
+func (f *fakeExpiry) Expire(_ context.Context, today, _ time.Time) error {
+	f.done, f.days = append(f.done, "expire"), append(f.days, today)
+	return nil
+}
+
+func TestAFailureWithLeaversDoesNotKeepExpiredAccess(t *testing.T) {
+	expiry := &fakeExpiry{fail: errors.New("no")}
+	w := &expiryWorker{logger: slog.New(slog.DiscardHandler), access: expiry, zone: time.UTC}
+	err := w.Work(t.Context(), &river.Job[store.ExpiryJob]{JobRow: &rivertype.JobRow{Attempt: 1}})
+	if !errors.Is(err, expiry.fail) || !slices.Equal(expiry.done, []string{"leave", "expire"}) || !expiry.days[0].Equal(expiry.days[1]) {
+		t.Errorf("%v, done %v for %v", err, expiry.done, expiry.days)
 	}
 }

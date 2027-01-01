@@ -81,7 +81,7 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob, today time.Time) (Not
 			return Notice{}, false, err
 		}
 	}
-	if recipient.Email == nil || recipient.Status != statusActive {
+	if recipient.Email == nil || recipient.Status != StatusActive {
 		return Notice{}, false, nil
 	}
 	notice := Notice{Email: *recipient.Email, Language: recipient.Locale, Request: request}

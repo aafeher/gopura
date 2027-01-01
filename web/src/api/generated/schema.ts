@@ -340,7 +340,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Deactivate somebody, who is signed out and cannot sign in any more, or take that back. Nobody deactivates themselves. */
+        /** Deactivate somebody, who is signed out, loses every access and cannot sign in any more, or let them sign in again. Nobody deactivates themselves. */
         put: operations["set-active"];
         post?: never;
         delete?: never;
@@ -377,6 +377,23 @@ export interface paths {
         put?: never;
         /** Send the invitation again. Links in earlier ones stop working. */
         post: operations["renew-invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/last-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say when somebody leaves. They are deactivated as soon as that day is over. Nobody changes their own last day. */
+        put: operations["set-last-day"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -867,6 +884,13 @@ export interface components {
             /** Format: date-time */
             sentAt: string;
         };
+        LastDayChange: {
+            /**
+             * Format: date
+             * @description Missing if the person stays
+             */
+            lastDay?: string;
+        };
         LogChange: {
             /** @description The same for afterwards */
             after?: string[];
@@ -877,7 +901,7 @@ export interface components {
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -891,7 +915,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -1036,7 +1060,12 @@ export interface components {
             /** @description The last one that was sent, as long as the person is invited. Missing if it could not be sent. */
             invitation?: components["schemas"]["Invitation"];
             /**
-             * @description Invited people have not signed in yet
+             * Format: date
+             * @description When it is over, the person is deactivated. Missing if they stay.
+             */
+            lastDay?: string;
+            /**
+             * @description Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then.
              * @enum {string}
              */
             status: "invited" | "active" | "leaving" | "left";
@@ -1069,13 +1098,23 @@ export interface components {
             id: string;
             /** @description The last one that was sent, as long as the person is invited. Missing if it could not be sent. */
             invitation?: components["schemas"]["Invitation"];
+            /**
+             * Format: date
+             * @description When it is over, the person is deactivated. Missing if they stay.
+             */
+            lastDay?: string;
             /** @description Missing if the person has none */
             manager?: components["schemas"]["Manager"];
             /**
-             * @description Invited people have not signed in yet
+             * @description Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then.
              * @enum {string}
              */
             status: "invited" | "active" | "leaving" | "left";
+            /**
+             * Format: date
+             * @description As the organization counts it. A last day cannot be before it.
+             */
+            today: string;
             /** @description The name for the sign-in */
             username: string;
             /**
@@ -1094,7 +1133,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -3964,6 +4003,131 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "set-last-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastDayChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

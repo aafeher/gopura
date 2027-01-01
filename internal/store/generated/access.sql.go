@@ -502,6 +502,43 @@ func (q *Queries) DecisionsAbout(ctx context.Context, requestIds []string) ([]De
 	return items, nil
 }
 
+const endAssignmentsOf = `-- name: EndAssignmentsOf :many
+update assignment set ended_at = $1::timestamptz, end_reason = 'left'
+where id in (select g.id from assignment g where g.ended_at is null and g.person_id = $2 order by g.valid_until, g.id for update)
+returning id, role_id
+`
+
+type EndAssignmentsOfParams struct {
+	Now      time.Time
+	PersonID string
+}
+
+type EndAssignmentsOfRow struct {
+	ID     string
+	RoleID string
+}
+
+// In the same order as above, so that the two never wait for each other.
+func (q *Queries) EndAssignmentsOf(ctx context.Context, arg EndAssignmentsOfParams) ([]EndAssignmentsOfRow, error) {
+	rows, err := q.db.Query(ctx, endAssignmentsOf, arg.Now, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EndAssignmentsOfRow
+	for rows.Next() {
+		var i EndAssignmentsOfRow
+		if err := rows.Scan(&i.ID, &i.RoleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endExpired = `-- name: EndExpired :many
 update assignment set ended_at = $1::timestamptz, end_reason = 'expired'
 where id in (

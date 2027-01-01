@@ -387,6 +387,54 @@ test("whoever is deactivated is out at once, and can come back", async ({
   await expect(again.getByRole("heading", { name: "Home" })).toBeVisible();
 });
 
+test("somebody has a last day, and stays after all", async ({
+  page,
+  browser,
+}) => {
+  const bela = await active(browser);
+  await page.goto(`/people/${bela.id}`);
+  const day = page.getByLabel("Last day", { exact: true });
+  const save = page.getByRole("button", { name: "Save the last day" });
+  await save.click();
+  await expect(day).toBeFocused();
+  await expect(page.getByText("Choose today or a later day.")).toBeVisible();
+  await day.fill("2026-01-01");
+  await save.click();
+  await expect(day).toBeFocused();
+  await expect(page.locator("dl").getByText("Active")).toBeVisible();
+
+  const last = `${String(new Date().getFullYear() + 1)}-01-31`;
+  await day.fill(last);
+  // What was typed is not lost by accident.
+  await nav(page).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("dialog").getByRole("button").first().press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await day.press("Enter");
+  const title = page.getByRole("heading", { name: "Access", exact: true });
+  await expect(title).toBeFocused();
+  await expect(page.locator("dl").getByText("Leaving")).toBeVisible();
+  await expect(
+    page.getByText(/^\s*The last day of this person is/),
+  ).toBeVisible();
+  await expect(
+    rows(page).filter({ hasText: bela.username }).getByText("Leaving"),
+  ).toBeVisible();
+  expect((await bela.page.request.get("/api/v1/session")).status()).toBe(200);
+
+  // A day that is only half typed is no wish to remove it.
+  await day.fill("");
+  await save.click();
+  await expect(day).toBeFocused();
+  await expect(page.getByText("Choose today or a later day.")).toBeVisible();
+  await page.reload();
+  await expect(day).toHaveValue(last);
+
+  await page.getByRole("button", { name: "Remove the last day" }).click();
+  await expect(title).toBeFocused();
+  await expect(page.locator("dl").getByText("Active")).toBeVisible();
+  await expect(day).toHaveValue("");
+});
+
 test("a second click after a lost answer does not do the opposite", async ({
   page,
   browser,
@@ -454,7 +502,7 @@ test("nobody deactivates themselves", async ({ page }) => {
 });
 
 const people = [
-  ["Ágnes Kovács-Szentgyörgyi", "agnes", "active", true],
+  ["Ágnes Kovács-Szentgyörgyi", "agnes", "leaving", true],
   ["Bartholomew Montgomery-Featherstonehaugh", "bartholomew", "invited", false],
   ["Cecil Barna", "cecil", "active", false],
   ["Dóra Nagy", "dora", "invited", false],
@@ -469,7 +517,9 @@ const people = [
   administrator,
   givenName: String(displayName).split(" ")[0],
   familyName: String(displayName).split(" ")[1],
+  today: "2026-12-29",
   version: "2026-12-29T09:30:00Z",
+  ...(index === 0 && { lastDay: "2099-01-31" }),
   ...(index === 2 && {
     manager: {
       id: "0194d3a0-0000-7000-8000-000000000001",
@@ -685,6 +735,7 @@ const views = {
   manager: `/people/${people[2]?.id ?? ""}/edit`,
   role: `/people/${people[2]?.id ?? ""}`,
   deactivate: `/people/${people[2]?.id ?? ""}`,
+  leaving: `/people/${people[0]?.id ?? ""}`,
   left: `/people/${people[5]?.id ?? ""}`,
   reactivate: `/people/${people[5]?.id ?? ""}`,
 };
@@ -716,7 +767,8 @@ for (const language of ["en", "hu"] as const)
         }
         if (name === "manager") {
           await page.locator("main form button[aria-haspopup]").click();
-          await expect(page.getByRole("option")).toHaveCount(3);
+          // Whoever is leaving is no manager for somebody new.
+          await expect(page.getByRole("option")).toHaveCount(2);
         }
         if (["role", "deactivate", "reactivate"].includes(name)) {
           const buttons = page.locator("main section button");

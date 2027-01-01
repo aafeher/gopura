@@ -311,6 +311,7 @@
       "deputyEnded": "Deputy ended",
       "exclusionAdded": "Roles excluded from each other",
       "exclusionEnded": "Roles allowed together",
+      "lastDayChanged": "Last day changed",
       "managerChanged": "Manager changed",
       "personChanged": "Person changed",
       "personInvited": "Person invited",
@@ -380,6 +381,7 @@
       "description": "Description",
       "expired": "Its last day is over",
       "extended": "It was extended",
+      "left": "The person left",
       "name": "Name",
       "no": "No",
       "noLimit": "No limit",
@@ -404,12 +406,13 @@
   "people": {
     "access": {
       "end": "Deactivate",
-      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. An invitation and the administrator role end too. An application that is already open can keep working for a short time.",
+      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. Every access ends for good, and so do an invitation and the administrator role. An application that is already open can keep working for a short time.",
       "endTitle": "Deactivate {name}?",
+      "ends": "The last day of this person is {day}. Then they are deactivated, and every access ends.",
       "give": "Reactivate",
-      "giveDescription": "They can sign in again as before. Whoever had only an invitation needs a new one. The administrator role does not come back by itself.",
+      "giveDescription": "They can sign in again. Their access and the administrator role do not come back by themselves. Whoever had only an invitation needs a new one.",
       "giveTitle": "Reactivate {name}?",
-      "has": "If this person leaves, deactivate them. You can take that back.",
+      "has": "If this person leaves, enter their last day, or deactivate them at once.",
       "hasNot": "This person can no longer sign in. If the service for signing in is down, the applications follow as soon as it is back.",
       "own": "Nobody can deactivate themselves. Ask another administrator.",
       "title": "Access"
@@ -449,6 +452,14 @@
       "username": "Username",
       "usernameHelp": "For the sign-in. It cannot be changed later.",
       "usernameInvalid": "Use at least three characters: small letters without accents, digits, and in between also dots, hyphens and underscores."
+    },
+    "lastDay": {
+      "failed": "The last day of {name} was not changed",
+      "help": "When this day is over, the person is deactivated and every access ends.",
+      "invalid": "Choose today or a later day.",
+      "remove": "Remove the last day",
+      "save": "Save the last day",
+      "title": "Last day"
     },
     "manager": {
       "chosen": "Manager: {name}",

@@ -11,6 +11,13 @@ select exists (
   select from portal_role where person_id = @person_id and role = 'administrator' and ended_at is null
 )::boolean;
 
+-- name: SomeAdministratorStays :one
+-- Somebody who is an administrator and has no leaving date.
+select exists (
+  select from portal_role r join person p on p.id = r.person_id
+  where r.role = 'administrator' and r.ended_at is null and p.status = 'active' and p.ends_on is null
+)::boolean;
+
 -- name: EndPortalRole :execrows
 update portal_role set ended_at = @now::timestamptz where person_id = @person_id and role = @role and ended_at is null;
 
@@ -26,7 +33,7 @@ values (@at, sqlc.narg(actor_id), @action, @object_type, @object_id, sqlc.narg(b
 
 -- name: People :many
 -- One more than a page, to know whether there is a next one. Every word has to be somewhere in the names or the address.
-select p.id, p.username, p.email, p.display_name, p.status, p.invited_at,
+select p.id, p.username, p.email, p.display_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator
@@ -43,7 +50,7 @@ order by p.display_name collate "und-x-icu", p.id
 limit @most;
 
 -- name: PersonByID :one
-select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.invited_at,
+select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_name, p.family_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator,
@@ -57,7 +64,7 @@ select pg_advisory_xact_lock(6);
 
 -- name: LockPerson :one
 -- The log may still refer to the person: otherwise two people who edit each other would wait for each other forever.
-select keycloak_user_id, email, given_name, family_name, manager_id, status, updated_at from person where id = @id for no key update;
+select keycloak_user_id, email, given_name, family_name, manager_id, status, ends_on, updated_at from person where id = @id for no key update;
 
 -- name: ReportsTo :one
 -- Whether a person reports to another one, directly or through others. Everybody reports to themselves.
@@ -77,11 +84,20 @@ set given_name = @given_name, family_name = @family_name, display_name = @displa
 where id = @id;
 
 -- name: Deactivate :exec
--- The invitation no longer counts, also if the person returns.
+-- The invitation and the leaving date no longer count, also if the person returns.
 update person
-set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null,
+set status = 'left', former_status = case status when 'invited' then 'invited' else 'active' end, invited_at = null, ends_on = null,
   updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id;
+
+-- name: SetLastDay :exec
+update person set ends_on = sqlc.narg(ends_on)::date, updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
+
+-- name: PeopleToDeactivate :many
+-- Those whose last day is over. Whoever was deactivated before version 0.2.0 kept the access, which ends now too.
+select p.id from person p
+where p.ends_on < @today::date or p.status = 'left' and exists (select from assignment g where g.person_id = p.id and g.ended_at is null)
+order by p.ends_on, p.id;
 
 -- name: Reactivate :one
 update person

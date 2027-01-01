@@ -34,6 +34,7 @@ const (
 	codeNotInvited         Code = "person.not_invited"
 	codeLeft               Code = "person.left"
 	codeOwnAccount         Code = "person.own_account"
+	codeLastAdministrator  Code = "person.last_administrator"
 	codeOwnRole            Code = "person.own_role"
 	codePersonChanged      Code = "person.changed"
 	codeUsernameTaken      Code = "person.username_taken"
@@ -81,6 +82,7 @@ var codes = []struct {
 	{codeNotInvited, http.StatusConflict},
 	{codeLeft, http.StatusConflict},
 	{codeOwnAccount, http.StatusConflict},
+	{codeLastAdministrator, http.StatusConflict},
 	{codeOwnRole, http.StatusConflict},
 	{codeOtherPerson, http.StatusConflict},
 	{codeUsernameTaken, http.StatusConflict},

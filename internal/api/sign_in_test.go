@@ -129,7 +129,7 @@ func (p *portal) withKey(digit string) {
 	p.sessions = NewSessions(logger, p.store, p.engine, box)
 	p.sessions.now = func() time.Time { return p.now }
 	p.accounts = &fakeAccounts{accounts: map[string]string{}}
-	p.people = NewPeople(logger, p.store, p.accounts, true)
+	p.people = NewPeople(logger, p.store, p.accounts, true, time.FixedZone("ahead", 2*60*60))
 	p.people.now = p.sessions.now
 	p.secrets = &fakeSecrets{}
 	applications := NewApplications(logger, p.store, p.secrets, "hu")
