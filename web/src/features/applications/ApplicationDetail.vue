@@ -17,6 +17,7 @@ import {
   useApplication,
   useSetActive,
 } from "./queries";
+import ReviewSection from "./ReviewSection.vue";
 
 /** The page beside the list makes a new one of these for each application. */
 const { known } = defineProps<{
@@ -231,6 +232,9 @@ function deciders({ approvers }: Details["roles"][number]): string[] {
         </div>
         <div class="mt-6 border-t border-line pt-6">
           <ExclusionList :application="details" />
+        </div>
+        <div class="mt-6 border-t border-line pt-6">
+          <ReviewSection :application="details" />
         </div>
         <div class="mt-6 border-t border-line pt-6">
           <ConnectionValues :application="details" />

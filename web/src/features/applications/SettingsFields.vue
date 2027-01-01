@@ -5,7 +5,7 @@ import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
 import USwitch from "@nuxt/ui/components/Switch.vue";
 import UTextarea from "@nuxt/ui/components/Textarea.vue";
 
-import { t } from "../../i18n";
+import { plural, t } from "../../i18n";
 import PersonField from "../people/PersonField.vue";
 import type { Settings } from "./form";
 import TextsFields from "./TextsFields.vue";
@@ -82,6 +82,20 @@ const old =
       :label="(name) => t('applications.form.ownerChosen', { name })"
     />
   </UFormField>
+  <URadioGroup
+    v-model="settings.reviewMonths"
+    :legend="t('reviews.schedule.title')"
+    :items="[
+      { value: 3, label: plural('reviews.schedule.months', 3) },
+      { value: 6, label: plural('reviews.schedule.months', 6) },
+      { value: 12, label: plural('reviews.schedule.months', 12) },
+      { value: 0, label: t('reviews.schedule.never') },
+    ]"
+    class="rail:col-span-2"
+  />
+  <p class="-mt-2 text-12 text-muted rail:col-span-2">
+    {{ t("reviews.schedule.help") }}
+  </p>
   <details :open="old" class="rail:col-span-2">
     <summary class="min-h-10 cursor-pointer py-2.5 font-medium">
       {{ t("applications.form.old") }}

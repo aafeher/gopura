@@ -44,6 +44,11 @@
     "too_large": "Ez egyszerre túl sok. Rövidítsd le, és próbáld újra.",
     "unsupported_type": "A portál nem ismeri ezt a formátumot. Töltsd újra az oldalt, és próbáld újra."
   },
+  "review": {
+    "decided": "Erről a hozzáférésről közben már döntöttek, vagy megszűnt. Töltsd újra az oldalt, és látod, mi a helyzet most.",
+    "nothing": "Senkinek nincs hozzáférése ehhez az alkalmazáshoz, vagy az alkalmazás kivezetett. Nincs mit felülvizsgálni.",
+    "open": "Ennek az alkalmazásnak már tart a felülvizsgálata. Töltsd újra az oldalt, és látod."
+  },
   "server": {
     "failed": "Nálunk történt hiba. Próbáld újra néhány perc múlva."
   },

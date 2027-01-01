@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import { connectionLost } from "../connection";
 import { useApprovals } from "../features/approvals/queries";
+import { useReviews } from "../features/reviews/queries";
 import { plural, t } from "../i18n";
 import { usePreferences } from "../preferences";
 import { isAdministrator, signingOut, signOut } from "../session";
@@ -29,7 +30,25 @@ const signOutProblem = ref("");
 let commandsNext = false;
 const commandKeys = ["mod", "K"];
 const { data: approvals } = useApprovals();
-const waiting = computed(() => approvals.value?.approvals.length ?? 0);
+const { data: reviews } = useReviews();
+/** What waits for a decision, by page. */
+const waiting = computed(() => {
+  const requests = approvals.value?.approvals.length ?? 0;
+  const access =
+    reviews.value?.reviews.reduce((sum, { waiting }) => sum + waiting, 0) ?? 0;
+  const entries: Partial<Record<string, { count: number; label: string }>> = {};
+  if (requests)
+    entries["approvals"] = {
+      count: requests,
+      label: plural("approvals.waiting", requests),
+    };
+  if (access)
+    entries["reviews"] = {
+      count: access,
+      label: plural("reviews.waiting", access),
+    };
+  return entries;
+});
 const mainPages = computed(() =>
   destinations().filter(({ name }) => name !== "settings"),
 );
@@ -111,15 +130,11 @@ function toggleTheme(): void {
       <NavigationEntry
         v-for="{ name, title, icon, keys, ...page } in mainPages"
         :key="name"
-        :class="{ 'max-rail:hidden': 'administrator' in page }"
+        :class="{ 'max-rail:hidden': 'inMenu' in page }"
         :to="{ name }"
-        :label="
-          name === 'approvals' && waiting
-            ? plural('approvals.waiting', waiting)
-            : title()
-        "
+        :label="waiting[name]?.label ?? title()"
         :icon="icon"
-        :waiting="name === 'approvals' ? waiting : 0"
+        :waiting="waiting[name]?.count ?? 0"
         :keys="keys"
       />
       <NavigationEntry
@@ -129,7 +144,7 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. There the account has the search, the settings and the pages for administrators, and the settings have the theme. -->
+      <!-- A phone has room for five entries. There the account has the search, the reviews, the settings and the pages for administrators, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="

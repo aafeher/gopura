@@ -28,5 +28,20 @@
     "subject": "Your request for {application} is rejected",
     "text": "You do not get the role {role} in {application}. Gopura shows who decided and why.",
     "button": "Open my access"
+  },
+  "review": {
+    "subject": "Please review who has access to {application}",
+    "text": "Once in a while Gopura asks whether everybody still needs their access. Please go through the list for {application} by {date}. Access that nobody confirms ends after that day.",
+    "button": "Open the review"
+  },
+  "review_reminder": {
+    "subject": "Reminder: review who has access to {application}",
+    "text": "Some access to {application} still waits for your decision. Please go through the list by {date}. Access that nobody confirms ends after that day.",
+    "button": "Open the review"
+  },
+  "review_warning": {
+    "subject": "Access to {application} ends soon if nobody confirms it",
+    "text": "Some access to {application} has not been confirmed yet. It ends after {date}. If people still need it, please confirm it before then.",
+    "button": "Open the review"
   }
 }

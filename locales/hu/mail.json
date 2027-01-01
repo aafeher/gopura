@@ -28,5 +28,20 @@
     "subject": "Elutasították az igénylésedet: {application}",
     "text": "Nem kapod meg ezt a szerepkört: {application}, {role}. A Gopurában látod, ki döntött így, és miért.",
     "button": "Hozzáféréseim megnyitása"
+  },
+  "review": {
+    "subject": "Nézd át, kinek van hozzáférése: {application}",
+    "text": "A Gopura időnként megkérdezi, hogy mindenkinek kell-e még a hozzáférése. Kérjük, menj végig a listán eddig: {date}. Alkalmazás: {application}. Amit addig senki nem erősít meg, az a nap után megszűnik.",
+    "button": "Felülvizsgálat megnyitása"
+  },
+  "review_reminder": {
+    "subject": "Emlékeztető: nézd át, kinek van hozzáférése: {application}",
+    "text": "Néhány hozzáférés még a döntésedre vár. Alkalmazás: {application}. Kérjük, menj végig a listán eddig: {date}. Amit addig senki nem erősít meg, az a nap után megszűnik.",
+    "button": "Felülvizsgálat megnyitása"
+  },
+  "review_warning": {
+    "subject": "Hamarosan megszűnnek a meg nem erősített hozzáférések: {application}",
+    "text": "Néhány hozzáférést még senki nem erősített meg. Alkalmazás: {application}. Ezek {date} után megszűnnek. Ha valakinek még kell, erősítsd meg addig.",
+    "button": "Felülvizsgálat megnyitása"
   }
 }

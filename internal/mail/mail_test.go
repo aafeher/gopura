@@ -402,10 +402,10 @@ func TestEveryTextIsCompleteInEveryLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, language := range config.Languages {
-		if len(sender.texts[language]) != 6 {
+		if len(sender.texts[language]) != 9 {
 			t.Errorf("%s has %d messages", language, len(sender.texts[language]))
 		}
-		for _, name := range []string{"requested", "deputy", "reminder", "passed_on", "approved", "rejected"} {
+		for _, name := range []string{"requested", "deputy", "reminder", "passed_on", "approved", "rejected", "review", "review_reminder", "review_warning"} {
 			message := request
 			message.Language, message.Text = language, name
 			letter, err := sender.write(message)

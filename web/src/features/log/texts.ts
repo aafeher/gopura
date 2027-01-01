@@ -7,10 +7,13 @@ export function actionText(action: Entry["action"]): string {
   const texts: Record<Entry["action"], string> = {
     "access.ended": t("log.action.accessEnded"),
     "access.granted": t("log.action.accessGranted"),
+    "access.confirmed": t("log.action.accessConfirmed"),
     "application.added": t("log.action.applicationAdded"),
     "application.changed": t("log.action.applicationChanged"),
     "application.reinstated": t("log.action.applicationReinstated"),
     "application.retired": t("log.action.applicationRetired"),
+    "application.review_begun": t("log.action.reviewBegun"),
+    "application.review_closed": t("log.action.reviewClosed"),
     "application.secret_renewed": t("log.action.secretRenewed"),
     "application.secret_shown": t("log.action.secretShown"),
     "person.changed": t("log.action.personChanged"),
@@ -65,6 +68,7 @@ export function fieldText(field: Change["field"]): string {
     reason: t("log.field.reason"),
     redirectUris: t("applications.form.redirects"),
     requestable: t("log.field.requestable"),
+    reviewMonths: t("reviews.schedule.title"),
     signatureAlgorithm: t("applications.connect.algorithm"),
     status: t("log.field.status"),
     step: t("log.field.step"),
@@ -81,6 +85,7 @@ export function valueText(
   if (!values?.length) {
     if (["approver", "manager", "owner"].includes(field))
       return t("applications.nobody");
+    if (field === "reviewMonths") return t("reviews.schedule.never");
     return field === "maxDays" ? t("log.value.noLimit") : t("log.value.none");
   }
   const known: Partial<Record<Change["field"], Record<string, string>>> = {
@@ -100,6 +105,7 @@ export function valueText(
       expired: t("log.value.expired"),
       extended: t("log.value.extended"),
       left: t("log.value.left"),
+      review: t("log.value.review"),
     },
     requestable: { true: t("log.value.yes"), false: t("log.value.no") },
     status: {
@@ -114,6 +120,8 @@ export function valueText(
       if (field === "firstDay" || field === "lastDay") return formatDay(value);
       if (field === "maxDays")
         return plural("applications.roles.atMost", Number(value));
+      if (field === "reviewMonths")
+        return plural("reviews.schedule.months", Number(value));
       return known[field]?.[value] ?? value;
     }),
   );

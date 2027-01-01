@@ -177,6 +177,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applications/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review the access to an application now. The next one of the schedule counts from today. */
+        post: operations["begin-review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{id}/roles": {
         parameters: {
             query?: never;
@@ -417,6 +434,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The open reviews in which the person who is signed in may decide */
+        get: operations["list-reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A review in which the person who is signed in may decide, or could have */
+        get: operations["get-review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{id}/items/{assignmentId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep or remove an access. Nobody decides about their own. */
+        post: operations["decide-review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -624,6 +692,12 @@ export interface components {
             /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. */
             redirectUris: string[];
             /**
+             * Format: int32
+             * @description The time from one review of the access to the next. Missing for no reviews. The first one counts from today.
+             * @enum {integer}
+             */
+            reviewMonths?: 3 | 6 | 12;
+            /**
              * @description Only old applications need RS256
              * @default ES256
              * @enum {string}
@@ -653,12 +727,25 @@ export interface components {
             name: {
                 [key: string]: string;
             };
+            /**
+             * Format: date
+             * @description When the next review begins. Missing if there is no schedule.
+             */
+            nextReview?: string;
+            /** @description The review that is under way */
+            openReview?: components["schemas"]["OpenReview"];
             /** @description Missing if the application has none */
             owner?: components["schemas"]["PersonName"];
             pkce: boolean;
             /** @description False until everything is set up in the background, after every change, usually for a second */
             ready: boolean;
             redirectUris: string[];
+            /**
+             * Format: int32
+             * @description The time from one review of the access to the next. Missing if there is no schedule.
+             * @enum {integer}
+             */
+            reviewMonths?: 3 | 6 | 12;
             /** @description In the order in which they were added */
             roles: components["schemas"]["Role"][];
             /** @enum {string} */
@@ -897,11 +984,11 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "deputy" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "deputy" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -915,7 +1002,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
+            action: "access.confirmed" | "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.review_begun" | "application.review_closed" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.last_day_changed" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed" | "role.exclusion_added" | "role.exclusion_ended";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -984,6 +1071,12 @@ export interface components {
             pkce: boolean;
             /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. */
             redirectUris: string[];
+            /**
+             * Format: int32
+             * @description The time from one review of the access to the next. Missing for no reviews. The first one counts from today.
+             * @enum {integer}
+             */
+            reviewMonths?: 3 | 6 | 12;
             roles: components["schemas"]["NewRole"][];
             /**
              * @description Only old applications need RS256
@@ -1028,6 +1121,14 @@ export interface components {
             };
             /** @description Whether people can ask for it themselves */
             requestable: boolean;
+        };
+        OpenReview: {
+            id: string;
+            /**
+             * Format: date
+             * @description What nobody has confirmed by then ends
+             */
+            lastDay: string;
         };
         OwnDeputy: {
             /** @description Missing if there is none, or if the last day is over */
@@ -1133,7 +1234,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -1187,6 +1288,106 @@ export interface components {
             };
             /** @description The request of the person that waits for a decision, if there is one */
             pendingId?: string;
+        };
+        ReviewDecision: {
+            /**
+             * @description Access that is removed ends at once
+             * @enum {string}
+             */
+            result: "keep" | "remove";
+        };
+        ReviewDetails: {
+            application: components["schemas"]["Named"];
+            closed: boolean;
+            /**
+             * Format: int64
+             * @description How many of them are settled
+             */
+            decided: number;
+            /** Format: date */
+            firstDay: string;
+            id: string;
+            /** @description By the name of the person */
+            items: components["schemas"]["ReviewItem"][];
+            /**
+             * Format: date
+             * @description What nobody has confirmed by then ends
+             */
+            lastDay: string;
+            /** @description Who has to decide. Missing if the administrators do, because the application has no owner who could. */
+            owner?: components["schemas"]["PersonName"];
+            /**
+             * Format: date
+             * @description The day in the time zone of the organization
+             */
+            today: string;
+            /**
+             * Format: int64
+             * @description How many accesses are reviewed
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description About how many the person who is signed in can still decide
+             */
+            waiting: number;
+        };
+        ReviewItem: {
+            assignmentId: string;
+            /** @description Who decided. Missing if nobody did so in time. */
+            by?: components["schemas"]["PersonName"];
+            /** Format: date-time */
+            decidedAt?: string;
+            /** Format: date */
+            lastDay: string;
+            /** @description False for the own access, and for a deputy about the access of the owner */
+            mayDecide: boolean;
+            person: components["schemas"]["PersonName"];
+            /**
+             * @description Missing as long as nobody has decided
+             * @enum {string}
+             */
+            result?: "keep" | "remove";
+            role: components["schemas"]["Named"];
+            /** Format: date-time */
+            since: string;
+        };
+        ReviewList: {
+            reviews: components["schemas"]["ReviewSummary"][];
+            /**
+             * Format: date
+             * @description The day in the time zone of the organization
+             */
+            today: string;
+        };
+        ReviewSummary: {
+            application: components["schemas"]["Named"];
+            closed: boolean;
+            /**
+             * Format: int64
+             * @description How many of them are settled
+             */
+            decided: number;
+            /** Format: date */
+            firstDay: string;
+            id: string;
+            /**
+             * Format: date
+             * @description What nobody has confirmed by then ends
+             */
+            lastDay: string;
+            /** @description Who has to decide. Missing if the administrators do, because the application has no owner who could. */
+            owner?: components["schemas"]["PersonName"];
+            /**
+             * Format: int64
+             * @description How many accesses are reviewed
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description About how many the person who is signed in can still decide
+             */
+            waiting: number;
         };
         Role: {
             /** @description Who decides about a request, one after the other */
@@ -2583,6 +2784,100 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "begin-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4166,6 +4461,271 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "list-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "decide-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

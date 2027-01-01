@@ -46,12 +46,15 @@ type Applications struct {
 	engine ApplicationEngine
 	// language is the one that every text needs.
 	language string
-	now      func() time.Time
+	// zone says when a day begins.
+	zone *time.Location
+	now  func() time.Time
 }
 
-// NewApplications returns the applications in the database. The language is the default one of the installation.
-func NewApplications(logger *slog.Logger, db *store.Store, engine ApplicationEngine, language string) *Applications {
-	return &Applications{logger: logger, store: db, engine: engine, language: language, now: time.Now}
+// NewApplications returns the applications in the database. The language is the default one of the installation, and
+// the zone the one of the organization.
+func NewApplications(logger *slog.Logger, db *store.Store, engine ApplicationEngine, language string, zone *time.Location) *Applications {
+	return &Applications{logger: logger, store: db, engine: engine, language: language, zone: zone, now: time.Now}
 }
 
 // Texts holds one text in several languages.
@@ -91,6 +94,9 @@ type ApplicationDetails struct {
 	Issuer             string      `json:"issuer" doc:"The address of the service for signing in, which the application needs"`
 	Roles              []Role      `json:"roles" nullable:"false" doc:"In the order in which they were added"`
 	Exclusions         []Exclusion `json:"exclusions" nullable:"false" doc:"The roles that nobody may have together with one of this application"`
+	ReviewMonths       *int32      `json:"reviewMonths,omitempty" enum:"3,6,12" doc:"The time from one review of the access to the next. Missing if there is no schedule."`
+	NextReview         string      `json:"nextReview,omitempty" format:"date" doc:"When the next review begins. Missing if there is no schedule."`
+	OpenReview         *OpenReview `json:"openReview,omitempty" doc:"The review that is under way"`
 	Version            time.Time   `json:"version" doc:"Changes with every change of the application. The next change sends it back."`
 }
 
@@ -142,6 +148,7 @@ type ApplicationSettings struct {
 	RedirectURIs       []string `json:"redirectUris" nullable:"false" minItems:"1" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer."`
 	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not."`
 	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256"`
+	ReviewMonths       *int32   `json:"reviewMonths,omitempty" enum:"3,6,12" doc:"The time from one review of the access to the next. Missing for no reviews. The first one counts from today."`
 }
 
 // NewApplication is exported for the same reason.
@@ -303,6 +310,7 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	if details.Exclusions, err = a.exclusions(ctx, id); err != nil {
 		return nil, err
 	}
+	describeReviews(&details, application)
 	for i, role := range application.Roles {
 		details.Roles[i] = Role{
 			ID: role.ID, Key: role.Key, Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
@@ -337,13 +345,14 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 	if keycloak.IsReserved(wanted.Key) {
 		return nil, fail(codeKeyTaken)
 	}
+	now := a.now()
 	application := store.NewApplication{
-		Key: wanted.Key, ApplicationSettings: settingsOf(wanted.ApplicationSettings), Roles: make([]store.NewRole, len(wanted.Roles)),
+		Key: wanted.Key, ApplicationSettings: a.settingsOf(wanted.ApplicationSettings, now), Roles: make([]store.NewRole, len(wanted.Roles)),
 	}
 	for i, role := range wanted.Roles {
 		application.Roles[i] = store.NewRole{Key: role.Key, RoleSettings: roleSettingsOf(role.RoleSettings)}
 	}
-	id, err := a.store.AddApplication(ctx, application, actorID, a.now())
+	id, err := a.store.AddApplication(ctx, application, actorID, now)
 	if wrong, ok := errors.AsType[store.NoApproverError](err); ok {
 		return nil, invalid(fmt.Sprintf("body.roles[%d].approvers[%d].personId", wrong.Role, wrong.Step))
 	}
@@ -357,7 +366,8 @@ func (a *Applications) edit(ctx context.Context, id string, wanted ApplicationCh
 	if wrong := a.wrongSettings(wanted.ApplicationSettings); len(wrong) > 0 {
 		return nil, invalid(wrong...)
 	}
-	if err := a.store.EditApplication(ctx, id, wanted.Version, settingsOf(wanted.ApplicationSettings), actorID, a.now()); err != nil {
+	now := a.now()
+	if err := a.store.EditApplication(ctx, id, wanted.Version, a.settingsOf(wanted.ApplicationSettings, now), actorID, now); err != nil {
 		return nil, applicationProblem(err)
 	}
 	return a.get(ctx, id)
@@ -409,10 +419,11 @@ func (a *Applications) clientSecret(ctx context.Context, id string, renew bool, 
 	return &clientSecretOutput{Body: ClientSecret{ClientSecret: secret.Reveal()}}, nil
 }
 
-func settingsOf(wanted ApplicationSettings) store.ApplicationSettings {
+func (a *Applications) settingsOf(wanted ApplicationSettings, now time.Time) store.ApplicationSettings {
 	settings := store.ApplicationSettings{
 		Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, RedirectURIs: wanted.RedirectURIs,
 		PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm,
+		ReviewMonths: wanted.ReviewMonths, Today: access.Today(now, a.zone),
 	}
 	if wanted.OwnerID != "" {
 		settings.OwnerID = &wanted.OwnerID

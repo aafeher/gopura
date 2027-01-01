@@ -36,8 +36,9 @@ order by key;
 
 -- name: ApplicationByID :one
 select a.id, a.key, a.name, a.description, a.url, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
-  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username
-from application a left join person p on p.id = a.owner_id
+  coalesce(a.keycloak_version = a.updated_at, false)::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
+  a.review_months, a.next_review_on, v.id as review_id, v.due_on as review_due_on
+from application a left join person p on p.id = a.owner_id left join review v on v.application_id = a.id and v.closed_at is null
 where a.id = @id;
 
 -- name: RolesOfApplication :many
@@ -49,7 +50,7 @@ order by r.id;
 
 -- name: LockApplication :one
 -- Its roles too: whoever changes one locks the application first.
-select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, updated_at
+select name, description, url, owner_id, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
 from application where id = @id
 for update;
 

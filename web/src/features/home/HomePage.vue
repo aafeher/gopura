@@ -11,15 +11,30 @@ import AssignmentList from "../access/AssignmentList.vue";
 import { useAssignments } from "../access/queries";
 import ApprovalRow from "../approvals/ApprovalRow.vue";
 import { useApprovals } from "../approvals/queries";
+import { useReviews } from "../reviews/queries";
+import ReviewRow from "../reviews/ReviewRow.vue";
 
 /** What waits for the person, what ends soon, and what they have. */
 const shown = 5;
 const { data: open, error: openError, refetch: openAgain } = useApprovals();
 const { data: held, error: heldError, refetch: heldAgain } = useAssignments();
 
+const {
+  data: reviewed,
+  error: reviewError,
+  refetch: reviewAgain,
+} = useReviews();
+/** Those in which something is open that this person can decide. */
+const reviews = computed(
+  () => reviewed.value?.reviews.filter(({ waiting }) => waiting > 0) ?? [],
+);
+
 /** Everything appears together, so that nothing moves. */
 const loading = computed(
-  () => (!open.value && !openError.value) || (!held.value && !heldError.value),
+  () =>
+    (!open.value && !openError.value) ||
+    (!reviewed.value && !reviewError.value) ||
+    (!held.value && !heldError.value),
 );
 const today = computed(() => held.value?.today ?? "");
 const lists = computed(() => {
@@ -51,7 +66,11 @@ const lists = computed(() => {
   </div>
   <div class="mt-4 max-w-240 space-y-8">
     <section
-      v-if="!loading && (open ? open.approvals.length : openError)"
+      v-if="
+        !loading &&
+        ((open ? open.approvals.length : openError) ||
+          (reviewed ? reviews.length : reviewError))
+      "
       aria-labelledby="waiting"
       class="space-y-3"
     >
@@ -63,7 +82,25 @@ const lists = computed(() => {
         :error="openError"
         @again="openAgain()"
       />
-      <template v-if="open">
+      <LoadFailed
+        v-if="reviewError && !reviewed"
+        :error="reviewError"
+        @again="reviewAgain()"
+      />
+      <ul
+        v-if="reviews.length"
+        class="divide-y divide-line rounded-card border border-line bg-surface"
+      >
+        <li v-for="one in reviews" :key="one.id">
+          <RouterLink
+            :to="{ name: 'review', params: { id: one.id } }"
+            class="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 -outline-offset-2 hover:bg-raised-hover"
+          >
+            <ReviewRow :review="one" />
+          </RouterLink>
+        </li>
+      </ul>
+      <template v-if="open?.approvals.length">
         <ul
           class="divide-y divide-line rounded-card border border-line bg-surface"
         >

@@ -52,10 +52,15 @@ func (f *fakeMail) sent() []mail.Message {
 type fakeNotices struct {
 	notice store.Notice
 	needed bool
+	review store.ReviewNotice
 }
 
 func (f fakeNotices) Notice(context.Context, store.NoticeJob, time.Time) (store.Notice, bool, error) {
 	return f.notice, f.needed, nil
+}
+
+func (f fakeNotices) ReviewNotice(context.Context, store.ReviewNoticeJob, time.Time) (store.ReviewNotice, bool, error) {
+	return f.review, f.needed, nil
 }
 
 func tell(t *testing.T, notices fakeNotices, job store.NoticeJob, sender *fakeMail, attempt int) (string, error) {
@@ -91,7 +96,7 @@ func TestWhatAMessageSays(t *testing.T) {
 	} {
 		request.Status = test.status
 		sender := &fakeMail{failures: []error{errors.New("server is down")}}
-		notices := fakeNotices{store.Notice{Email: "jane@example.org", Language: "hu", Request: request}, true}
+		notices := fakeNotices{notice: store.Notice{Email: "jane@example.org", Language: "hu", Request: request}, needed: true}
 		if test.instead != "" {
 			notices.notice.For = &store.PersonName{DisplayName: test.instead}
 		}
@@ -118,7 +123,7 @@ func TestWhatAMessageSays(t *testing.T) {
 
 func TestWhoeverDecidesTwiceGetsTwoMessages(t *testing.T) {
 	sender := &fakeMail{}
-	notices := fakeNotices{store.Notice{Email: "jane@example.org", Request: store.AccessRequest{ID: "7", Status: store.RequestPending}}, true}
+	notices := fakeNotices{notice: store.Notice{Email: "jane@example.org", Request: store.AccessRequest{ID: "7", Status: store.RequestPending}}, needed: true}
 	for _, step := range []int32{1, 2} {
 		job := store.NoticeJob{Notice: store.NoticeRequested, RequestID: "7", PersonID: "jane", Step: step}
 		if _, err := tell(t, notices, job, sender, 1); err != nil {
@@ -134,7 +139,7 @@ func TestANameInAnotherLanguageIsBetterThanNone(t *testing.T) {
 	// The default language was another one when the names were entered.
 	request := store.AccessRequest{ID: "7", Status: store.RequestPending, RoleName: store.Texts{"fr": "Lecteur", "de": "Leser"}, ApplicationName: store.Texts{"fr": "Wiki"}}
 	sender := &fakeMail{}
-	notices := fakeNotices{store.Notice{Email: "jane@example.org", Language: "hu", Request: request}, true}
+	notices := fakeNotices{notice: store.Notice{Email: "jane@example.org", Language: "hu", Request: request}, needed: true}
 	if _, err := tell(t, notices, store.NoticeJob{Notice: store.NoticeRequested, RequestID: "7", PersonID: "jane"}, sender, 1); err != nil || len(sender.sent()) != 1 {
 		t.Fatalf("sent %+v, %v", sender.sent(), err)
 	}
@@ -152,5 +157,33 @@ func TestAMessageIsTriedForAboutThreeDays(t *testing.T) {
 	}
 	if total < 70*time.Hour || total > 76*time.Hour {
 		t.Errorf("it is tried for %s", total)
+	}
+}
+
+func TestWhatAMessageAboutAReviewSays(t *testing.T) {
+	for _, needed := range []bool{false, true} {
+		sender := &fakeMail{}
+		notices := fakeNotices{needed: needed, review: store.ReviewNotice{Email: "jane@example.org", Language: "hu", Review: store.Review{
+			Review: access.Review{LastDay: time.Date(2027, 6, 8, 0, 0, 0, 0, time.UTC)}, ID: "7", ApplicationName: store.Texts{"en": "Wiki", "hu": "Tudástár"},
+			Items: []store.ReviewItem{{Person: store.PersonName{DisplayName: "Anna"}}},
+		}}}
+		w := &reviewNoticeWorker{logger: slog.New(slog.DiscardHandler), notices: notices, mail: sender, zone: time.UTC}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		job := store.ReviewNoticeJob{Notice: store.NoticeReviewWarning, ReviewID: "7", PersonID: "jane"}
+		if err := w.Work(ctx, &river.Job[store.ReviewNoticeJob]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 84}, Args: job}); err != nil {
+			t.Fatal(err)
+		}
+		sent := sender.sent()
+		if !needed {
+			if len(sent) != 0 {
+				t.Errorf("sent %+v, but nothing waits", sent)
+			}
+			continue
+		}
+		if len(sent) != 1 || sent[0].ID != "review_warning.7.jane" || sent[0].Path != "/reviews/7" || sent[0].Text != "review_warning" ||
+			sent[0].Language != "hu" || len(sent[0].Values) != 2 || sent[0].Values["application"] != "Tudástár" || sent[0].Values["date"] != "2027-06-08" {
+			t.Errorf("sent %+v", sent)
+		}
 	}
 }

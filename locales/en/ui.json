@@ -301,6 +301,7 @@
   },
   "log": {
     "action": {
+      "accessConfirmed": "Access confirmed in a review",
       "accessEnded": "Access ended",
       "accessGranted": "Access granted",
       "applicationAdded": "Application added",
@@ -326,6 +327,8 @@
       "requestPassedOn": "Request passed on to others",
       "requestRejected": "Request rejected",
       "requestStepApproved": "Step of a request approved",
+      "reviewBegun": "Review of the access begun",
+      "reviewClosed": "Review of the access closed",
       "roleAdded": "Role added",
       "roleChanged": "Role changed",
       "secretRenewed": "New client secret made",
@@ -386,6 +389,7 @@
       "no": "No",
       "noLimit": "No limit",
       "none": "None",
+      "review": "Not confirmed in a review",
       "yes": "Yes"
     }
   },
@@ -518,6 +522,64 @@
     "send": "Send request",
     "title": "Request access"
   },
+  "reviews": {
+    "begin": {
+      "action": "Review now",
+      "description": "Whoever has to decide gets a message and has three weeks. Access that nobody confirms by then ends.",
+      "title": "Review the access to {name} now?"
+    },
+    "choose": "Choose a review from the list to go through it.",
+    "closed": "This review is closed. Here you see what was decided.",
+    "description": "Does everybody here still need their access? What nobody confirms by {day} ends after that day.",
+    "empty": "No review waits for you.",
+    "inPlaceOf": "{name} has to decide here as the owner of the application. You can decide instead, and the log names both of you.",
+    "item": {
+      "kept": "Kept by {name}, {day}",
+      "ofOwner": "The access of the owner. The administrators decide about it.",
+      "own": "Your own access. You do not decide about it.",
+      "removed": "Removed by {name}, {day}",
+      "removedByItself": "Ended, because nobody confirmed it",
+      "stays": "Nobody else could decide, so it stays.",
+      "time": "Since {since}, until {until}"
+    },
+    "keep": {
+      "action": "Keep",
+      "one": "Keep: {name}, {role}"
+    },
+    "next": "Next review in the list",
+    "notFound": "No review matches the search. Try a part of the name.",
+    "of": "Access to {application}",
+    "previous": "Previous review in the list",
+    "progress": "{decided} of {total} decided",
+    "remove": {
+      "action": "Remove",
+      "description": "The access ends at once. If it is needed again, it has to be requested anew.",
+      "one": "Remove: {name}, {role}",
+      "title": "Remove the role {role} from {name}?"
+    },
+    "schedule": {
+      "help": "The owner then confirms for each person that they still need their access. What nobody confirms within three weeks ends.",
+      "months": {
+        "one": "Every month",
+        "other": "Every {count} months"
+      },
+      "never": "Never",
+      "title": "Review of the access"
+    },
+    "search": "Search applications",
+    "section": {
+      "description": "The owner of the application confirms who still needs their access. What nobody confirms within three weeks ends.",
+      "never": "No regular review is set up.",
+      "next": "{schedule}, next on {day}",
+      "open": "A review is open until {day}",
+      "title": "Review of the access"
+    },
+    "title": "Reviews",
+    "waiting": {
+      "one": "Reviews, {count} open decision",
+      "other": "Reviews, {count} open decisions"
+    }
+  },
   "sessionEnded": {
     "description": "Your session has ended, for example because you did not use the portal for a while or signed out somewhere else. Sign in, and you return to this page.",
     "title": "You are no longer signed in"
@@ -595,6 +657,7 @@
     "goApprovals": "Go to the approvals",
     "goHome": "Go to the home page",
     "goRequest": "Go to requesting access",
+    "goReviews": "Go to the reviews",
     "show": "Show the keyboard shortcuts",
     "singleKeysOff": "Shortcuts without Ctrl or ⌘ are switched off in the settings.",
     "then": "then",

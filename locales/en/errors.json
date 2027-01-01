@@ -44,6 +44,11 @@
     "too_large": "This is too much at once. Shorten it and try again.",
     "unsupported_type": "The portal does not know this format. Reload the page and try again."
   },
+  "review": {
+    "decided": "Somebody has just decided about this access, or it has ended. Load the page again to see how it is now.",
+    "nothing": "Nobody has access to this application, or it is retired. There is nothing to review.",
+    "open": "This application is being reviewed already. Load the page again to see it."
+  },
   "server": {
     "failed": "Something went wrong on our side. Try again in a few minutes."
   },

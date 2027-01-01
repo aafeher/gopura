@@ -4,6 +4,7 @@ import { watch } from "vue";
 import { askAgain } from "../../api/again";
 import { api, contentOf, RequestFailed } from "../../api/client";
 import type { components } from "../../api/generated/schema";
+import { reviewsKey } from "../reviews/queries";
 
 export type Application = components["schemas"]["Application"];
 export type Details = components["schemas"]["ApplicationDetails"];
@@ -196,6 +197,24 @@ export function useEndExclusion(id: string) {
   return useMutation({
     mutation: (exclusionId: string) => endExclusion(id, exclusionId),
     onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
+export function useBeginReview(id: string) {
+  const cache = useQueryCache();
+  const changed = useChanged();
+  return useMutation({
+    mutation: () =>
+      contentOf(
+        api.POST("/api/v1/applications/{id}/reviews", {
+          params: { path: { id } },
+        }),
+      ),
+    onSuccess: (application: Details) => {
+      changed(application);
+      void cache.invalidateQueries({ key: reviewsKey });
+    },
     onError: useFailed(id),
   });
 }
