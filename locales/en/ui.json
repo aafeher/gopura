@@ -189,6 +189,7 @@
       "stepTitle": "Approve this step for {name}?",
       "title": "Approve the access for {name}?"
     },
+    "asDeputy": "You decide for {name}, as a deputy. The log names both of you.",
     "asked": "Requested",
     "choose": "Choose a request from the list to decide about it.",
     "commentHelp": "Whoever has asked will read this.",
@@ -272,6 +273,8 @@
       "applicationChanged": "Application changed",
       "applicationReinstated": "Application reinstated",
       "applicationRetired": "Application retired",
+      "deputyChosen": "Deputy chosen",
+      "deputyEnded": "Deputy ended",
       "managerChanged": "Manager changed",
       "personChanged": "Person changed",
       "personInvited": "Person invited",
@@ -300,6 +303,7 @@
     "entry": "Entry of the log",
     "field": {
       "approver": "Approver",
+      "deputy": "Deputy",
       "fields": "Changed",
       "manager": "Manager",
       "maxDays": "Duration",
@@ -468,6 +472,23 @@
     "title": "You are no longer signed in"
   },
   "settings": {
+    "deputy": {
+      "choose": "Choose deputy",
+      "chosen": "Who decides for you: {name}",
+      "current": "{name} can decide for you from {first} to {last}.",
+      "description": "While you are away, somebody else can decide about requests in your place. You can still decide too, and the log names both of you.",
+      "empty": "Nobody matches. Try a part of the name.",
+      "end": "End deputy",
+      "failed": "The deputy was not saved",
+      "firstDay": "First day",
+      "gone": "{name} no longer works here and decides nothing. End this and choose somebody else.",
+      "nobody": "Nobody chosen",
+      "person": "Who decides for you",
+      "personHelp": "Tell them yourself. The portal writes to them only when a new request arrives.",
+      "personMissing": "Choose somebody who works here.",
+      "search": "Type at least two letters of the name",
+      "title": "Deputy"
+    },
     "description": "Changes apply right away. The theme and the language that you choose here apply on all your devices. This browser remembers the keyboard.",
     "keyboard": {
       "description": "For example G then H for the home page. Shortcuts with Ctrl or ⌘ always work.",

@@ -176,7 +176,7 @@ func TestRequestsOf010KeepTheirStepAndTheirDecision(t *testing.T) {
 		if request.Status != RequestPending {
 			continue
 		}
-		if told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request.ID, PersonID: max}); err != nil || !needed || told.Email != "max@example.org" {
+		if told, needed, err := s.Notice(t.Context(), NoticeJob{Notice: NoticeRequested, RequestID: request.ID, PersonID: max}, today); err != nil || !needed || told.Email != "max@example.org" {
 			t.Errorf("a message from before: %+v, %v, %v", told, needed, err)
 		}
 		if err := s.Decide(t.Context(), Decision{RequestID: request.ID, Step: 1, Approve: true}, max, today, begin); err != nil {

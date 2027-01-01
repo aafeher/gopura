@@ -72,6 +72,35 @@ func TestNoStepIsSkipped(t *testing.T) {
 	}
 }
 
+func TestADeputyDecidesInThePlaceOfSomebody(t *testing.T) {
+	r := request(ApproverManager)
+	// The owner has a deputy too, but it is not their turn. And a deputy has no deputy.
+	r.Deputies = map[string]string{"max": "dora", "olga": "otto", "dora": "karl"}
+	for _, id := range []string{"otto", "karl", "olga", ""} {
+		if _, err := r.MayDecide(id, false); !errors.Is(err, ErrNotApprover) {
+			t.Errorf("%q: %v, want ErrNotApprover", id, err)
+		}
+	}
+	for id, want := range map[string]string{"dora": "max", "max": ""} {
+		if instead, err := r.MayDecide(id, false); err != nil || instead != want {
+			t.Errorf("%s: in place of %q, %v, want %q", id, instead, err, want)
+		}
+	}
+	// Nobody approves their own access, not even as a deputy.
+	r.Deputies = map[string]string{"max": "anna"}
+	if _, err := r.MayDecide("anna", false); !errors.Is(err, ErrSelfApproval) {
+		t.Errorf("the subject: %v, want ErrSelfApproval", err)
+	}
+	if deputy := r.Deputy(); deputy != "" {
+		t.Errorf("%q is the deputy", deputy)
+	}
+	// If the administrators decide, nobody takes their place.
+	r.Manager, r.Owner, r.Deputies = nil, nil, map[string]string{"": "dora"}
+	if _, err := r.MayDecide("dora", false); !errors.Is(err, ErrNotApprover) {
+		t.Errorf("the deputy of nobody: %v, want ErrNotApprover", err)
+	}
+}
+
 func TestWhoMayDecide(t *testing.T) {
 	r := request(ApproverManager)
 	for _, id := range []string{"olga", "paul", "somebody", ""} {

@@ -195,7 +195,11 @@ function closed(decided: boolean): void {
       </p>
       <p v-if="approval.inPlaceOf" class="mt-6 flex items-start gap-2">
         <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-info" />
-        {{ t("approvals.inPlaceOf", { name: approval.inPlaceOf.displayName }) }}
+        {{
+          approval.asDeputy
+            ? t("approvals.asDeputy", { name: approval.inPlaceOf.displayName })
+            : t("approvals.inPlaceOf", { name: approval.inPlaceOf.displayName })
+        }}
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
         <UTooltip v-if="!refusal" :disabled="!preferences.singleKeys">

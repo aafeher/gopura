@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -51,12 +52,12 @@ type Notice struct {
 // Notice returns what a message has to say. The second result is false if there is nothing to say any more: the person has
 // left or has no address, the step is decided, or the request no longer waits for them. If it waits for somebody else by now,
 // they are told.
-func (s *Store) Notice(ctx context.Context, job NoticeJob) (Notice, bool, error) {
+func (s *Store) Notice(ctx context.Context, job NoticeJob, today time.Time) (Notice, bool, error) {
 	recipient, err := s.queries.Recipient(ctx, job.PersonID)
 	if err != nil {
 		return Notice{}, false, fmt.Errorf("read whom a message is for: %w", err)
 	}
-	request, err := oneRequest(ctx, s.queries, generated.AccessRequestsParams{OnlyID: &job.RequestID})
+	request, err := openRequest(ctx, s.queries, generated.AccessRequestsParams{OnlyID: &job.RequestID}, today)
 	if err != nil {
 		return Notice{}, false, err
 	}
@@ -82,7 +83,8 @@ func (s *Store) Notice(ctx context.Context, job NoticeJob) (Notice, bool, error)
 	return Notice{Email: *recipient.Email, Language: recipient.Locale, Request: request}, true, nil
 }
 
-// tellDeciders adds a message for the person who has to decide, or for every administrator if there is none.
+// tellDeciders adds a message for the person who has to decide and for their deputy, or for every administrator if there is
+// nobody.
 func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID string, step int32, request access.Request) error {
 	deciders := []string{request.Decider()}
 	if deciders[0] == "" {
@@ -90,6 +92,9 @@ func (s *Store) tellDeciders(ctx context.Context, tx pgx.Tx, requestID string, s
 		if deciders, err = s.queries.WithTx(tx).AdministratorsBut(ctx, []string{request.RequesterID, request.SubjectID}); err != nil {
 			return fmt.Errorf("list the administrators: %w", err)
 		}
+	}
+	if deputy := request.Deputy(); deputy != "" {
+		deciders = append(deciders, deputy)
 	}
 	for _, person := range deciders {
 		if err := s.addJob(ctx, tx, NoticeJob{Notice: NoticeRequested, RequestID: requestID, PersonID: person, Step: step}); err != nil {

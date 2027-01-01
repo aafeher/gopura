@@ -62,7 +62,7 @@ type Log interface {
 
 // Notices is what the jobs need from the database to write messages.
 type Notices interface {
-	Notice(ctx context.Context, job store.NoticeJob) (notice store.Notice, needed bool, err error)
+	Notice(ctx context.Context, job store.NoticeJob, today time.Time) (notice store.Notice, needed bool, err error)
 }
 
 // Mail sends a message.
@@ -78,7 +78,7 @@ func Start(ctx context.Context, logger *slog.Logger, db *store.Store, engine Eng
 	river.AddWorker(workers, &accountWorker{logger: logger, people: db, engine: engine})
 	river.AddWorker(workers, &applicationWorker{logger: logger, applications: db, engine: engine})
 	river.AddWorker(workers, &membershipWorker{logger: logger, memberships: db, engine: engine})
-	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender})
+	river.AddWorker(workers, &noticeWorker{logger: logger, notices: db, mail: sender, zone: zone})
 	river.AddWorker(workers, &expiryWorker{logger: logger, access: db, zone: zone})
 	river.AddWorker(workers, &checkpointWorker{logger: logger, log: db, signer: signer})
 	return db.Work(ctx, logger, workers)

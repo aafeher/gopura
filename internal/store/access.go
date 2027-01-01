@@ -135,7 +135,11 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		}); err != nil {
 			return err
 		}
-		return s.tellDeciders(ctx, tx, id, 1, steps[0])
+		first, err := openRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &id}, today)
+		if err != nil {
+			return err
+		}
+		return s.tellDeciders(ctx, tx, id, first.Step, first.Request)
 	})
 	if violates(err, "access_request_pending") {
 		return "", ErrAlreadyRequested
@@ -205,14 +209,20 @@ func (s *Store) AccessRequestOf(ctx context.Context, personID, id string) (Acces
 // Approval is a request that somebody may decide about.
 type Approval struct {
 	AccessRequest
-	// InPlaceOf is the person who has to decide, if an administrator would decide in their place. Otherwise it is nil.
+	// InPlaceOf is the person who has to decide, if their deputy or an administrator would decide in their place. Otherwise it
+	// is nil.
 	InPlaceOf *PersonName
+	// AsDeputy says that it is the deputy who would.
+	AsDeputy bool
 }
 
 // Approvals returns the open requests that somebody may decide about, oldest first.
-func (s *Store) Approvals(ctx context.Context, personID string, administrator bool) ([]Approval, error) {
+func (s *Store) Approvals(ctx context.Context, personID string, administrator bool, today time.Time) ([]Approval, error) {
 	requests, err := accessRequests(ctx, s.queries, generated.AccessRequestsParams{OnlyPending: true})
 	if err != nil {
+		return nil, err
+	}
+	if err := addDeputies(ctx, s.queries, today, requests); err != nil {
 		return nil, err
 	}
 	approvals := []Approval{}
@@ -223,7 +233,7 @@ func (s *Store) Approvals(ctx context.Context, personID string, administrator bo
 		}
 		approval := Approval{AccessRequest: request}
 		if inPlaceOf != "" {
-			approval.InPlaceOf = request.WaitsFor
+			approval.InPlaceOf, approval.AsDeputy = request.WaitsFor, request.Deputy() == personID
 		}
 		approvals = append(approvals, approval)
 	}
@@ -236,6 +246,19 @@ func oneRequest(ctx context.Context, queries *generated.Queries, params generate
 		err = ErrNoRequest
 	}
 	if err != nil {
+		return AccessRequest{}, err
+	}
+	return requests[0], nil
+}
+
+// openRequest is oneRequest with the deputies of today.
+func openRequest(ctx context.Context, queries *generated.Queries, params generated.AccessRequestsParams, today time.Time) (AccessRequest, error) {
+	request, err := oneRequest(ctx, queries, params)
+	if err != nil {
+		return AccessRequest{}, err
+	}
+	requests := []AccessRequest{request}
+	if err := addDeputies(ctx, queries, today, requests); err != nil {
 		return AccessRequest{}, err
 	}
 	return requests[0], nil
@@ -334,14 +357,14 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 		if err != nil {
 			return err
 		}
-		request, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &wanted.RequestID})
+		request, err := openRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &wanted.RequestID}, today)
 		if err != nil {
 			return err
 		}
 		inPlaceOf, err := request.MayDecide(actorID, administrator)
 		switch {
 		case errors.Is(err, access.ErrNotApprover) && wanted.Step < request.Step:
-			return wasFaster(ctx, queries, request, wanted.Step, actorID, administrator)
+			return wasFaster(ctx, queries, request, wanted.Step, actorID, administrator, today)
 		case errors.Is(err, access.ErrNotApprover):
 			return ErrNoRequest
 		case err != nil:
@@ -382,7 +405,7 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 			return err
 		}
 		if status == RequestPending {
-			next, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID})
+			next, err := openRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID}, today)
 			if err != nil {
 				return err
 			}
@@ -411,9 +434,9 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 // wasFaster is for somebody who decides about a step that is over. Whoever had to decide there hears that it is decided, and
 // everybody else only that there is nothing for them.
 func wasFaster(
-	ctx context.Context, queries *generated.Queries, request AccessRequest, step int32, actorID string, administrator bool,
+	ctx context.Context, queries *generated.Queries, request AccessRequest, step int32, actorID string, administrator bool, today time.Time,
 ) error {
-	earlier, err := oneRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID, AtStep: &step})
+	earlier, err := openRequest(ctx, queries, generated.AccessRequestsParams{OnlyID: &request.ID, AtStep: &step}, today)
 	if err != nil {
 		return err
 	}

@@ -44,7 +44,7 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - Denied unless allowed. Every route declares the permission it needs. A route without one fails the build.
 - Checks happen on the server, in the domain code, for the specific object. The interface only hides what would be refused anyway.
 - Missing permission to see an object answers 404, not 403.
-- Portal roles: everyone, approver (through an approval step), application owner, auditor (read only), administrator. An administrator cannot approve in place of an approver without a log entry that says so.
+- Portal roles: everyone, approver (through an approval step), deputy of an approver (for the days that the approver has chosen), application owner, auditor (read only), administrator. Nobody approves in the place of an approver without a log entry that says so.
 - An administrator can make others administrators, but only people who have signed in, and can end the role of others. Nobody ends their own. The portal reads the role from the database with every request, so the end takes effect at once.
 - The service account may manage only the `gopura` realm, with the smallest set of rights that works.
 

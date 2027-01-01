@@ -52,6 +52,8 @@ type Request struct {
 	ApproverKind string
 	// Each of them is nil if there is none.
 	Manager, Owner, Chosen *Person
+	// Deputies says who takes the place of whom today. They are all here.
+	Deputies map[string]string
 }
 
 // concerns says whether the request is about somebody's own access.
@@ -69,8 +71,18 @@ func (r Request) Decider() string {
 	return ""
 }
 
-// MayDecide says whether somebody may approve or reject the request. An administrator may do so in place of the person who
-// has to decide. The log has to say that, and inPlaceOf is the ID of that person. The errors are ErrSelfApproval and
+// Deputy returns the ID of the person who may decide today in the place of the one who has to. It is empty if there is none,
+// or if the request is about the access of that person. Then nobody else takes the place: a deputy has no deputy.
+func (r Request) Deputy() string {
+	decider := r.Decider()
+	if deputy := r.Deputies[decider]; decider != "" && !r.concerns(deputy) {
+		return deputy
+	}
+	return ""
+}
+
+// MayDecide says whether somebody may approve or reject the request. The deputy and an administrator may do so in place of
+// the person who has to decide. The log has to say that, and inPlaceOf is the ID of that person. The errors are ErrSelfApproval and
 // ErrNotApprover.
 func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err error) {
 	decider := r.Decider()
@@ -79,7 +91,7 @@ func (r Request) MayDecide(id string, administrator bool) (inPlaceOf string, err
 		return "", ErrSelfApproval
 	case id != "" && id == decider:
 		return "", nil
-	case administrator:
+	case administrator, id != "" && id == r.Deputy():
 		return decider, nil
 	}
 	return "", ErrNotApprover
