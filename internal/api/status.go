@@ -22,8 +22,8 @@ func NewStatus(checker health.Checker) *Status {
 
 // CheckResult is exported because its name becomes the name of the type in the client.
 type CheckResult struct {
-	Check string     `json:"check" enum:"database,jobs,log,sign_in,mail,certificate,entrance,backup"`
-	Code  string     `json:"code" enum:"backup.failed,backup.never,backup.ok,backup.old,certificate.ended,certificate.ends_soon,certificate.failed,certificate.not_yet,certificate.ok,certificate.other_host,database.failed,database.ok,entrance.failed,entrance.ok,jobs.failing,jobs.given_up,jobs.ok,log.broken,log.late,log.never,log.ok,mail.failed,mail.none,mail.ok,sign_in.failed,sign_in.ok" doc:"The check and what it has found"`
+	Check string     `json:"check" enum:"database,jobs,log,drift,sign_in,mail,certificate,entrance,backup"`
+	Code  string     `json:"code" enum:"backup.failed,backup.never,backup.ok,backup.old,certificate.ended,certificate.ends_soon,certificate.failed,certificate.not_yet,certificate.ok,certificate.other_host,database.failed,database.ok,drift.found,drift.late,drift.never,drift.ok,entrance.failed,entrance.ok,jobs.failing,jobs.given_up,jobs.ok,log.broken,log.late,log.never,log.ok,mail.failed,mail.none,mail.ok,sign_in.failed,sign_in.ok" doc:"The check and what it has found"`
 	State string     `json:"state" enum:"ok,problem,warning"`
 	At    *time.Time `json:"at,omitempty" doc:"The moment that belongs to the result, such as the end of the certificate"`
 	Count *int64     `json:"count,omitempty"`

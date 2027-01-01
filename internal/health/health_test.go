@@ -52,7 +52,7 @@ func TestEveryProblemIsFound(t *testing.T) {
 	}{
 		"nothing wrong": {
 			Checker{Database: database{queue: store.Queue{Open: 3, LogCheck: checked(time.Hour)}}, Engine: service{}, Mail: service{}},
-			"database.ok:ok jobs.ok:ok log.ok:ok sign_in.ok:ok mail.ok:ok",
+			"database.ok:ok jobs.ok:ok log.ok:ok drift.never:warning sign_in.ok:ok mail.ok:ok",
 		},
 		"everything down": {
 			Checker{Database: database{lost: down}, Engine: service{down}, Mail: service{down}},
@@ -60,19 +60,19 @@ func TestEveryProblemIsFound(t *testing.T) {
 		},
 		"jobs that fail, a log that nobody checks": {
 			Checker{Database: database{queue: store.Queue{Open: 3, Failing: 1}}, Engine: service{}},
-			"database.ok:ok jobs.failing:problem log.never:problem sign_in.ok:ok mail.none:ok",
+			"database.ok:ok jobs.failing:problem log.never:problem drift.never:warning sign_in.ok:ok mail.none:ok",
 		},
 		"a changed log": {
 			Checker{Database: database{queue: store.Queue{LogCheck: broken}}, Engine: service{}},
-			"database.ok:ok jobs.ok:ok log.broken:problem sign_in.ok:ok mail.none:ok",
+			"database.ok:ok jobs.ok:ok log.broken:problem drift.never:warning sign_in.ok:ok mail.none:ok",
 		},
 		"messages that nobody got": {
 			Checker{Database: database{queue: store.Queue{GivenUp: 2, LogCheck: checked(0)}}, Engine: service{}},
-			"database.ok:ok jobs.given_up:warning log.ok:ok sign_in.ok:ok mail.none:ok",
+			"database.ok:ok jobs.given_up:warning log.ok:ok drift.never:warning sign_in.ok:ok mail.none:ok",
 		},
 		"a check of the log long ago": {
 			Checker{Database: database{queue: store.Queue{LogCheck: checked(3 * time.Hour)}}, Engine: service{}},
-			"database.ok:ok jobs.ok:ok log.late:problem sign_in.ok:ok mail.none:ok",
+			"database.ok:ok jobs.ok:ok log.late:problem drift.never:warning sign_in.ok:ok mail.none:ok",
 		},
 	} {
 		test.c.Now = func() time.Time { return now }

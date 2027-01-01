@@ -53,6 +53,7 @@ type fakeNotices struct {
 	notice store.Notice
 	needed bool
 	review store.ReviewNotice
+	drift  store.DriftNotice
 }
 
 func (f fakeNotices) Notice(context.Context, store.NoticeJob, time.Time) (store.Notice, bool, error) {
@@ -61,6 +62,10 @@ func (f fakeNotices) Notice(context.Context, store.NoticeJob, time.Time) (store.
 
 func (f fakeNotices) ReviewNotice(context.Context, store.ReviewNoticeJob, time.Time) (store.ReviewNotice, bool, error) {
 	return f.review, f.needed, nil
+}
+
+func (f fakeNotices) DriftNotice(context.Context, store.DriftNoticeJob) (store.DriftNotice, bool, error) {
+	return f.drift, f.needed, nil
 }
 
 func tell(t *testing.T, notices fakeNotices, job store.NoticeJob, sender *fakeMail, attempt int) (string, error) {
@@ -185,5 +190,23 @@ func TestWhatAMessageAboutAReviewSays(t *testing.T) {
 			sent[0].Language != "hu" || len(sent[0].Values) != 2 || sent[0].Values["application"] != "Tudástár" || sent[0].Values["date"] != "2027-06-08" {
 			t.Errorf("sent %+v", sent)
 		}
+	}
+}
+
+func TestWhatAMessageAboutDifferencesSays(t *testing.T) {
+	sender := &fakeMail{}
+	w := &driftNoticeWorker{logger: slog.New(slog.DiscardHandler), notices: fakeNotices{drift: store.DriftNotice{Email: "jane@example.org", Open: 2}}, mail: sender}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	job := &river.Job[store.DriftNoticeJob]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 84}, Args: store.DriftNoticeJob{CheckID: "7", PersonID: "jane"}}
+	if err := w.Work(ctx, job); err != nil || len(sender.sent()) != 0 {
+		t.Errorf("%v, sent %+v, but nothing differs", err, sender.sent())
+	}
+	w.notices = fakeNotices{needed: true, drift: store.DriftNotice{Email: "jane@example.org", Open: 2}}
+	if err := w.Work(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if sent := sender.sent(); len(sent) != 1 || sent[0].ID != "drift.7.jane" || sent[0].Path != "/status" || sent[0].Text != "drift" || sent[0].Language != "en" || sent[0].Values["count"] != "2" {
+		t.Errorf("sent %+v", sent)
 	}
 }

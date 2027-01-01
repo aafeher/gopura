@@ -22,6 +22,9 @@ const (
 // CheckpointPatience is how long the check of the whole log may take.
 const CheckpointPatience = 10 * time.Minute
 
+// DriftPatience is how long it may take to look at every account in the sign-in engine.
+const DriftPatience = 30 * time.Minute
+
 // AccountJob brings the account of a person in the sign-in engine to what the portal says. It holds no wish of its own:
 // whoever does it reads the person, so the order of several jobs does not matter.
 type AccountJob struct {
@@ -94,6 +97,38 @@ func (ReviewNoticeJob) Kind() string { return "review_notice" }
 // InsertOpts is the same as for a message about a request.
 func (ReviewNoticeJob) InsertOpts() river.InsertOpts { return NoticeJob{}.InsertOpts() }
 
+// DriftCheckJob compares what is approved with what the sign-in engine gives.
+type DriftCheckJob struct{}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (DriftCheckJob) Kind() string { return "drift_check" }
+
+// InsertOpts makes the job last until it succeeds, and no second one is added meanwhile.
+func (DriftCheckJob) InsertOpts() river.InsertOpts { return ExpiryJob{}.InsertOpts() }
+
+// DriftJob takes a role from an account that has it without an approval.
+type DriftJob struct {
+	DriftID string `json:"drift_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (DriftJob) Kind() string { return "drift" }
+
+// InsertOpts makes the job last until it succeeds.
+func (DriftJob) InsertOpts() river.InsertOpts { return untilItSucceeds }
+
+// DriftNoticeJob tells an administrator by e-mail that a check has found something new.
+type DriftNoticeJob struct {
+	CheckID  string `json:"check_id"`
+	PersonID string `json:"person_id"`
+}
+
+// Kind is the name of the job in the queue. It must not change while there are open jobs.
+func (DriftNoticeJob) Kind() string { return "drift_notice" }
+
+// InsertOpts is the same as for a message about a request.
+func (DriftNoticeJob) InsertOpts() river.InsertOpts { return NoticeJob{}.InsertOpts() }
+
 // CheckpointJob checks and signs what is new in the log.
 type CheckpointJob struct{}
 
@@ -141,6 +176,7 @@ func (s *Store) Work(ctx context.Context, logger *slog.Logger, workers *river.Wo
 			river.NewPeriodicJob(quarterly{}, func() (river.JobArgs, *river.InsertOpts) { return ExpiryJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return CheckpointJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 			river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return ReminderJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
+			river.NewPeriodicJob(river.PeriodicInterval(24*time.Hour), func() (river.JobArgs, *river.InsertOpts) { return DriftCheckJob{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),
 		},
 		JobTimeout:           jobTimeout,
 		RescueStuckJobsAfter: rescueAfter,

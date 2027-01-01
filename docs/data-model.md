@@ -74,14 +74,17 @@ The `reason` and the `comment` are what people wrote, so they are in these table
 
 ### Control
 
-| Table              | Main columns                                                                                                      |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `drift`            | `person_id`, `role_id`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` |
-| `review`           | `application_id`, `starts_on`, `due_on`, `reminded_at`, `warned_at`, `closed_at`                                  |
-| `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                            |
-| `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`                             |
-| `audit_link`       | `position`, `sequence`, `previous_hash`, `hash`                                                                   |
-| `audit_checkpoint` | `position`, `hash`, `signature`, `key_id`, `at`                                                                   |
+| Table              | Main columns                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `drift_check`      | `started_at`, `finished_at`, `accounts`                                                                                                                                                             |
+| `drift`            | `person_id`, `role_id`, `account_id`, `account_name`, `application_id`, `role_key`, `kind` (`extra`, `missing`), `detected_at`, `resolved_at`, `resolved_by_id`, `resolution` (`corrected`, `gone`) |
+| `review`           | `application_id`, `starts_on`, `due_on`, `reminded_at`, `warned_at`, `closed_at`                                                                                                                    |
+| `review_item`      | `review_id`, `assignment_id`, `reviewer_id`, `result` (`keep`, `remove`), `decided_at`                                                                                                              |
+| `audit_event`      | `sequence`, `at`, `actor_id`, `action`, `object_type`, `object_id`, `before`, `after`                                                                                                               |
+| `audit_link`       | `position`, `sequence`, `previous_hash`, `hash`                                                                                                                                                     |
+| `audit_checkpoint` | `position`, `hash`, `signature`, `key_id`, `at`                                                                                                                                                     |
+
+**Drift.** Right after its start and once a day the portal reads what every account really has in the sign-in engine, whatever gave it: the group of a role, another group or one above it, another role that contains it, or the role itself. A check that was interrupted begins again after half an hour. The accounts of services count too. It compares that with the active assignments. Roles of retired applications do not count, and neither does what has changed since the check began or is still being passed on. A difference that is new gets a row, an entry in the log and an e-mail to every administrator. Nothing is repaired without a person, see [D-15](decisions.md#d-15-drift-is-reported-not-repaired). An administrator has it corrected, and a job then gives or takes the role (`corrected`). Only a role that another role contains has to be removed in the sign-in engine: the log of the portal says so. If a later check does not find it any more, it is `gone`. `person_id` and `role_id` are empty if only the engine knows the account or the role. The log then has the key of the role, and never the name of the account.
 
 **Reviews.** A `review` asks whether everybody who has access to an application still needs it. It begins every `review_months` (3, 6 or 12), or when an administrator wants one, and there is one open review of an application at a time. Every assignment that is active then gets a `review_item`. Whoever gets a role later comes into the next review. A retired application gets no new review.
 

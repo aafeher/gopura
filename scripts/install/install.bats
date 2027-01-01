@@ -612,6 +612,12 @@ EOF
   start_page() { submit "$(browse https://gopura.test/api/v1/sign-in)" "username=jane" "password=correct horse battery"; }
   before=$(known)
   run ! grep -qx 0 <<<"$(sessions)"
+  # The database has stopped in a test before, perhaps in the middle of the daily comparison. That begins again after half
+  # an hour, and here at once.
+  compared() { [[ $(sql "select count(*) from drift_check") != 0 ]]; }
+  sql "update river_job set attempted_at = now() - interval '1 hour' where kind = 'drift_check' and state = 'running'"
+  sql "update river_job set scheduled_at = now() where kind = 'drift_check' and state = 'retryable'"
+  wait_until 90 compared
   # The guide has the same command.
   doctor() { docker compose run --rm --no-deps -T gopura doctor; }
   run doctor
@@ -624,7 +630,7 @@ EOF
   [ -z "$(docker ps --all --quiet --filter name=gopura-backup-trial-)" ]
   run doctor
   echo "$output"
-  [[ $status == 0 && $(grep -c "^ok" <<<"$output") == 8 && $output != *"What helps"* ]]
+  [[ $status == 0 && $(grep -c "^ok" <<<"$output") == 9 && $output != *"What helps"* ]]
   archive=$(echo "$PWD"/backups/gopura-*.tar.age)
   [ -f "$archive" ]
   run ! grep -qaF "$(<secrets/database-app)" "$archive"

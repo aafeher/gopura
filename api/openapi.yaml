@@ -480,6 +480,7 @@ components:
             - database
             - jobs
             - log
+            - drift
             - sign_in
             - mail
             - certificate
@@ -501,6 +502,10 @@ components:
             - certificate.other_host
             - database.failed
             - database.ok
+            - drift.found
+            - drift.late
+            - drift.never
+            - drift.ok
             - entrance.failed
             - entrance.ok
             - jobs.failing
@@ -643,6 +648,53 @@ components:
         - firstDay
         - lastDay
       type: object
+    Difference:
+      additionalProperties: false
+      properties:
+        account:
+          description: The user name in the sign-in engine
+          type: string
+        application:
+          $ref: "#/components/schemas/Named"
+        id:
+          type: string
+        kind:
+          description: Extra is a role that nobody has approved. Missing is one that is approved, and that the person does not have.
+          enum:
+            - extra
+            - missing
+          type: string
+        person:
+          $ref: "#/components/schemas/PersonName"
+          description: Missing if the portal does not know the account
+        role:
+          $ref: "#/components/schemas/Named"
+          description: Missing if the portal does not know the role
+        roleKey:
+          type: string
+        since:
+          description: When a check found it first
+          format: date-time
+          type: string
+      required:
+        - id
+        - kind
+        - since
+        - account
+        - application
+        - roleKey
+      type: object
+    DifferenceList:
+      additionalProperties: false
+      properties:
+        differences:
+          description: The oldest first
+          items:
+            $ref: "#/components/schemas/Difference"
+          type: array
+      required:
+        - differences
+      type: object
     ExcludedBy:
       additionalProperties: false
       properties:
@@ -735,6 +787,7 @@ components:
             - approver
             - approverKind
             - deputy
+            - difference
             - fields
             - firstDay
             - key
@@ -763,6 +816,9 @@ components:
         action:
           enum:
             - access.confirmed
+            - access.drift_corrected
+            - access.drift_found
+            - access.drift_gone
             - access.ended
             - access.granted
             - application.added
@@ -822,6 +878,9 @@ components:
         action:
           enum:
             - access.confirmed
+            - access.drift_corrected
+            - access.drift_found
+            - access.drift_gone
             - access.ended
             - access.granted
             - application.added
@@ -3089,6 +3148,109 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: A few people who could be a deputy, by name
+  /api/v1/differences:
+    get:
+      operationId: list-differences
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DifferenceList"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Where the access that people really have differs from what is approved
+  /api/v1/differences/{id}/correction:
+    post:
+      operationId: correct-difference
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+      summary: Give the person what is approved, or take away what is not. If that does not help, the next check finds it again.
   /api/v1/log-entries:
     get:
       operationId: list-log-entries

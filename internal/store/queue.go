@@ -19,6 +19,10 @@ type Queue struct {
 	GivenUp int64
 	// LogCheck is nil if there has been none for a day.
 	LogCheck *LogCheck
+	// DriftCheck is when the last check ended that compares what is approved with what is real, or nil.
+	DriftCheck *time.Time
+	// Drift is how many differences are open.
+	Drift int64
 }
 
 // LogCheck is the last check of the whole log.
@@ -42,6 +46,17 @@ func (s *Store) Queue(ctx context.Context) (Queue, error) {
 		return Queue{}, fmt.Errorf("read the last check of the log: %w", err)
 	default:
 		queue.LogCheck = &LogCheck{At: last.At, Broken: last.Broken}
+	}
+	checked, err := s.queries.LastDriftCheck(ctx)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return Queue{}, fmt.Errorf("read the last check of what differs: %w", err)
+	default:
+		queue.DriftCheck = &checked
+	}
+	if queue.Drift, err = s.queries.CountDrift(ctx); err != nil {
+		return Queue{}, fmt.Errorf("count what differs: %w", err)
 	}
 	return queue, nil
 }

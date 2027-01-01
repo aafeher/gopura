@@ -283,6 +283,28 @@
     "done": "Copied",
     "failed": "That did not work. Select the text and copy it yourself."
   },
+  "drift": {
+    "description": "Nothing changes by itself. You decide, one by one.",
+    "done": "Passed on. The next check shows whether it has helped.",
+    "extra": "Has this role, although nobody has approved it",
+    "give": {
+      "action": "Give again",
+      "description": "The access to {application} is approved. The portal passes it on once more.",
+      "one": "Give again: {role} ({application}), {name}",
+      "title": "Give {name} the role {role} again?"
+    },
+    "gone": "This one is settled already.",
+    "missing": "Does not have this role, although it is approved",
+    "since": "Found: {time}",
+    "take": {
+      "action": "Take away",
+      "description": "The access to {application} that nobody has approved ends. If {name} needs it, they can request it.",
+      "one": "Take away: {role} ({application}), {name}",
+      "title": "Take the role {role} away from {name}?"
+    },
+    "title": "Access that differs",
+    "unknownAccount": "Unknown account"
+  },
   "home": {
     "allWaiting": {
       "one": "Show all ({count})",
@@ -310,6 +332,9 @@
       "applicationRetired": "Application retired",
       "deputyChosen": "Deputy chosen",
       "deputyEnded": "Deputy ended",
+      "driftCorrected": "Difference in the access corrected",
+      "driftFound": "Difference in the access found",
+      "driftGone": "Difference in the access is gone",
       "exclusionAdded": "Roles excluded from each other",
       "exclusionEnded": "Roles allowed together",
       "lastDayChanged": "Last day changed",
@@ -345,6 +370,7 @@
     "field": {
       "approver": "Approver",
       "deputy": "Deputy",
+      "difference": "Difference",
       "fields": "Changed",
       "manager": "Manager",
       "maxDays": "Duration",
@@ -384,7 +410,9 @@
       "description": "Description",
       "expired": "Its last day is over",
       "extended": "It was extended",
+      "extra": "Access that nobody has approved",
       "left": "The person left",
+      "missing": "Approved access that was missing",
       "name": "Name",
       "no": "No",
       "noLimit": "No limit",

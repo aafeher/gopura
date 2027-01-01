@@ -9,6 +9,24 @@
       "fix": "See whether it runs: docker compose ps --all postgres migrate. Then read its log: docker compose logs postgres migrate"
     }
   },
+  "drift": {
+    "found": {
+      "fix": "Look at the differences on the page Status of the portal. An administrator decides there what should happen.",
+      "text": "Access that differs from what is approved: {count}"
+    },
+    "late": {
+      "fix": "Repair what else is reported here first. The log of the portal names the reason: docker compose logs gopura",
+      "text": "The access should be compared every day, but the last check that ended well is too long ago: {date}"
+    },
+    "never": {
+      "fix": "Wait a few minutes. If the portal was interrupted, it takes up to half an hour. If nothing changes then, read its log: docker compose logs gopura",
+      "text": "The portal has not compared the approved access with the real one yet. It does that right after its start and every day."
+    },
+    "ok": {
+      "text": "Everybody has exactly the access that is approved. Checked: {date}"
+    },
+    "title": "Access as it is approved"
+  },
   "jobs": {
     "title": "Background work",
     "ok": {

@@ -9,11 +9,17 @@ import StatusBadge from "../../components/StatusBadge.vue";
 import { plural, t } from "../../i18n";
 import { formatMoment, formatNumber, formatTime } from "../../i18n/format";
 import PageTitle from "../../shell/PageTitle.vue";
-import { type Check, useStatus } from "./queries";
+import DifferenceList from "./DifferenceList.vue";
+import { type Check, useDifferences, useStatus } from "./queries";
 import { fixOf } from "./texts";
 
 /** What the checks of the installation have found, the bad news first. */
 const { data, error, asyncStatus, refetch } = useStatus();
+const { refetch: differencesAgain } = useDifferences();
+function again(): void {
+  void refetch();
+  void differencesAgain();
+}
 
 // The one of the guide, see "Find out what is wrong" in docs/operations.md.
 const command = "docker compose run --rm --no-deps gopura doctor";
@@ -51,7 +57,7 @@ const summary = computed(() => {
         leadingIcon:
           asyncStatus === 'loading' ? 'motion-safe:animate-spin' : '',
       }"
-      @click="refetch()"
+      @click="again()"
       >{{ t("status.again") }}</UButton
     >
   </div>
@@ -66,6 +72,7 @@ const summary = computed(() => {
           {{ t("status.checkedAt", { time: formatMoment(data.checkedAt) }) }}
         </p>
       </div>
+      <DifferenceList />
       <ul
         class="mt-4 divide-y divide-line rounded-card border border-line bg-surface"
       >
