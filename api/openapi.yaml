@@ -22,6 +22,9 @@ components:
         lastDay:
           format: date
           type: string
+        passedOn:
+          description: Nobody has decided for a week, so the owner of the application and the administrators were asked too
+          type: boolean
         reason:
           type: string
         role:
@@ -52,6 +55,7 @@ components:
         - lastDay
         - status
         - createdAt
+        - passedOn
         - step
         - steps
         - decisions
@@ -254,9 +258,13 @@ components:
       properties:
         application:
           $ref: "#/components/schemas/Named"
-        asDeputy:
-          description: The person who asks is the deputy of inPlaceOf today
-          type: boolean
+        as:
+          description: Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision.
+          enum:
+            - deputy
+            - owner
+            - administrator
+          type: string
         createdAt:
           format: date-time
           type: string
@@ -273,7 +281,7 @@ components:
           type: string
         inPlaceOf:
           $ref: "#/components/schemas/PersonName"
-          description: Who has to decide. Only there if a deputy or an administrator would decide in the place of that person.
+          description: Who has to decide. Only there if somebody else would decide in the place of that person.
         lastDay:
           format: date
           type: string
@@ -304,7 +312,6 @@ components:
         - lastDay
         - createdAt
         - retired
-        - asDeputy
         - step
         - steps
         - decisions
@@ -688,6 +695,7 @@ components:
             - request.added
             - request.approved
             - request.cancelled
+            - request.passed_on
             - request.rejected
             - request.step_approved
             - role.added
@@ -740,6 +748,7 @@ components:
             - request.added
             - request.approved
             - request.cancelled
+            - request.passed_on
             - request.rejected
             - request.step_approved
             - role.added

@@ -76,6 +76,7 @@ const pending: Schemas["AccessRequest"] = {
   status: "pending",
   createdAt: "2027-03-09T10:00:00Z",
   waitsFor: { id: id(40), displayName: "Jane Doe", username: "jane" },
+  passedOn: false,
   step: 1,
   steps: 1,
   decisions: [],
@@ -342,6 +343,7 @@ test("a request with several steps says how far it is", async ({ page }) => {
     requests: [
       {
         ...pending,
+        passedOn: true,
         step: 2,
         steps: 2,
         decisions: [
@@ -362,6 +364,9 @@ test("a request with several steps says how far it is", async ({ page }) => {
   await expect(page.getByText(/^Approved by Max Boss, /)).toBeVisible();
   await expect(page.getByText("Fine with me.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Take back" })).toBeVisible();
+  await expect(
+    page.getByText("Nobody has decided for a week, so others were asked too."),
+  ).toBeVisible();
 });
 
 test("whoever takes a request back too late reads why", async ({

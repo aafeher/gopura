@@ -35,11 +35,11 @@ func TestADeputyDecidesOnlyInTheirTime(t *testing.T) {
 	}
 	for _, number := range []int{1, 3} {
 		seen, err := s.Approvals(t.Context(), max, false, day(number))
-		if err != nil || len(seen) != 1 || !seen[0].AsDeputy || seen[0].InPlaceOf == nil || seen[0].InPlaceOf.ID != jane {
+		if err != nil || len(seen) != 1 || seen[0].As != AsDeputy || seen[0].InPlaceOf == nil || seen[0].InPlaceOf.ID != jane {
 			t.Errorf("day %d: sees %+v, %v", number, seen, err)
 		}
 	}
-	if seen, err := s.Approvals(t.Context(), jane, false, day(1)); err != nil || len(seen) != 1 || seen[0].AsDeputy {
+	if seen, err := s.Approvals(t.Context(), jane, false, day(1)); err != nil || len(seen) != 1 || seen[0].As != "" {
 		t.Errorf("Jane sees %+v, %v", seen, err)
 	}
 	if err := decide(day(3)); err != nil {

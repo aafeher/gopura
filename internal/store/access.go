@@ -32,6 +32,13 @@ const (
 	RequestCancelled = "cancelled"
 )
 
+// In which capacity somebody decides in the place of somebody else.
+const (
+	AsDeputy        = "deputy"
+	AsOwner         = "owner"
+	AsAdministrator = "administrator"
+)
+
 const (
 	joins  = "keycloak_add"
 	leaves = "keycloak_remove"
@@ -139,7 +146,7 @@ func (s *Store) AddAccessRequest(ctx context.Context, wanted NewAccessRequest, r
 		if err != nil {
 			return err
 		}
-		return s.tellDeciders(ctx, tx, id, first.Step, first.Request)
+		return s.tellDeciders(ctx, tx, NoticeRequested, id, first.Step, first.Request)
 	})
 	if violates(err, "access_request_pending") {
 		return "", ErrAlreadyRequested
@@ -162,7 +169,10 @@ type AccessRequest struct {
 	access.Request
 	ID, Reason, Status string
 	// Step is the one that the request waits for, or that it ended with. The first is 1, the last is Steps.
-	Step, Steps               int32
+	Step, Steps int32
+	// WaitsSince is when the request came to its step. Reminded says that a reminder was sent since then.
+	WaitsSince                time.Time
+	Reminded                  bool
 	Subject                   PersonName
 	RoleID, ApplicationID     string
 	RoleName, ApplicationName Texts
@@ -212,8 +222,8 @@ type Approval struct {
 	// InPlaceOf is the person who has to decide, if their deputy or an administrator would decide in their place. Otherwise it
 	// is nil.
 	InPlaceOf *PersonName
-	// AsDeputy says that it is the deputy who would.
-	AsDeputy bool
+	// As says in which capacity they would do so, or is empty.
+	As string
 }
 
 // Approvals returns the open requests that somebody may decide about, oldest first.
@@ -233,7 +243,13 @@ func (s *Store) Approvals(ctx context.Context, personID string, administrator bo
 		}
 		approval := Approval{AccessRequest: request}
 		if inPlaceOf != "" {
-			approval.InPlaceOf, approval.AsDeputy = request.WaitsFor, request.Deputy() == personID
+			approval.InPlaceOf, approval.As = request.WaitsFor, AsAdministrator
+			switch personID {
+			case request.Deputy():
+				approval.As = AsDeputy
+			case request.SecondOwner():
+				approval.As = AsOwner
+			}
 		}
 		approvals = append(approvals, approval)
 	}
@@ -275,13 +291,13 @@ func accessRequests(ctx context.Context, queries *generated.Queries, params gene
 			Request: access.Request{
 				RequesterID: row.RequesterID, SubjectID: row.SubjectID, ApproverKind: row.ApproverKind,
 				Manager: approver(row.ManagerID, row.ManagerActive), Owner: approver(row.OwnerID, row.OwnerActive),
-				Chosen: approver(row.ChosenID, row.ChosenActive),
+				Chosen: approver(row.ChosenID, row.ChosenActive), PassedOn: row.PassedOn,
 			},
 			ID: row.ID, Reason: row.Reason, Status: row.Status,
 			Subject: PersonName{ID: row.SubjectID, DisplayName: row.SubjectName, Username: row.SubjectUsername},
 			RoleID:  row.RoleID, ApplicationID: row.ApplicationID, RoleName: row.RoleName, ApplicationName: row.ApplicationName,
 			LastDay: row.ValidUntil, CreatedAt: row.CreatedAt, ClosedAt: row.ClosedAt,
-			Step: row.Step, Steps: row.Steps, HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
+			Step: row.Step, Steps: row.Steps, WaitsSince: row.WaitsSince, Reminded: row.Reminded, HeldUntil: row.HeldUntil, Retired: row.ApplicationStatus != ApplicationActive,
 		}
 		if row.Status == RequestPending {
 			decider := request.Decider()
@@ -409,7 +425,7 @@ func (s *Store) Decide(ctx context.Context, wanted Decision, actorID string, tod
 			if err != nil {
 				return err
 			}
-			return s.tellDeciders(ctx, tx, next.ID, next.Step, next.Request)
+			return s.tellDeciders(ctx, tx, NoticeRequested, next.ID, next.Step, next.Request)
 		}
 		if err := queries.CloseAccessRequest(ctx, generated.CloseAccessRequestParams{ID: request.ID, Status: status, Now: now}); err != nil {
 			return err

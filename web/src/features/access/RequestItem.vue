@@ -65,6 +65,7 @@ const state = computed(() => {
       :decisions="request.decisions"
     />
     <p v-if="state">{{ state }}</p>
+    <p v-if="request.passedOn">{{ t("access.request.passedOn") }}</p>
     <dl class="grid gap-x-6 gap-y-1 text-muted rail:grid-cols-5">
       <dt>{{ t("request.lastDay") }}</dt>
       <dd class="rail:col-span-4 text-fg-secondary">

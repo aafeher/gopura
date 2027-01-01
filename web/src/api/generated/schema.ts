@@ -506,6 +506,8 @@ export interface components {
             id: string;
             /** Format: date */
             lastDay: string;
+            /** @description Nobody has decided for a week, so the owner of the application and the administrators were asked too */
+            passedOn: boolean;
             reason: string;
             role: components["schemas"]["Named"];
             /** @enum {string} */
@@ -626,8 +628,11 @@ export interface components {
         };
         Approval: {
             application: components["schemas"]["Named"];
-            /** @description The person who asks is the deputy of inPlaceOf today */
-            asDeputy: boolean;
+            /**
+             * @description Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision.
+             * @enum {string}
+             */
+            as?: "deputy" | "owner" | "administrator";
             /** Format: date-time */
             createdAt: string;
             /** @description What was decided so far, one for each step */
@@ -638,7 +643,7 @@ export interface components {
              */
             heldUntil?: string;
             id: string;
-            /** @description Who has to decide. Only there if a deputy or an administrator would decide in the place of that person. */
+            /** @description Who has to decide. Only there if somebody else would decide in the place of that person. */
             inPlaceOf?: components["schemas"]["PersonName"];
             /** Format: date */
             lastDay: string;
@@ -813,7 +818,7 @@ export interface components {
         };
         LogEntry: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];
@@ -827,7 +832,7 @@ export interface components {
         };
         LogEntryDetails: {
             /** @enum {string} */
-            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
+            action: "access.ended" | "access.granted" | "application.added" | "application.changed" | "application.reinstated" | "application.retired" | "application.secret_renewed" | "application.secret_shown" | "person.changed" | "person.deputy_chosen" | "person.deputy_ended" | "person.invited" | "person.invited_again" | "person.left" | "person.manager_changed" | "person.returned" | "portal_role.ended" | "portal_role.granted" | "request.added" | "request.approved" | "request.cancelled" | "request.passed_on" | "request.rejected" | "request.step_approved" | "role.added" | "role.changed";
             /** @description Who did it. Missing if it was the portal itself. */
             actor?: components["schemas"]["PersonName"];
             application?: components["schemas"]["Named"];

@@ -13,6 +13,7 @@
     "request": {
       "approved": "Jóváhagyta: {name}, {time}",
       "cancelled": "Eredmény nélkül lezárva: {time}",
+      "passedOn": "Egy hete senki nem döntött, ezért mást is megkértünk rá.",
       "rejected": "Elutasította: {name}, {time}",
       "step": "{step}/{steps}. lépés: {state}",
       "title": "Igényléseim",
@@ -190,6 +191,7 @@
       "title": "Jóváhagyod a hozzáférést? {name}"
     },
     "asDeputy": "Helyettesként döntesz, {name} helyett. A napló mindkettőtöket megnevezi.",
+    "asOwner": "{name} döntene róla, de egy hete senki nem döntött. Az alkalmazás felelőseként dönthetsz helyette, és a napló mindkettőtöket megnevezi.",
     "asked": "Igénylés ideje",
     "choose": "Válassz egy igénylést a listából, és itt dönthetsz róla.",
     "commentHelp": "Ezt az igénylő is olvassa.",
@@ -286,6 +288,7 @@
       "requestAdded": "Hozzáférés igényelve",
       "requestApproved": "Igénylés jóváhagyva",
       "requestCancelled": "Igénylés eredmény nélkül lezárva",
+      "requestPassedOn": "Igénylés továbbadva másoknak",
       "requestRejected": "Igénylés elutasítva",
       "requestStepApproved": "Igénylés egy lépése jóváhagyva",
       "roleAdded": "Szerepkör felvéve",

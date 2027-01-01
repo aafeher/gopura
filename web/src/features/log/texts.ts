@@ -26,6 +26,7 @@ export function actionText(action: Entry["action"]): string {
     "request.added": t("log.action.requestAdded"),
     "request.approved": t("log.action.requestApproved"),
     "request.cancelled": t("log.action.requestCancelled"),
+    "request.passed_on": t("log.action.requestPassedOn"),
     "request.rejected": t("log.action.requestRejected"),
     "request.step_approved": t("log.action.requestStepApproved"),
     "role.added": t("log.action.roleAdded"),

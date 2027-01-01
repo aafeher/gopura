@@ -30,7 +30,7 @@ func NewLog(db *store.Store, zone *time.Location) *Log { return &Log{store: db, 
 type LogEntry struct {
 	ID          string      `json:"id" doc:"Its number. A later entry has a higher one."`
 	At          time.Time   `json:"at"`
-	Action      string      `json:"action" enum:"access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.secret_renewed,application.secret_shown,person.changed,person.deputy_chosen,person.deputy_ended,person.invited,person.invited_again,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.rejected,request.step_approved,role.added,role.changed"`
+	Action      string      `json:"action" enum:"access.ended,access.granted,application.added,application.changed,application.reinstated,application.retired,application.secret_renewed,application.secret_shown,person.changed,person.deputy_chosen,person.deputy_ended,person.invited,person.invited_again,person.left,person.manager_changed,person.returned,portal_role.ended,portal_role.granted,request.added,request.approved,request.cancelled,request.passed_on,request.rejected,request.step_approved,role.added,role.changed"`
 	Actor       *PersonName `json:"actor,omitempty" doc:"Who did it. Missing if it was the portal itself."`
 	Person      *PersonName `json:"person,omitempty" doc:"Whom it is about"`
 	Application *Named      `json:"application,omitempty"`

@@ -72,6 +72,34 @@ func TestNoStepIsSkipped(t *testing.T) {
 	}
 }
 
+func TestTheOwnerDecidesTooOnceARequestIsPassedOn(t *testing.T) {
+	r := request(ApproverManager)
+	if _, err := r.MayDecide("olga", false); !errors.Is(err, ErrNotApprover) {
+		t.Errorf("too early: %v, want ErrNotApprover", err)
+	}
+	r.PassedOn = true
+	if instead, err := r.MayDecide("olga", false); err != nil || instead != "max" {
+		t.Errorf("the owner: in place of %q, %v, want of max", instead, err)
+	}
+	if instead, err := r.MayDecide("max", false); err != nil || instead != "" {
+		t.Errorf("the manager: in place of %q, %v", instead, err)
+	}
+	for _, id := range []string{"paul", ""} {
+		if _, err := r.MayDecide(id, false); !errors.Is(err, ErrNotApprover) {
+			t.Errorf("%q: %v, want ErrNotApprover", id, err)
+		}
+	}
+	r.Owner = &Person{ID: "olga"}
+	if _, err := r.MayDecide("olga", false); !errors.Is(err, ErrNotApprover) {
+		t.Errorf("an owner who has left: %v, want ErrNotApprover", err)
+	}
+	// Nobody approves their own access, however long it waits.
+	r.Owner = active("anna")
+	if _, err := r.MayDecide("anna", false); !errors.Is(err, ErrSelfApproval) || r.SecondOwner() != "" {
+		t.Errorf("the subject: %v, want ErrSelfApproval", err)
+	}
+}
+
 func TestADeputyDecidesInThePlaceOfSomebody(t *testing.T) {
 	r := request(ApproverManager)
 	// The owner has a deputy too, but it is not their turn. And a deputy has no deputy.

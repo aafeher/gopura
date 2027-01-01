@@ -46,6 +46,18 @@ const refusal = computed(() => {
   return approval.value.lastDay < data.value.today ? t("approvals.over") : "";
 });
 
+/** Why the person decides although somebody else has to. */
+function insteadOf(name: string): string {
+  switch (approval.value?.as) {
+    case "deputy":
+      return t("approvals.asDeputy", { name });
+    case "owner":
+      return t("approvals.asOwner", { name });
+    default:
+      return t("approvals.inPlaceOf", { name });
+  }
+}
+
 const open = ref(false);
 /** What the dialog is about. It stays although the request may disappear from the list meanwhile. */
 const question = ref<{
@@ -195,11 +207,7 @@ function closed(decided: boolean): void {
       </p>
       <p v-if="approval.inPlaceOf" class="mt-6 flex items-start gap-2">
         <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-info" />
-        {{
-          approval.asDeputy
-            ? t("approvals.asDeputy", { name: approval.inPlaceOf.displayName })
-            : t("approvals.inPlaceOf", { name: approval.inPlaceOf.displayName })
-        }}
+        {{ insteadOf(approval.inPlaceOf.displayName) }}
       </p>
       <div class="mt-6 flex flex-wrap gap-2">
         <UTooltip v-if="!refusal" :disabled="!preferences.singleKeys">

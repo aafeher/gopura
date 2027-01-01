@@ -81,14 +81,20 @@ func TestWhatAMessageSays(t *testing.T) {
 		Subject: store.PersonName{DisplayName: "Anna"}, RoleName: store.Texts{"en": "Reader", "hu": "Olvasó"}, ApplicationName: store.Texts{"en": "Wiki"},
 		LastDay: time.Date(2027, 6, 8, 0, 0, 0, 0, time.UTC),
 	}
-	for _, test := range []struct{ notice, status, text, path string }{
-		{store.NoticeRequested, store.RequestPending, "requested", "/approvals/7"},
-		{store.NoticeDecided, store.RequestApproved, "approved", "/access"},
-		{store.NoticeDecided, store.RequestRejected, "rejected", "/access"},
+	for _, test := range []struct{ notice, status, text, path, instead string }{
+		{store.NoticeRequested, store.RequestPending, "requested", "/approvals/7", ""},
+		{store.NoticeRequested, store.RequestPending, "deputy", "/approvals/7", "Max Boss"},
+		{store.NoticeReminder, store.RequestPending, "reminder", "/approvals/7", ""},
+		{store.NoticePassedOn, store.RequestPending, "passed_on", "/approvals/7", ""},
+		{store.NoticeDecided, store.RequestApproved, "approved", "/access", ""},
+		{store.NoticeDecided, store.RequestRejected, "rejected", "/access", ""},
 	} {
 		request.Status = test.status
 		sender := &fakeMail{failures: []error{errors.New("server is down")}}
 		notices := fakeNotices{store.Notice{Email: "jane@example.org", Language: "hu", Request: request}, true}
+		if test.instead != "" {
+			notices.notice.For = &store.PersonName{DisplayName: test.instead}
+		}
 		job := store.NoticeJob{Notice: test.notice, RequestID: "7", PersonID: "jane"}
 		if log, err := tell(t, notices, job, sender, 84); err == nil || !strings.Contains(log, "server is down") || !strings.Contains(log, "given up") || strings.Contains(log, "example.org") || strings.Contains(log, "Anna") {
 			t.Errorf("%s: error %v, log %s", test.text, err, log)
@@ -98,7 +104,8 @@ func TestWhatAMessageSays(t *testing.T) {
 		}
 		got := sender.sent()[0]
 		if got.To != "jane@example.org" || got.Text != test.text || got.Path != test.path || got.Language != "hu" || got.ID != test.notice+".7.jane" ||
-			got.Values["role"] != "Olvasó" || got.Values["application"] != "Wiki" || got.Values["person"] != "Anna" || got.Values["date"] != "2027-06-08" {
+			got.Values["role"] != "Olvasó" || got.Values["application"] != "Wiki" || got.Values["person"] != "Anna" || got.Values["date"] != "2027-06-08" ||
+			got.Values["instead"] != test.instead {
 			t.Errorf("message = %+v", got)
 		}
 		for name, value := range got.Values {

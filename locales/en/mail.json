@@ -1,4 +1,19 @@
 {
+  "deputy": {
+    "button": "Open the request",
+    "subject": "{person} requests access to {application}",
+    "text": "{person} requests the role {role} in {application}, until {date}. You are the deputy of {instead}, so you can decide about it. The reason is in Gopura."
+  },
+  "passed_on": {
+    "button": "Open the request",
+    "subject": "Nobody has decided yet: {person}, {application}",
+    "text": "{person} requests the role {role} in {application}, until {date}. Nobody has decided about it for a week. You can decide too."
+  },
+  "reminder": {
+    "button": "Open the request",
+    "subject": "Reminder: {person} waits for access to {application}",
+    "text": "{person} requests the role {role} in {application}, until {date}. The request has been waiting for a decision for days. You can decide about it."
+  },
   "requested": {
     "subject": "{person} requests access to {application}",
     "text": "{person} requests the role {role} in {application}, until {date}. Please decide about it. The reason is in Gopura.",
