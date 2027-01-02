@@ -132,6 +132,16 @@ func rolesIn(claims object) []string {
 	return roles
 }
 
+// named returns the claims as text, without the random ones: any word can turn up in those.
+func named(claims object) string {
+	claims = maps.Clone(claims)
+	for _, random := range []string{"sid", "jti", "at_hash"} {
+		delete(claims, random)
+	}
+	content, _ := json.Marshal(claims)
+	return string(content)
+}
+
 func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	s, a, jane := withJane(t)
 	w := wiki()
@@ -145,8 +155,8 @@ func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	join(t, a, jane, shopGroups["shop-boss"])
 	_, claims := tokensAt(t, s, a, w)
 	for i, c := range claims {
-		content, _ := json.Marshal(c)
-		if roles := rolesIn(c); len(roles) != 0 || strings.Contains(string(content), "boss") || strings.Contains(string(content), "shop") {
+		content := named(c)
+		if roles := rolesIn(c); len(roles) != 0 || strings.Contains(content, "boss") || strings.Contains(content, "shop") {
 			t.Errorf("answer %d without a role: %s", i, content)
 		}
 	}
@@ -155,8 +165,8 @@ func TestATokenCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	join(t, a, jane, wikiGroups["wiki-editor"])
 	token, claims := tokensAt(t, s, a, w)
 	for i, c := range claims {
-		content, _ := json.Marshal(c)
-		if roles := rolesIn(c); !slices.Equal(roles, []string{"Editor.2", "viewer"}) || strings.Contains(string(content), "boss") {
+		content := named(c)
+		if roles := rolesIn(c); !slices.Equal(roles, []string{"Editor.2", "viewer"}) || strings.Contains(content, "boss") {
 			t.Errorf("answer %d: %s, want the two roles of the wiki", i, content)
 		}
 		for _, name := range []string{"resource_access", "realm_access", "groups"} {
