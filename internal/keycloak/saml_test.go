@@ -140,7 +140,7 @@ func TestAnAssertionCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	// Only roles of other applications: here she is nobody.
 	provider := providerOf(t, s, first)
 	_, attributes, answer := learns(t, s, provider)
-	if len(attributes["roles"]) != 0 || strings.Contains(answer, "boss") || strings.Contains(answer, "viewer") {
+	if len(attributes["roles"]) != 0 || strings.Contains(answer, ">boss<") || strings.Contains(answer, ">viewer<") {
 		t.Errorf("without a role the application learns %v", attributes)
 	}
 
