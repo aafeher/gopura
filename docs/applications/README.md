@@ -58,9 +58,10 @@ Take OIDC if the application offers both. Otherwise choose SAML when you add the
 
 ## Guides
 
+- [Grafana](grafana.md)
 - [Your own web application](own.md)
 
-None yet for applications that others make. [Ask for an application](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
+Yours is missing? [Ask for it](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
 
 ## Points to settle for each application
 
