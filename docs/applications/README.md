@@ -58,9 +58,9 @@ Take OIDC if the application offers both. Otherwise choose SAML when you add the
 
 ## Guides
 
-None yet. The first ones arrive with [M4](../../ROADMAP.md#m4-applications). [Ask for an application](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
+- [Your own web application](own.md)
 
-The [example application](../../examples/app/README.md) shows in code what an application of your own has to do.
+None yet for applications that others make. [Ask for an application](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.
 
 ## Points to settle for each application
 
