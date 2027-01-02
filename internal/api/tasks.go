@@ -44,7 +44,7 @@ func (s *server) registerTasks() {
 	})
 	register(s, operation{
 		id: "finish-task", method: http.MethodPost, path: "/tasks/{id}/completion", summary: "Say that a task is done in the application",
-		permission: permissionSignedIn, status: http.StatusNoContent, errors: []int{http.StatusNotFound, http.StatusConflict},
+		permission: permissionSignedIn, status: http.StatusNoContent, errors: []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *taskInput) (*struct{}, error) {
 		now := s.access.now()
 		err := s.access.store.FinishTask(ctx, input.ID, currentSession(ctx).personID, access.Today(now, s.access.zone), now)
@@ -53,6 +53,8 @@ func (s *server) registerTasks() {
 			return nil, fail(codeNotFound)
 		case errors.Is(err, store.ErrTaskClosed):
 			return nil, fail(codeTaskClosed)
+		case errors.Is(err, access.ErrSelfApproval):
+			return nil, fail(codeSelfApproval)
 		}
 		return nil, err
 	})

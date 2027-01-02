@@ -108,7 +108,7 @@ func (s *Store) passOnAccess(ctx context.Context, tx pgx.Tx, assignmentID, perso
 // TellDoers adds a message about new tasks for everybody who has to do them.
 func (s *Store) TellDoers(ctx context.Context, job TaskNoticeJob, today time.Time) error {
 	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.tellDoers(ctx, tx, job.Notice, job.ApplicationID, today)
+		return s.tellDoers(ctx, tx, job, today)
 	}); err != nil {
 		return fmt.Errorf("tell who has tasks: %w", err)
 	}
@@ -116,14 +116,24 @@ func (s *Store) TellDoers(ctx context.Context, job TaskNoticeJob, today time.Tim
 }
 
 // tellDoers adds a message for those who have to do the tasks in an application: its owner and the deputy, or every
-// administrator if there is nobody. A reminder is for all of them.
-func (s *Store) tellDoers(ctx context.Context, tx pgx.Tx, notice, applicationID string, today time.Time) error {
+// administrator if there is nobody, or nobody who may say that it is done. A reminder is for all of them.
+func (s *Store) tellDoers(ctx context.Context, tx pgx.Tx, job TaskNoticeJob, today time.Time) error {
 	queries := s.queries.WithTx(tx)
-	doers, err := queries.TaskDoers(ctx, generated.TaskDoersParams{ApplicationID: applicationID, Today: today})
+	doers, err := queries.TaskDoers(ctx, generated.TaskDoersParams{ApplicationID: job.ApplicationID, Today: today})
 	if err != nil {
 		return err
 	}
-	if len(doers) == 0 || notice == NoticeTaskReminder {
+	everybody := len(doers) == 0 || job.Notice == NoticeTaskReminder
+	if !everybody {
+		which := generated.NeedsSomebodyElseParams{ApplicationID: job.ApplicationID, Doers: doers}
+		if job.WorkItemID != "" {
+			which.OnlyID = &job.WorkItemID
+		}
+		if everybody, err = queries.NeedsSomebodyElse(ctx, which); err != nil {
+			return err
+		}
+	}
+	if everybody {
 		administrators, err := queries.AdministratorsBut(ctx, append([]string{}, doers...))
 		if err != nil {
 			return err
@@ -131,7 +141,7 @@ func (s *Store) tellDoers(ctx context.Context, tx pgx.Tx, notice, applicationID 
 		doers = append(doers, administrators...)
 	}
 	for _, id := range doers {
-		if err := s.addJob(ctx, tx, TaskNoticeJob{Notice: notice, ApplicationID: applicationID, PersonID: id}); err != nil {
+		if err := s.addJob(ctx, tx, TaskNoticeJob{Notice: job.Notice, ApplicationID: job.ApplicationID, PersonID: id}); err != nil {
 			return err
 		}
 	}
@@ -139,19 +149,23 @@ func (s *Store) tellDoers(ctx context.Context, tx pgx.Tx, notice, applicationID 
 }
 
 // Tasks returns what somebody can do in the applications: everything for an administrator, and otherwise what belongs to the
-// applications that they own, or whose owner they are the deputy of today. What waits longest is the first.
+// applications that they own, or whose owner they are the deputy of today. That their own access is gone is for somebody else to
+// say. What waits longest is the first.
 func (s *Store) Tasks(ctx context.Context, personID string, administrator bool, today time.Time) ([]Task, error) {
 	rows, err := s.queries.Tasks(ctx, tasksOf(personID, administrator, today))
 	if err != nil {
 		return nil, fmt.Errorf("list the tasks: %w", err)
 	}
-	tasks := make([]Task, len(rows))
-	for i, row := range rows {
-		tasks[i] = Task{
+	tasks := make([]Task, 0, len(rows))
+	for _, row := range rows {
+		if !row.Gives && row.PersonID == personID {
+			continue
+		}
+		tasks = append(tasks, Task{
 			ID: row.ID, Gives: row.Gives, Since: row.CreatedAt,
 			Person: PersonName{ID: row.PersonID, DisplayName: row.PersonName, Username: row.PersonUsername},
 			RoleID: row.RoleID, RoleName: row.RoleName, ApplicationID: row.ApplicationID, ApplicationName: row.ApplicationName, URL: row.ApplicationUrl,
-		}
+		})
 	}
 	return tasks, nil
 }
@@ -164,7 +178,8 @@ func tasksOf(personID string, administrator bool, today time.Time) generated.Tas
 	return params
 }
 
-// FinishTask notes that somebody has done a task. The errors are ErrNoTask and ErrTaskClosed.
+// FinishTask notes that somebody has done a task. The errors are ErrNoTask, ErrTaskClosed and
+// access.ErrSelfApproval.
 func (s *Store) FinishTask(ctx context.Context, id, actorID string, today, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -185,6 +200,10 @@ func (s *Store) FinishTask(ctx context.Context, id, actorID string, today, now t
 			return ErrNoTask
 		}
 		task := found[0]
+		// Others have approved what begins. If it only seems to end, nobody would notice that the access is still there.
+		if !task.Gives && task.PersonID == actorID {
+			return access.ErrSelfApproval
+		}
 		if equal(task.DoneByID, &actorID) {
 			return nil // A second click.
 		}
@@ -219,7 +238,7 @@ func (s *Store) RemindOfTasks(ctx context.Context, today, now time.Time) error {
 		}
 		slices.Sort(applications)
 		for _, id := range slices.Compact(applications) {
-			if err := s.tellDoers(ctx, tx, NoticeTaskReminder, id, today); err != nil {
+			if err := s.tellDoers(ctx, tx, TaskNoticeJob{Notice: NoticeTaskReminder, ApplicationID: id}, today); err != nil {
 				return err
 			}
 		}

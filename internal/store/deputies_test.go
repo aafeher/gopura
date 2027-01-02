@@ -204,3 +204,52 @@ func TestTheLogFindsBothSidesOfADeputy(t *testing.T) {
 		}
 	}
 }
+
+func TestADeputyDoesNotComeBackWithWhoeverLeft(t *testing.T) {
+	db, s, jane, _, max, _ := asked(t)
+	start(t, s, "ida", "engine-4", Person{KeycloakUserID: "engine-ida", Username: "ida", DisplayName: "Ida Third"})
+	ida := idOf(t, s, "ida")
+	// One deputy of the person who leaves, and one person whose deputy they are.
+	if err := errors.Join(s.SetDeputy(t.Context(), max, ida, today, day(300), today, begin), s.SetDeputy(t.Context(), ida, max, today, day(300), today, begin)); err != nil {
+		t.Fatal(err)
+	}
+	later := begin.Add(time.Hour)
+	change(t, db, "insert into portal_role (person_id, role) select $1, 'administrator' where not exists (select from portal_role where person_id = $1 and ended_at is null)", jane)
+	if err := s.SetActive(t.Context(), max, false, jane, later); err != nil {
+		t.Fatal(err)
+	}
+	entry := "select actor_id::text || ' ' || object_id || ' ' || (before->>'deputy_id') from audit_event where action = 'person.deputy_ended' order by object_id::text = (select id::text from person where username = 'ida')"
+	if got, want := list(t, db, entry), jane+" "+max+" "+ida+";"+jane+" "+ida+" "+max; got != want {
+		t.Errorf("the log says %s", got)
+	}
+	// Their last request was on its way.
+	if err := s.SetDeputy(t.Context(), max, ida, today, day(300), today, later); !errors.Is(err, ErrNoDeputy) {
+		t.Errorf("whoever has left chooses: %v", err)
+	}
+	if err := s.SetActive(t.Context(), max, true, jane, later); err != nil {
+		t.Fatal(err)
+	}
+	for _, person := range []string{max, ida} {
+		if got, err := s.DeputyOf(t.Context(), person, today); got != nil || err != nil {
+			t.Errorf("deputy = %+v, %v", got, err)
+		}
+	}
+}
+
+func TestTheLastDayEndsDeputiesToo(t *testing.T) {
+	db, s, jane, john, max, _ := asked(t)
+	// The deputy of Max is over with the same day, so only the one of John is ended.
+	if err := errors.Join(s.SetDeputy(t.Context(), max, jane, today, today, today, begin), s.SetDeputy(t.Context(), john, max, today, day(9), today, begin)); err != nil {
+		t.Fatal(err)
+	}
+	change(t, db, "update person set ends_on = $2 where id = $1", max, today)
+	if err := s.Leave(t.Context(), day(1), begin.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, "select (actor_id is null)::text || ' ' || object_id from audit_event where action = 'person.deputy_ended'"); got != "true "+john {
+		t.Errorf("the log says %s", got)
+	}
+	if got := list(t, db, "select count(*)::text from deputy where ended_at is null"); got != "0" {
+		t.Errorf("open: %s", got)
+	}
+}

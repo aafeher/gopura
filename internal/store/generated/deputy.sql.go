@@ -143,33 +143,41 @@ func (q *Queries) DeputyOf(ctx context.Context, arg DeputyOfParams) (DeputyOfRow
 	return i, err
 }
 
-const endDeputy = `-- name: EndDeputy :many
+const endDeputies = `-- name: EndDeputies :many
 update deputy set ended_at = greatest($1::timestamptz, created_at), updated_at = greatest($1::timestamptz, updated_at + interval '1 microsecond')
-where person_id = $2 and ended_at is null
-returning deputy_id, valid_from, valid_until
+where ended_at is null and (person_id = $2 or deputy_id = $3::uuid)
+returning person_id, deputy_id, valid_from, valid_until
 `
 
-type EndDeputyParams struct {
+type EndDeputiesParams struct {
 	Now      time.Time
 	PersonID string
+	DeputyID *string
 }
 
-type EndDeputyRow struct {
+type EndDeputiesRow struct {
+	PersonID   string
 	DeputyID   string
 	ValidFrom  time.Time
 	ValidUntil time.Time
 }
 
-func (q *Queries) EndDeputy(ctx context.Context, arg EndDeputyParams) ([]EndDeputyRow, error) {
-	rows, err := q.db.Query(ctx, endDeputy, arg.Now, arg.PersonID)
+// The deputy of a person, and with a deputy also everybody whose place that one takes.
+func (q *Queries) EndDeputies(ctx context.Context, arg EndDeputiesParams) ([]EndDeputiesRow, error) {
+	rows, err := q.db.Query(ctx, endDeputies, arg.Now, arg.PersonID, arg.DeputyID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []EndDeputyRow
+	var items []EndDeputiesRow
 	for rows.Next() {
-		var i EndDeputyRow
-		if err := rows.Scan(&i.DeputyID, &i.ValidFrom, &i.ValidUntil); err != nil {
+		var i EndDeputiesRow
+		if err := rows.Scan(
+			&i.PersonID,
+			&i.DeputyID,
+			&i.ValidFrom,
+			&i.ValidUntil,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

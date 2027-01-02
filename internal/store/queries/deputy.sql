@@ -10,10 +10,11 @@ select d.person_id, d.deputy_id
 from deputy d join person p on p.id = d.deputy_id
 where d.ended_at is null and @today::date between d.valid_from and d.valid_until and p.status = 'active';
 
--- name: EndDeputy :many
+-- name: EndDeputies :many
+-- The deputy of a person, and with a deputy also everybody whose place that one takes.
 update deputy set ended_at = greatest(@now::timestamptz, created_at), updated_at = greatest(@now::timestamptz, updated_at + interval '1 microsecond')
-where person_id = @person_id and ended_at is null
-returning deputy_id, valid_from, valid_until;
+where ended_at is null and (person_id = @person_id or deputy_id = sqlc.narg(deputy_id)::uuid)
+returning person_id, deputy_id, valid_from, valid_until;
 
 -- name: AddDeputy :exec
 insert into deputy (person_id, deputy_id, valid_from, valid_until, created_at, updated_at)

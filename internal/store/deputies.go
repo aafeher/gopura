@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,16 +43,18 @@ func (s *Store) DeputyOf(ctx context.Context, personID string, today time.Time) 
 func (s *Store) SetDeputy(ctx context.Context, personID, deputyID string, firstDay, lastDay, today, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
-		// So two changes at the same moment come one after the other.
-		if _, err := queries.LockPerson(ctx, personID); err != nil {
-			return err
+		// So two changes at the same moment come one after the other, also if one of the two people is leaving. The order is always
+		// the same, because two people can choose each other.
+		for _, id := range slices.Sorted(slices.Values([]string{personID, deputyID})) {
+			person, err := queries.LockPerson(ctx, id)
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && person.Status != StatusActive {
+				return ErrNoDeputy
+			}
+			if err != nil {
+				return err
+			}
 		}
-		if deputy, err := queries.PersonByID(ctx, deputyID); errors.Is(err, pgx.ErrNoRows) || err == nil && deputy.Status != StatusActive {
-			return ErrNoDeputy
-		} else if err != nil {
-			return err
-		}
-		if err := endDeputy(ctx, queries, personID, today, now); err != nil {
+		if err := endDeputies(ctx, queries, generated.EndDeputiesParams{PersonID: personID, Now: now}, &personID, today); err != nil {
 			return err
 		}
 		if err := queries.AddDeputy(ctx, generated.AddDeputyParams{
@@ -77,7 +80,7 @@ func (s *Store) EndDeputy(ctx context.Context, personID string, today, now time.
 		if _, err := queries.LockPerson(ctx, personID); err != nil {
 			return err
 		}
-		return endDeputy(ctx, queries, personID, today, now)
+		return endDeputies(ctx, queries, generated.EndDeputiesParams{PersonID: personID, Now: now}, &personID, today)
 	})
 	if err != nil {
 		return fmt.Errorf("end a deputy: %w", err)
@@ -85,8 +88,9 @@ func (s *Store) EndDeputy(ctx context.Context, personID string, today, now time.
 	return nil
 }
 
-func endDeputy(ctx context.Context, queries *generated.Queries, personID string, today, now time.Time) error {
-	ended, err := queries.EndDeputy(ctx, generated.EndDeputyParams{PersonID: personID, Now: now})
+// endDeputies ends and logs what has not been over before today. The actor is nil if it is the portal itself.
+func endDeputies(ctx context.Context, queries *generated.Queries, which generated.EndDeputiesParams, actorID *string, today time.Time) error {
+	ended, err := queries.EndDeputies(ctx, which)
 	if err != nil {
 		return err
 	}
@@ -95,7 +99,7 @@ func endDeputy(ctx context.Context, queries *generated.Queries, personID string,
 			continue // It was over by itself, and nobody has ended it.
 		}
 		if err := addEvent(ctx, queries, event{
-			at: now, actorID: &personID, action: "person.deputy_ended", objectType: "person", objectID: personID,
+			at: which.Now, actorID: actorID, action: "person.deputy_ended", objectType: "person", objectID: one.PersonID,
 			before: deputyEntry(one.DeputyID, one.ValidFrom, one.ValidUntil),
 		}); err != nil {
 			return err
