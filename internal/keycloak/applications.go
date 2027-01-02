@@ -31,16 +31,19 @@ var ErrForeign = errors.New("the sign-in engine has something else with this nam
 type Application struct {
 	// ID is the one in the portal. The engine uses it too.
 	ID string
-	// Key is the name with which the application introduces itself.
+	// Key names the application in the portal, and the groups of its roles. With OIDC the application introduces itself
+	// with it too.
 	Key string
+	// EntityID is the name with which the application introduces itself if it uses SAML. With OIDC it is empty.
+	EntityID string
 	// Enabled says whether anybody can sign in there.
 	Enabled bool
 	// URL is where people open it.
 	URL          string
 	RedirectURIs []string
-	// PKCE says whether the engine refuses a sign-in without it.
+	// PKCE says whether the engine refuses a sign-in without it. Only for OIDC.
 	PKCE bool
-	// SignatureAlgorithm is the one of its tokens.
+	// SignatureAlgorithm is the one of its tokens. Only for OIDC.
 	SignatureAlgorithm string
 	Roles              []Role
 }
@@ -110,13 +113,26 @@ func (s *Service) ClientSecret(ctx context.Context, id string, renew bool) (conf
 	return config.NewSecret(secret.Value), err
 }
 
-func (s *Service) setUpClient(ctx context.Context, own *session, application Application) error {
-	redirects := slices.Sorted(slices.Values(application.RedirectURIs))
-	wanted := object{
-		"clientId":                  application.Key,
-		"protocol":                  "openid-connect",
+// kind is what the engine must have for an application besides its roles.
+type kind struct {
+	client, attributes object
+	scopes             []string
+	mappers            []object
+}
+
+func kindOf(application Application) kind {
+	if application.EntityID != "" {
+		return samlKind(application)
+	}
+	return oidcKind(application)
+}
+
+// clientOf returns what does not depend on how the application is connected.
+func clientOf(application Application, id, protocol string) object {
+	return object{
+		"clientId":                  id,
+		"protocol":                  protocol,
 		"enabled":                   application.Enabled,
-		"publicClient":              false,
 		"bearerOnly":                false,
 		"standardFlowEnabled":       true,
 		"implicitFlowEnabled":       false,
@@ -124,49 +140,75 @@ func (s *Service) setUpClient(ctx context.Context, own *session, application App
 		"serviceAccountsEnabled":    false,
 		"consentRequired":           false,
 		"frontchannelLogout":        false,
-		// Otherwise its tokens would carry the roles of every other application.
+		// Otherwise it would learn the roles in every other application.
 		"fullScopeAllowed": false,
 		"baseUrl":          application.URL,
-		"redirectUris":     list(redirects),
-		"webOrigins":       []any{},
-		// The engine makes the secret.
-		"clientAuthenticatorType": "client-secret",
+		// The engine would send messages about people there, and with SAML even an answer.
+		"adminUrl":     "",
+		"redirectUris": list(slices.Sorted(slices.Values(application.RedirectURIs))),
+		"webOrigins":   []any{},
 	}
+}
+
+func oidcKind(application Application) kind {
+	client := clientOf(application, application.Key, "openid-connect")
+	client["publicClient"] = false
+	// The engine makes the secret.
+	client["clientAuthenticatorType"] = "client-secret"
 	challenge := "" // Both are accepted, with and without.
 	if application.PKCE {
 		challenge = "S256"
 	}
-	attributes := object{
-		"pkce.code.challenge.method":       challenge,
-		"access.token.signed.response.alg": application.SignatureAlgorithm,
-		"id.token.signed.response.alg":     application.SignatureAlgorithm,
-		// After signing out: the same addresses, and the start page.
-		"post.logout.redirect.uris": "+##" + application.URL,
-		// The other ways to a token.
-		"oauth2.device.authorization.grant.enabled": "false",
-		"oidc.ciba.grant.enabled":                   "false",
-		"standard.token.exchange.enabled":           "false",
+	return kind{
+		client: client,
+		attributes: object{
+			"pkce.code.challenge.method":       challenge,
+			"access.token.signed.response.alg": application.SignatureAlgorithm,
+			"id.token.signed.response.alg":     application.SignatureAlgorithm,
+			// After signing out: the same addresses, and the start page.
+			"post.logout.redirect.uris": "+##" + application.URL,
+			// The other ways to a token.
+			"oauth2.device.authorization.grant.enabled": "false",
+			"oidc.ciba.grant.enabled":                   "false",
+			"standard.token.exchange.enabled":           "false",
+		},
+		scopes:  signInScopes,
+		mappers: []object{rolesMapper(application.Key)},
 	}
-	mapper := rolesMapper(application.Key)
+}
+
+func (s *Service) setUpClient(ctx context.Context, own *session, application Application) error {
+	kind := kindOf(application)
+	wanted, name := kind.client, kind.client["clientId"]
 	path := clients + "/" + application.ID
 	var present object
 	err := own.call(ctx, http.MethodGet, path, nil, &present)
+	if err == nil && !application.Enabled && present["enabled"] == true && present["clientId"] != name {
+		// Nobody may get in any more, also if the engine refuses the new name.
+		err = own.call(ctx, http.MethodPut, path, object{"clientId": present["clientId"], "enabled": false}, nil)
+		present["enabled"] = false
+	}
+	if (err == nil || isStatus(err, http.StatusNotFound)) && IsReserved(application.EntityID) {
+		return ErrForeign
+	}
 	if isStatus(err, http.StatusNotFound) {
 		wanted["id"] = application.ID
-		wanted["attributes"] = attributes
+		wanted["attributes"] = kind.attributes
 		// Only a new application takes them from here.
-		wanted["defaultClientScopes"] = signInScopes
+		wanted["defaultClientScopes"] = list(kind.scopes)
 		wanted["optionalClientScopes"] = []string{}
-		wanted["protocolMappers"] = []object{mapper}
+		wanted["protocolMappers"] = kind.mappers
 		err = own.call(ctx, http.MethodPost, clients, wanted, nil)
 		if !isStatus(err, http.StatusConflict) {
 			if err == nil {
-				s.logger.Info("added an application to the sign-in engine", "client", application.Key)
+				s.logger.Info("added an application to the sign-in engine", "client", name)
 			}
 			return err
 		}
 		// Another job for this application may have been faster. Otherwise it is not ours.
-		delete(wanted, "id")
+		for _, one := range []string{"id", "defaultClientScopes", "optionalClientScopes", "protocolMappers"} {
+			delete(wanted, one)
+		}
 		if missing := own.call(ctx, http.MethodGet, path, nil, &present); isStatus(missing, http.StatusNotFound) {
 			return fmt.Errorf("%w: %w", ErrForeign, err)
 		} else {
@@ -176,10 +218,46 @@ func (s *Service) setUpClient(ctx context.Context, own *session, application App
 	if err != nil {
 		return err
 	}
-	if err := s.correctClient(ctx, own, present, wanted, attributes); err != nil {
+	if err := s.correctClient(ctx, own, present, wanted, kind.attributes, kind.scopes); isStatus(err, http.StatusConflict) && present["clientId"] != name {
+		// Without a new name it is only another job for this application that was faster.
+		return fmt.Errorf("%w: %w", ErrForeign, err)
+	} else if err != nil {
 		return err
 	}
-	return s.correctMappers(ctx, own, present, mapper)
+	if err := s.correctMappers(ctx, own, present, kind.mappers); err != nil {
+		return err
+	}
+	return s.removeForeignRoles(ctx, own, path, name)
+}
+
+// removeForeignRoles takes the roles from an application that somebody has let it see by hand. With SAML it would learn
+// them by their names alone, and could take one for its own.
+func (s *Service) removeForeignRoles(ctx context.Context, own *session, client string, name any) error {
+	var present struct {
+		Realm   []object `json:"realmMappings"`
+		Clients map[string]struct {
+			ID    string   `json:"id"`
+			Roles []object `json:"mappings"`
+		} `json:"clientMappings"`
+	}
+	path := client + "/scope-mappings"
+	if err := own.call(ctx, http.MethodGet, path, nil, &present); err != nil {
+		return err
+	}
+	foreign := map[string][]object{"/realm": present.Realm}
+	for _, other := range present.Clients {
+		foreign["/clients/"+other.ID] = other.Roles
+	}
+	for from, roles := range foreign {
+		if len(roles) == 0 {
+			continue
+		}
+		if err := own.call(ctx, http.MethodDelete, path+from, roles, nil); err != nil {
+			return err
+		}
+		s.logger.Info("removed roles that an application could see in the sign-in engine", "client", name, "roles", len(roles))
+	}
+	return nil
 }
 
 // rolesMapper puts the roles of a person in this application, and in no other one, into every token.
@@ -194,17 +272,15 @@ func rolesMapper(key string) object {
 	}
 }
 
-// correctMappers leaves an application exactly this mapper. Another one could tell it more about people.
-func (s *Service) correctMappers(ctx context.Context, own *session, client, wanted object) error {
+// correctMappers leaves an application exactly these mappers. Another one could tell it more about people.
+func (s *Service) correctMappers(ctx context.Context, own *session, client object, wanted []object) error {
 	path := fmt.Sprintf("%s/%s/protocol-mappers/models", clients, client["id"])
 	all, _ := client["protocolMappers"].([]any)
-	found := false
+	missing := slices.Clone(wanted)
 	for _, one := range all {
 		mapper, _ := one.(object)
-		have, _ := mapper["config"].(object)
-		if !found && mapper["protocolMapper"] == wanted["protocolMapper"] && mapper["name"] == wanted["name"] &&
-			len(have) == len(wanted["config"].(object)) && len(different(have, wanted["config"].(object))) == 0 {
-			found = true
+		if i := slices.IndexFunc(missing, func(wanted object) bool { return isMapper(mapper, wanted) }); i >= 0 {
+			missing = slices.Delete(missing, i, i+1)
 			continue
 		}
 		if err := own.call(ctx, http.MethodDelete, fmt.Sprintf("%s/%s", path, mapper["id"]), nil, nil); err != nil {
@@ -212,10 +288,19 @@ func (s *Service) correctMappers(ctx context.Context, own *session, client, want
 		}
 		s.logger.Info("removed a mapper of an application in the sign-in engine", "client", client["clientId"], "mapper", mapper["name"])
 	}
-	if found {
-		return nil
+	for _, mapper := range missing {
+		if err := own.call(ctx, http.MethodPost, path, mapper, nil); err != nil {
+			return err
+		}
 	}
-	return own.call(ctx, http.MethodPost, path, wanted, nil)
+	return nil
+}
+
+func isMapper(present, wanted object) bool {
+	have, _ := present["config"].(object)
+	config, _ := wanted["config"].(object)
+	return present["protocolMapper"] == wanted["protocolMapper"] && present["name"] == wanted["name"] &&
+		len(have) == len(config) && len(different(have, config)) == 0
 }
 
 // setUpRole makes a role and its group, and returns the ID of the group. Whoever is in the group has the role.
@@ -229,6 +314,13 @@ func setUpRole(ctx context.Context, own *session, application Application, role 
 			return "", err
 		}
 		err = own.call(ctx, http.MethodGet, path, nil, &present)
+	}
+	if err == nil && present["composite"] == true {
+		// Somebody has put other roles into it by hand. Whoever has this one would have them too, without a decision.
+		var inside []object
+		if err = own.call(ctx, http.MethodGet, path+"/composites", nil, &inside); err == nil {
+			err = own.call(ctx, http.MethodDelete, path+"/composites", inside, nil)
+		}
 	}
 	if err != nil {
 		return "", err

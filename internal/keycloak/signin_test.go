@@ -74,7 +74,7 @@ func withJane(t *testing.T) (*Service, *session, string) {
 	return service(t, cfg), a, people[0]["id"].(string)
 }
 
-var action = regexp.MustCompile(`action="([^"]+)"`)
+var action = regexp.MustCompile(`(?i)action="([^"]+)"`)
 
 // browse returns a function that requests pages like a browser: it keeps the cookies.
 func browse(t *testing.T, s *Service) func(method, address string, form url.Values) *http.Response {

@@ -819,6 +819,7 @@ components:
             - critical
             - deputy
             - difference
+            - entityId
             - fields
             - firstDay
             - key

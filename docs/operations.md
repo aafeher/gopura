@@ -140,7 +140,7 @@ The command `gopura migrate` creates or updates the tables and then ends. It can
 
 `gopura serve` runs the portal. It does not start if the database belongs to another release, or if its role has more rights than `gopura_app` gets.
 
-At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings`, `correctPortal` and `setUpClient` in the code list is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
+At every start it also sets up the sign-in engine and corrects its settings. It works without the engine, and tries again every few seconds until it answers. The log says `the sign-in engine is ready`, or names the reason. What `realmSettings`, `correctPortal`, `clientOf`, `oidcKind` and `samlKind` in the code list is changed back if somebody changed it in the engine by hand. The exception is a disabled realm, because the portal cannot sign in there either.
 
 It also cleans the sessions at the start and every hour: those that ran out lose their tokens, and those that ended 30 days ago are deleted.
 

@@ -17,6 +17,7 @@ import (
 // How an application learns who may use it.
 const (
 	ConnectionOIDC = "oidc"
+	ConnectionSAML = "saml"
 	// ConnectionManual means that somebody sets the access up there by hand.
 	ConnectionManual = "manual"
 )

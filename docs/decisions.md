@@ -194,3 +194,8 @@ A review that only counts answers changes nothing if nobody answers. So silence 
 
 The access report is a page, and the browser prints it into a PDF. A library on the server would need its own fonts for every language and a second layout of the same content.
 **Consequence:** the PDF has the language, the names and the filter of the page, always in light colors. How long lines break depends on the browser. The portal cannot send a report by itself, for example by e-mail.
+
+### D-40 With SAML, too, the application asks first
+
+SAML also knows a sign-in that the application has not asked for: a link of the sign-in engine sends an answer. The application cannot tell such an answer from one that somebody else has obtained, and a stranger can sign people in to an account that is not theirs.
+**Consequence:** an application that only accepts such answers cannot be connected, and becomes a manual task. People open every application at its own address. The questions of an application are not signed, because an answer goes only to the addresses that are registered. So a page elsewhere can also sign somebody out with a question in the name of an application. That is a nuisance, and gives nobody access. Every application has its own entity ID, which can be changed, and the key stays what it is.
