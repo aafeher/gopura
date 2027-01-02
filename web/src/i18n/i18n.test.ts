@@ -20,6 +20,7 @@ import {
   startLanguage,
   t,
   textOf,
+  textsIn,
 } from "./index";
 
 const page = {
@@ -225,4 +226,13 @@ test("a time moves with the time zone, a day does not", () => {
     process.env.TZ = before;
     if (before === undefined) delete process.env.TZ;
   }
+});
+
+test("a text in several languages leaves out those that do not have it", async () => {
+  vi.doMock("./languages/hu", () => ({
+    default: { texts: { confirm: { cancel: "Mégse" } } },
+  }));
+  const texts = await textsIn(["en", "hu", "pl"]);
+  expect(texts("confirm.cancel")).toEqual({ en: "Cancel", hu: "Mégse" });
+  expect(texts("list.again")).toEqual({ en: t("list.again") });
 });

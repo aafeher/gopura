@@ -113,6 +113,35 @@ export function textOf(texts: Record<string, string>): string {
   );
 }
 
+/**
+ * Loads these languages, and returns what gives a text in each of them, for texts that an administrator can change
+ * afterwards. A language without this text is left out.
+ */
+export async function textsIn(
+  wanted: string[],
+): Promise<(key: TextKey) => Record<string, string>> {
+  const loaded = await Promise.all(
+    wanted
+      .filter(isLanguage)
+      .map(
+        async (tag) =>
+          [
+            tag,
+            (await languages[tag].load()).default.texts as unknown,
+          ] as const,
+      ),
+  );
+  return (key) =>
+    Object.fromEntries(
+      loaded.flatMap(([tag, texts]) => {
+        let found = texts;
+        for (const part of key.split("."))
+          found = (found as Record<string, unknown> | undefined)?.[part];
+        return typeof found === "string" ? [[tag, found]] : [];
+      }),
+    );
+}
+
 /** Whether there is a text with this key. */
 export const hasText = (key: string): key is TextKey =>
   i18n.global.te(key, "en");
