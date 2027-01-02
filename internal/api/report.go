@@ -12,7 +12,7 @@ import (
 // ReportApplication is exported because its name becomes the name of the type in the client.
 type ReportApplication struct {
 	Named
-	Connection string `json:"connection" enum:"oidc,manual"`
+	Connection string `json:"connection" enum:"oidc,saml,manual"`
 	Retired    bool   `json:"retired" doc:"It was not in use. Nobody could sign in there through the portal, or request it."`
 }
 

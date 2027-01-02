@@ -21,6 +21,8 @@ export interface Settings {
   name: Texts;
   description: Texts;
   url: string;
+  /** The name with which the application introduces itself. Only for SAML. */
+  entityId: string;
   /** One address in each line. */
   redirects: string;
   owner: Manager | undefined;
@@ -57,6 +59,7 @@ export const newSettings = (): Settings => ({
   name: {},
   description: {},
   url: "",
+  entityId: "",
   redirects: "",
   owner: undefined,
   pkce: true,
@@ -91,6 +94,7 @@ export const settingsOf = (application: Details): Settings => ({
   name: { ...application.name },
   description: { ...application.description },
   url: application.url,
+  entityId: application.entityId ?? "",
   redirects: application.redirectUris.join("\n"),
   owner: application.owner,
   pkce: application.pkce,
@@ -119,6 +123,8 @@ export const textsBody = ({
 export const settingsBody = (settings: Settings) => ({
   ...textsBody(settings),
   url: settings.url.trim(),
+  ...(settings.connection === "saml" &&
+    settings.entityId.trim() && { entityId: settings.entityId.trim() }),
   redirectUris:
     settings.connection === "manual"
       ? []
@@ -179,15 +185,23 @@ export const emptySettings = (
 ): string[] => [
   ...emptyTexts(body),
   ...(body.url ? [] : ["url"]),
+  ...(body.entityId || connection !== "saml" ? [] : ["entityId"]),
   ...(body.redirectUris.length > 0 || connection === "manual"
     ? []
     : ["redirectUris"]),
 ];
 
+/** What another application has already, by the code of the error. */
+const takenFields: Record<string, string> = {
+  "application.key_taken": "key",
+  "application.entity_id_taken": "entityId",
+};
+
 /** The fields that the portal refused, such as "roles[0].key". */
 function refused(error: unknown): string[] {
   if (!(error instanceof RequestFailed)) return [];
-  if (error.problem.code === "application.key_taken") return ["key"];
+  const taken = takenFields[error.problem.code];
+  if (taken) return [taken];
   return (error.problem.errors ?? []).map(({ location }) =>
     location
       .replace(/^body\./, "")
@@ -221,10 +235,10 @@ export function useForm(
       ? failureText(error.value)
       : "",
   );
-  /** Somebody else has the key. */
+  /** Another application has the key, or the entity ID. */
   const taken = computed(() =>
     error.value instanceof RequestFailed &&
-    error.value.problem.code === "application.key_taken"
+    error.value.problem.code in takenFields
       ? failureText(error.value)
       : "",
   );

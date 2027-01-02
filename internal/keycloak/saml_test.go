@@ -161,6 +161,11 @@ func TestAnAssertionCarriesOnlyTheRolesOfItsOwnApplication(t *testing.T) {
 	if len(attributes) != 0 {
 		t.Errorf("the application also learns %v", attributes)
 	}
+	// The certificate that the portal shows is the one of this signature.
+	certificate, err := s.SAMLCertificate(t.Context())
+	if err != nil || certificate == "" || !strings.Contains(answer, ">"+certificate+"<") {
+		t.Errorf("certificate = %q, %v, but the answer has another one", certificate, err)
+	}
 	// The answer and the assertion in it, because some applications look only at one of them.
 	if signatures := strings.Count(answer, "<dsig:SignatureValue"); signatures != 2 || strings.Count(answer, sha256RSA) != 2 || strings.Contains(answer, "sha1") {
 		t.Errorf("%d signatures, want two with %s:\n%s", signatures, sha256RSA, answer)

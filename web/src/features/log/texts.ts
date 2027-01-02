@@ -105,6 +105,7 @@ export function valueText(
     },
     connection: {
       oidc: t("applications.connection.oidc"),
+      saml: t("applications.connection.saml"),
       manual: t("applications.connection.manual"),
     },
     difference: {

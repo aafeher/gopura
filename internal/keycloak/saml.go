@@ -1,5 +1,11 @@
 package keycloak
 
+import (
+	"context"
+	"errors"
+	"net/http"
+)
+
 // samlKind is an application that signs in with SAML.
 func samlKind(application Application) kind {
 	answerTo := ""
@@ -58,4 +64,28 @@ func propertyMapper(name, property string) object {
 		"name": name, "protocol": "saml", "protocolMapper": "saml-user-property-mapper",
 		"config": object{"attribute.name": name, "attribute.nameformat": "Basic", "user.attribute": property},
 	}
+}
+
+// SAMLCertificate returns the certificate with which an application checks the answers of the engine, in Base64.
+func (s *Service) SAMLCertificate(ctx context.Context) (string, error) {
+	own, err := s.signIn(ctx)
+	if err != nil {
+		return "", err
+	}
+	var present struct {
+		Active map[string]string `json:"active"`
+		Keys   []struct {
+			ID          string `json:"kid"`
+			Certificate string `json:"certificate"`
+		} `json:"keys"`
+	}
+	if err := own.call(ctx, http.MethodGet, "/admin/realms/"+realm+"/keys", nil, &present); err != nil {
+		return "", err
+	}
+	for _, key := range present.Keys {
+		if key.ID == present.Active["RS256"] && key.Certificate != "" {
+			return key.Certificate, nil
+		}
+	}
+	return "", errors.New("the sign-in engine has no certificate for SAML")
 }

@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,6 +37,8 @@ type ApplicationEngine interface {
 	// Issuer is the address that an application needs to find it.
 	Issuer() string
 	ClientSecret(ctx context.Context, id string, renew bool) (config.Secret, error)
+	// SAMLCertificate is in Base64.
+	SAMLCertificate(ctx context.Context) (string, error)
 }
 
 // The engine answers at once, or something is wrong.
@@ -71,11 +76,11 @@ func (Texts) Schema(huma.Registry) *huma.Schema {
 // Application is exported because its name becomes the name of the type in the client.
 type Application struct {
 	ID         string `json:"id"`
-	Key        string `json:"key" doc:"The name with which the application introduces itself, its client ID"`
+	Key        string `json:"key" doc:"With oidc the application introduces itself with it, as its client ID"`
 	Name       Texts  `json:"name"`
 	URL        string `json:"url" doc:"Where people open it"`
-	Connection string `json:"connection" enum:"oidc,manual" doc:"How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it."`
-	Status     string `json:"status" enum:"active,retired" doc:"Nobody can get access to a retired one, and with oidc nobody can sign in there"`
+	Connection string `json:"connection" enum:"oidc,saml,manual" doc:"How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it."`
+	Status     string `json:"status" enum:"active,retired" doc:"Nobody can get access to a retired one, and nobody can sign in there, except with manual"`
 	Ready      bool   `json:"ready" doc:"False until everything is set up in the background, after every change, usually for a second"`
 }
 
@@ -89,9 +94,10 @@ type ApplicationDetails struct {
 	Application
 	Description        Texts       `json:"description" doc:"Empty if there is none"`
 	Owner              *PersonName `json:"owner,omitempty" doc:"Missing if the application has none"`
+	EntityID           string      `json:"entityId,omitempty" doc:"The name with which the application introduces itself. Only with saml."`
 	RedirectURIs       []string    `json:"redirectUris" nullable:"false"`
-	PKCE               bool        `json:"pkce"`
-	SignatureAlgorithm string      `json:"signatureAlgorithm" enum:"ES256,RS256"`
+	PKCE               bool        `json:"pkce" doc:"Counts only with oidc"`
+	SignatureAlgorithm string      `json:"signatureAlgorithm" enum:"ES256,RS256" doc:"Counts only with oidc. With saml it is always RSA with SHA-256."`
 	Issuer             string      `json:"issuer" doc:"The address of the service for signing in, which the application needs"`
 	Roles              []Role      `json:"roles" nullable:"false" doc:"In the order in which they were added"`
 	Exclusions         []Exclusion `json:"exclusions" nullable:"false" doc:"The roles that nobody may have together with one of this application"`
@@ -148,16 +154,17 @@ type ApplicationSettings struct {
 	Description        Texts    `json:"description,omitempty" doc:"If there is one, the default language is required"`
 	URL                string   `json:"url" maxLength:"255" doc:"Where people open it. HTTPS, except on the own computer."`
 	OwnerID            string   `json:"ownerId,omitempty" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" doc:"Missing if the application has none"`
-	RedirectURIs       []string `json:"redirectUris" nullable:"false" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one."`
-	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not."`
-	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256"`
+	EntityID           string   `json:"entityId,omitempty" maxLength:"255" pattern:"^[!-~]+$" doc:"The name with which the application introduces itself. Required with saml, and only there."`
+	RedirectURIs       []string `json:"redirectUris" nullable:"false" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where."`
+	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc."`
+	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256. Counts only with oidc."`
 	ReviewMonths       *int32   `json:"reviewMonths,omitempty" enum:"3,6,12" doc:"The time from one review of the access to the next. Missing for no reviews. The first one counts from today."`
 }
 
 // NewApplication is exported for the same reason.
 type NewApplication struct {
 	Key        string `json:"key" minLength:"2" maxLength:"50" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" doc:"It cannot be changed later"`
-	Connection string `json:"connection,omitempty" default:"oidc" enum:"oidc,manual" doc:"How the application learns who may use it. It cannot be changed later."`
+	Connection string `json:"connection,omitempty" default:"oidc" enum:"oidc,saml,manual" doc:"How the application learns who may use it. It cannot be changed later."`
 	ApplicationSettings
 	Roles []NewRole `json:"roles" nullable:"false" minItems:"1" maxItems:"50"`
 }
@@ -185,9 +192,16 @@ type ClientSecret struct {
 	ClientSecret string `json:"clientSecret" doc:"With it the application proves itself to the service for signing in"`
 }
 
+// SAMLCertificate is exported for the same reason.
+type SAMLCertificate struct {
+	Certificate string    `json:"certificate" doc:"In the format PEM"`
+	ValidUntil  time.Time `json:"validUntil"`
+}
+
 type (
-	applicationsOutput struct{ Body ApplicationList }
-	applicationInput   struct {
+	samlCertificateOutput struct{ Body SAMLCertificate }
+	applicationsOutput    struct{ Body ApplicationList }
+	applicationInput      struct {
 		ID string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
 	}
 	applicationOutput struct{ Body ApplicationDetails }
@@ -282,6 +296,13 @@ func (s *server) registerApplications() {
 	}, func(ctx context.Context, input *applicationInput) (*clientSecretOutput, error) {
 		return s.applications.clientSecret(ctx, input.ID, true, currentSession(ctx).personID)
 	})
+	register(s, operation{
+		id: "get-saml-certificate", method: http.MethodGet, path: "/saml-certificate",
+		summary:    "With it every application that uses SAML checks who signed an answer. It is no secret.",
+		permission: permissionAdministrator, errors: []int{http.StatusServiceUnavailable},
+	}, func(ctx context.Context, _ *struct{}) (*samlCertificateOutput, error) {
+		return s.applications.samlCertificate(ctx)
+	})
 }
 
 // list returns all of them at once: they are few, and the interface sorts them in the language of the reader.
@@ -303,7 +324,7 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 		return nil, applicationProblem(err)
 	}
 	details := ApplicationDetails{
-		Application: describeApplication(application.ApplicationEntry), Description: application.Description,
+		Application: describeApplication(application.ApplicationEntry), Description: application.Description, EntityID: application.EntityID,
 		RedirectURIs: application.RedirectURIs, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
 		Issuer: a.engine.Issuer(), Roles: make([]Role, len(application.Roles)), Version: application.Version,
 	}
@@ -336,6 +357,9 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 	if (wanted.Connection == store.ConnectionManual) != (len(wanted.RedirectURIs) == 0) {
 		wrong = append(wrong, "body.redirectUris")
 	}
+	if (wanted.Connection == store.ConnectionSAML) != (wanted.EntityID != "") {
+		wrong = append(wrong, "body.entityId")
+	}
 	var keys []string
 	for i, role := range wanted.Roles {
 		location := fmt.Sprintf("body.roles[%d].", i)
@@ -351,6 +375,9 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 	}
 	if keycloak.IsReserved(wanted.Key) {
 		return nil, fail(codeKeyTaken)
+	}
+	if keycloak.IsReserved(wanted.EntityID) {
+		return nil, fail(codeEntityIDTaken)
 	}
 	now := a.now()
 	application := store.NewApplication{
@@ -372,6 +399,9 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 func (a *Applications) edit(ctx context.Context, id string, wanted ApplicationChange, actorID string) (*applicationOutput, error) {
 	if wrong := a.wrongSettings(wanted.ApplicationSettings); len(wrong) > 0 {
 		return nil, invalid(wrong...)
+	}
+	if keycloak.IsReserved(wanted.EntityID) {
+		return nil, fail(codeEntityIDTaken)
 	}
 	now := a.now()
 	if err := a.store.EditApplication(ctx, id, wanted.Version, a.settingsOf(wanted.ApplicationSettings, now), actorID, now); err != nil {
@@ -428,7 +458,7 @@ func (a *Applications) clientSecret(ctx context.Context, id string, renew bool, 
 
 func (a *Applications) settingsOf(wanted ApplicationSettings, now time.Time) store.ApplicationSettings {
 	settings := store.ApplicationSettings{
-		Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, RedirectURIs: wanted.RedirectURIs,
+		Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, EntityID: wanted.EntityID, RedirectURIs: wanted.RedirectURIs,
 		PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm,
 		ReviewMonths: wanted.ReviewMonths, Today: access.Today(now, a.zone),
 	}
@@ -462,6 +492,10 @@ func applicationProblem(err error) error {
 		return fail(codeNotFound)
 	case errors.Is(err, store.ErrKeyTaken):
 		return fail(codeKeyTaken)
+	case errors.Is(err, store.ErrEntityIDTaken):
+		return fail(codeEntityIDTaken)
+	case errors.Is(err, store.ErrEntityID):
+		return invalid("body.entityId")
 	case errors.Is(err, store.ErrApplicationChanged):
 		return fail(codeApplicationChanged)
 	case errors.Is(err, store.ErrRedirects):
@@ -470,6 +504,27 @@ func applicationProblem(err error) error {
 		return invalid("body.ownerId")
 	}
 	return err
+}
+
+func (a *Applications) samlCertificate(ctx context.Context) (*samlCertificateOutput, error) {
+	ctx, cancel := context.WithTimeout(ctx, secretTimeout)
+	defer cancel()
+	content, err := a.engine.SAMLCertificate(ctx)
+	if err != nil {
+		a.logger.Warn("the sign-in engine did not give its certificate", "error", err)
+		return nil, fail(codeEngineMissing)
+	}
+	der, err := base64.StdEncoding.DecodeString(content)
+	if err != nil {
+		return nil, fmt.Errorf("read the certificate of the sign-in engine: %w", err)
+	}
+	certificate, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, fmt.Errorf("read the certificate of the sign-in engine: %w", err)
+	}
+	return &samlCertificateOutput{Body: SAMLCertificate{
+		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), ValidUntil: certificate.NotAfter.UTC(),
+	}}, nil
 }
 
 // wrongSettings returns where the settings are wrong in a way that the description of the API cannot check.

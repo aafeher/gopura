@@ -553,6 +553,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saml-certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** With it every application that uses SAML checks who signed an answer. It is no secret. */
+        get: operations["get-saml-certificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -762,9 +779,9 @@ export interface components {
              * @description How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
              * @enum {string}
              */
-            connection: "oidc" | "manual";
+            connection: "oidc" | "saml" | "manual";
             id: string;
-            /** @description The name with which the application introduces itself, its client ID */
+            /** @description With oidc the application introduces itself with it, as its client ID */
             key: string;
             /** @description One text in several languages, by language tag */
             name: {
@@ -773,7 +790,7 @@ export interface components {
             /** @description False until everything is set up in the background, after every change, usually for a second */
             ready: boolean;
             /**
-             * @description Nobody can get access to a retired one, and with oidc nobody can sign in there
+             * @description Nobody can get access to a retired one, and nobody can sign in there, except with manual
              * @enum {string}
              */
             status: "active" | "retired";
@@ -785,6 +802,8 @@ export interface components {
             description?: {
                 [key: string]: string;
             };
+            /** @description The name with which the application introduces itself. Required with saml, and only there. */
+            entityId?: string;
             /** @description The default language is required */
             name: {
                 [key: string]: string;
@@ -792,11 +811,11 @@ export interface components {
             /** @description Missing if the application has none */
             ownerId?: string;
             /**
-             * @description Whether a sign-in without PKCE is refused. Only for old applications it is not.
+             * @description Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc.
              * @default true
              */
             pkce: boolean;
-            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. */
+            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where. */
             redirectUris: string[];
             /**
              * Format: int32
@@ -805,7 +824,7 @@ export interface components {
              */
             reviewMonths?: 3 | 6 | 12;
             /**
-             * @description Only old applications need RS256
+             * @description Only old applications need RS256. Counts only with oidc.
              * @default ES256
              * @enum {string}
              */
@@ -823,17 +842,19 @@ export interface components {
              * @description How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
              * @enum {string}
              */
-            connection: "oidc" | "manual";
+            connection: "oidc" | "saml" | "manual";
             /** @description Empty if there is none */
             description: {
                 [key: string]: string;
             };
+            /** @description The name with which the application introduces itself. Only with saml. */
+            entityId?: string;
             /** @description The roles that nobody may have together with one of this application */
             exclusions: components["schemas"]["Exclusion"][];
             id: string;
             /** @description The address of the service for signing in, which the application needs */
             issuer: string;
-            /** @description The name with which the application introduces itself, its client ID */
+            /** @description With oidc the application introduces itself with it, as its client ID */
             key: string;
             /** @description One text in several languages, by language tag */
             name: {
@@ -848,6 +869,7 @@ export interface components {
             openReview?: components["schemas"]["OpenReview"];
             /** @description Missing if the application has none */
             owner?: components["schemas"]["PersonName"];
+            /** @description Counts only with oidc */
             pkce: boolean;
             /** @description False until everything is set up in the background, after every change, usually for a second */
             ready: boolean;
@@ -860,10 +882,13 @@ export interface components {
             reviewMonths?: 3 | 6 | 12;
             /** @description In the order in which they were added */
             roles: components["schemas"]["Role"][];
-            /** @enum {string} */
+            /**
+             * @description Counts only with oidc. With saml it is always RSA with SHA-256.
+             * @enum {string}
+             */
             signatureAlgorithm: "ES256" | "RS256";
             /**
-             * @description Nobody can get access to a retired one, and with oidc nobody can sign in there
+             * @description Nobody can get access to a retired one, and nobody can sign in there, except with manual
              * @enum {string}
              */
             status: "active" | "retired";
@@ -1201,11 +1226,13 @@ export interface components {
              * @default oidc
              * @enum {string}
              */
-            connection: "oidc" | "manual";
+            connection: "oidc" | "saml" | "manual";
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
             };
+            /** @description The name with which the application introduces itself. Required with saml, and only there. */
+            entityId?: string;
             /** @description It cannot be changed later */
             key: string;
             /** @description The default language is required */
@@ -1215,11 +1242,11 @@ export interface components {
             /** @description Missing if the application has none */
             ownerId?: string;
             /**
-             * @description Whether a sign-in without PKCE is refused. Only for old applications it is not.
+             * @description Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc.
              * @default true
              */
             pkce: boolean;
-            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. */
+            /** @description Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where. */
             redirectUris: string[];
             /**
              * Format: int32
@@ -1229,7 +1256,7 @@ export interface components {
             reviewMonths?: 3 | 6 | 12;
             roles: components["schemas"]["NewRole"][];
             /**
-             * @description Only old applications need RS256
+             * @description Only old applications need RS256. Counts only with oidc.
              * @default ES256
              * @enum {string}
              */
@@ -1392,7 +1419,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "task.closed" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.not_fresh" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.entity_id_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "task.closed" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.not_fresh" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -1452,7 +1479,7 @@ export interface components {
         };
         ReportApplication: {
             /** @enum {string} */
-            connection: "oidc" | "manual";
+            connection: "oidc" | "saml" | "manual";
             id: string;
             /** @description One text in several languages, by language tag */
             name: {
@@ -1679,6 +1706,12 @@ export interface components {
             name: {
                 [key: string]: string;
             };
+        };
+        SAMLCertificate: {
+            /** @description In the format PEM */
+            certificate: string;
+            /** Format: date-time */
+            validUntil: string;
         };
         SettingsChange: {
             /** @description Language tag, or 'browser' for the one of the browser. Missing if nothing was chosen. */
@@ -5368,6 +5401,89 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "get-saml-certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SAMLCertificate"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

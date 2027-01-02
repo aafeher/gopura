@@ -14,7 +14,7 @@ func TestTasks(t *testing.T) {
 	json := []string{"Content-Type", "application/json"}
 	wantProblem(t, p.send(http.MethodPost, "/applications", strings.Replace(archive, `[],"roles"`, `["https://archive.test/in"],"roles"`, 1), json...), 422, codeInvalid)
 	wantProblem(t, p.send(http.MethodPost, "/applications", strings.Replace(wiki, `["https://wiki.test/callback"]`, `[]`, 1), json...), 422, codeInvalid)
-	wantProblem(t, p.send(http.MethodPost, "/applications", strings.Replace(archive, `"manual"`, `"saml"`, 1), json...), 422, codeInvalid)
+	wantProblem(t, p.send(http.MethodPost, "/applications", strings.Replace(archive, `"manual"`, `"fax"`, 1), json...), 422, codeInvalid)
 	application := p.add(archive)
 	if application.Connection != "manual" || !application.Ready {
 		t.Errorf("application = %+v", application)

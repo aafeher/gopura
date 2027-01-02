@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Applications with SAML** can be connected. [How to do it](docs/applications/README.md#with-saml).
+
 ## [0.2.0] - 2027-01-02
 
 Several people decide one after the other, access is confirmed regularly, and an auditor finds the answers without help.

@@ -36,7 +36,13 @@ const { version, changed } = useStored(
     },
   settingsBody,
 );
-const { form, wrong, general, submit: send } = useForm(error, reset, changed);
+const {
+  form,
+  wrong,
+  general,
+  taken,
+  submit: send,
+} = useForm(error, reset, changed);
 const { added, languages } = useLanguages(() => [
   settings.value.name,
   settings.value.description,
@@ -78,7 +84,12 @@ async function submit(): Promise<void> {
     @again="refetch()"
     @save="submit"
   >
-    <SettingsFields v-model="settings" :languages="languages" :wrong="wrong">
+    <SettingsFields
+      v-model="settings"
+      :languages="languages"
+      :wrong="wrong"
+      :taken="taken"
+    >
       <AddLanguage v-model="added" :languages="languages" />
     </SettingsFields>
   </ChangeForm>

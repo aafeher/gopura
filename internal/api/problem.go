@@ -25,6 +25,7 @@ const (
 	codeStepDecided        Code = "access.step_decided"
 	codeApplicationChanged Code = "application.changed"
 	codeKeyTaken           Code = "application.key_taken"
+	codeEntityIDTaken      Code = "application.entity_id_taken"
 	codeExclusionExists    Code = "application.exclusion_exists"
 	codeNotReady           Code = "application.not_ready"
 	codeAccountMissing     Code = "person.account_missing"
@@ -76,6 +77,7 @@ var codes = []struct {
 	{codeStepDecided, http.StatusConflict},
 	{codeApplicationChanged, http.StatusConflict},
 	{codeKeyTaken, http.StatusConflict},
+	{codeEntityIDTaken, http.StatusConflict},
 	{codeExclusionExists, http.StatusConflict},
 	{codeNotReady, http.StatusConflict},
 	{codeReviewDecided, http.StatusConflict},

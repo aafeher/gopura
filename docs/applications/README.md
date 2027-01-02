@@ -15,7 +15,7 @@ Besides `openid`, an application may ask for the scopes `basic`, `profile` and `
 
 ## Connect an application
 
-For any application that supports OIDC. You need to be an administrator of the portal, and of the application.
+For any application that supports OIDC. With SAML, read [its differences](#with-saml) too. You need to be an administrator of the portal, and of the application.
 
 1. **Find the redirect address** in the settings or the documentation of the application. It often ends with `callback`.
 2. **Decide the roles.** One for each level of rights that the application knows. Their keys arrive in the token and never change afterwards, like the key of the application. For each of them say who decides about a request, and for how long somebody may have it.
@@ -25,6 +25,18 @@ For any application that supports OIDC. You need to be an administrator of the p
 6. **Refuse people without a role**, and set the session of the application as short as its users can bear: a change of access arrives only at the next sign-in.
 7. **Keep one account in the application** that works without single sign-on, with a long password in a safe place.
 8. **Test it** as below, before you tell people about it. You need a role for that too: request it, and somebody else approves it.
+
+### With SAML
+
+Take OIDC if the application offers both. Otherwise choose SAML when you add the application, and note what is different:
+
+- **The application has a name of its own,** the entity ID. It stands in its settings or its metadata, and has to be the same in the portal. It can be changed later.
+- **The redirect address** is called the assertion consumer service, or ACS.
+- **Give the application the metadata address** from its page in the portal. If it does not accept one, enter the entity ID and the sign-in address of the sign-in service, and the certificate.
+- **The roles** arrive as the attribute `roles` with one value for each key. Without a role the attribute has no value, or is missing. The other attributes have the same names as the claims: `preferred_username`, `email`, `given_name` and `family_name`. The name ID is the username, unless the application asks for another form.
+- **The answer and the assertion are signed** with RSA-SHA-256. Let the application check at least one of them, and that the audience is its own entity ID.
+- **The sign-in begins at the application.** One that only waits for an answer that it has not asked for cannot be connected: see [D-40](../decisions.md#d-40-with-saml-too-the-application-asks-first).
+- **There is no client secret,** and signing out of the application does not end the session in the portal.
 
 ### Test it
 
@@ -40,6 +52,7 @@ For any application that supports OIDC. You need to be an administrator of the p
 | What you see                                                  | Usual reason                                                                                                          |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | An error page instead of the sign-in                          | The redirect address or the client ID differs                                                                         |
+| The same, with SAML                                           | The entity ID or the address for the answer differs                                                                   |
 | The application reports an error, before or after the sign-in | It asks for another scope, does not know PKCE, has the wrong secret or issuer, or expects another signature algorithm |
 | People get in, but with no or the wrong rights                | The application looks for another claim, or takes the roles only at the first sign-in                                 |
 

@@ -96,12 +96,13 @@ components:
           description: How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
           enum:
             - oidc
+            - saml
             - manual
           type: string
         id:
           type: string
         key:
-          description: The name with which the application introduces itself, its client ID
+          description: With oidc the application introduces itself with it, as its client ID
           type: string
         name:
           additionalProperties:
@@ -112,7 +113,7 @@ components:
           description: False until everything is set up in the background, after every change, usually for a second
           type: boolean
         status:
-          description: Nobody can get access to a retired one, and with oidc nobody can sign in there
+          description: Nobody can get access to a retired one, and nobody can sign in there, except with manual
           enum:
             - active
             - retired
@@ -137,6 +138,11 @@ components:
             type: string
           description: If there is one, the default language is required
           type: object
+        entityId:
+          description: The name with which the application introduces itself. Required with saml, and only there.
+          maxLength: 255
+          pattern: ^[!-~]+$
+          type: string
         name:
           additionalProperties:
             type: string
@@ -148,10 +154,10 @@ components:
           type: string
         pkce:
           default: true
-          description: Whether a sign-in without PKCE is refused. Only for old applications it is not.
+          description: Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc.
           type: boolean
         redirectUris:
-          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one.
+          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where.
           items:
             type: string
           maxItems: 20
@@ -167,7 +173,7 @@ components:
           type: integer
         signatureAlgorithm:
           default: ES256
-          description: Only old applications need RS256
+          description: Only old applications need RS256. Counts only with oidc.
           enum:
             - ES256
             - RS256
@@ -193,6 +199,7 @@ components:
           description: How it learns who may use it. With manual a person sets that up there, and the portal keeps a task for it.
           enum:
             - oidc
+            - saml
             - manual
           type: string
         description:
@@ -200,6 +207,9 @@ components:
             type: string
           description: Empty if there is none
           type: object
+        entityId:
+          description: The name with which the application introduces itself. Only with saml.
+          type: string
         exclusions:
           description: The roles that nobody may have together with one of this application
           items:
@@ -211,7 +221,7 @@ components:
           description: The address of the service for signing in, which the application needs
           type: string
         key:
-          description: The name with which the application introduces itself, its client ID
+          description: With oidc the application introduces itself with it, as its client ID
           type: string
         name:
           additionalProperties:
@@ -229,6 +239,7 @@ components:
           $ref: "#/components/schemas/PersonName"
           description: Missing if the application has none
         pkce:
+          description: Counts only with oidc
           type: boolean
         ready:
           description: False until everything is set up in the background, after every change, usually for a second
@@ -251,12 +262,13 @@ components:
             $ref: "#/components/schemas/Role"
           type: array
         signatureAlgorithm:
+          description: Counts only with oidc. With saml it is always RSA with SHA-256.
           enum:
             - ES256
             - RS256
           type: string
         status:
-          description: Nobody can get access to a retired one, and with oidc nobody can sign in there
+          description: Nobody can get access to a retired one, and nobody can sign in there, except with manual
           enum:
             - active
             - retired
@@ -1054,6 +1066,7 @@ components:
           description: How the application learns who may use it. It cannot be changed later.
           enum:
             - oidc
+            - saml
             - manual
           type: string
         description:
@@ -1061,6 +1074,11 @@ components:
             type: string
           description: If there is one, the default language is required
           type: object
+        entityId:
+          description: The name with which the application introduces itself. Required with saml, and only there.
+          maxLength: 255
+          pattern: ^[!-~]+$
+          type: string
         key:
           description: It cannot be changed later
           maxLength: 50
@@ -1078,10 +1096,10 @@ components:
           type: string
         pkce:
           default: true
-          description: Whether a sign-in without PKCE is refused. Only for old applications it is not.
+          description: Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc.
           type: boolean
         redirectUris:
-          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one.
+          description: Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where.
           items:
             type: string
           maxItems: 20
@@ -1103,7 +1121,7 @@ components:
           type: array
         signatureAlgorithm:
           default: ES256
-          description: Only old applications need RS256
+          description: Only old applications need RS256. Counts only with oidc.
           enum:
             - ES256
             - RS256
@@ -1429,6 +1447,7 @@ components:
             - access.step_decided
             - application.changed
             - application.key_taken
+            - application.entity_id_taken
             - application.exclusion_exists
             - application.not_ready
             - review.decided
@@ -1578,6 +1597,7 @@ components:
         connection:
           enum:
             - oidc
+            - saml
             - manual
           type: string
         id:
@@ -1961,6 +1981,19 @@ components:
         - application
         - id
         - name
+      type: object
+    SAMLCertificate:
+      additionalProperties: false
+      properties:
+        certificate:
+          description: In the format PEM
+          type: string
+        validUntil:
+          format: date-time
+          type: string
+      required:
+        - certificate
+        - validUntil
       type: object
     SettingsChange:
       additionalProperties: false
@@ -4697,6 +4730,59 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Internal Server Error
       summary: Keep or remove an access. Nobody decides about their own.
+  /api/v1/saml-certificate:
+    get:
+      operationId: get-saml-certificate
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLCertificate"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Service Unavailable
+      summary: With it every application that uses SAML checks who signed an answer. It is no secret.
   /api/v1/session:
     delete:
       operationId: end-session
