@@ -80,24 +80,25 @@ The image of the portal is built with the same tools and the same task: `deploy/
 
 So far `check` covers the pinned tools, formatting, Go code, generated code, the interface, its texts, the proxy, shell scripts, workflows, links and secrets. The others, and more checks, arrive with the [roadmap](../ROADMAP.md#m0-foundation).
 
-| Task                     | Does                                                                            |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| `mise run setup`         | Installs the Git hook for commit messages                                       |
-| `mise run dev`           | All services with hot reload                                                    |
-| `mise run dev:reset`     | Deletes the data of the development environment                                 |
-| `mise run gen`           | Database code, OpenAPI file and TypeScript client                               |
-| `mise run check`         | Format, lint, types, links, secrets. Under a minute.                            |
-| `mise run scan`          | Known vulnerabilities and licenses, needs the internet                          |
-| `mise run fmt`           | Formats all files                                                               |
-| `mise run test`          | Unit and integration tests                                                      |
-| `mise run build`         | Static binary in `bin/`, with the interface                                     |
-| `mise run build:example` | The example application, in `bin/`                                              |
-| `mise run build:image`   | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.            |
-| `mise run test:image`    | Builds the images, and tests them and the proxy as an installation runs them    |
-| `mise run test:install`  | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker.  |
-| `mise run test:update`   | Updates the previous release to this checkout and to broken ones. Needs Docker. |
-| `mise run test:release`  | Builds and publishes the images like a release, on this computer. Needs Docker. |
-| `mise run e2e`           | Browser tests against the full set of services                                  |
+| Task                      | Does                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `mise run setup`          | Installs the Git hook for commit messages                                       |
+| `mise run dev`            | All services with hot reload                                                    |
+| `mise run dev:reset`      | Deletes the data of the development environment                                 |
+| `mise run gen`            | Database code, OpenAPI file and TypeScript client                               |
+| `mise run check`          | Format, lint, types, links, secrets. Under a minute.                            |
+| `mise run scan`           | Known vulnerabilities and licenses, needs the internet                          |
+| `mise run fmt`            | Formats all files                                                               |
+| `mise run test`           | Unit and integration tests                                                      |
+| `mise run build`          | Static binary in `bin/`, with the interface                                     |
+| `mise run build:example`  | The example application, in `bin/`                                              |
+| `mise run build:saml-app` | The application for the test of SAML, in `bin/`                                 |
+| `mise run build:image`    | The images `gopura:local` and `gopura-keycloak:local`. Needs Docker.            |
+| `mise run test:image`     | Builds the images, and tests them and the proxy as an installation runs them    |
+| `mise run test:install`   | Installs a copy of this checkout, stops, breaks and restarts it. Needs Docker.  |
+| `mise run test:update`    | Updates the previous release to this checkout and to broken ones. Needs Docker. |
+| `mise run test:release`   | Builds and publishes the images like a release, on this computer. Needs Docker. |
+| `mise run e2e`            | Browser tests against the full set of services                                  |
 
 ## Backend conventions
 
@@ -159,7 +160,7 @@ Bash with strict mode, checked by ShellCheck, formatted by shfmt, tested with Ba
 - A bug fix starts with a failing test.
 - Browser tests import `test` from `web/e2e/test.ts`. It fails on a request to another host, a violation of the content security policy and any message in the console.
 - They are signed in as one person that `web/e2e/prepare.ts` creates. For the pages of administrators there is a second session, the one of the first administrator. A test that signs out uses a person of its own. All of them have the same authenticator app, and there a code works more than once.
-- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 28481 to 28485 and 28487, and 28486 for the [example application](../examples/app/README.md). `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
+- `mise run e2e` starts a whole installation with Docker: database, sign-in engine, portal, proxy and a mail server that keeps every message. It uses the ports 28481 to 28485 and 28487, 28486 for the [example application](../examples/app/README.md) and 28488 for a small one that uses SAML, `scripts/saml-app`. `E2E_PORT` moves them. It downloads its browser into the cache of Playwright in your home folder.
 - `web/e2e/sign-in.spec.ts` opens every sign-in page. A new page of the engine makes it fail until the page is visited, or named there with the reason why nobody can reach it. With `SHOTS=<folder>` it saves pictures of all of them, and of the e-mails.
 - Each permission has a test that it is refused without it.
 - A browser test waits until the page is ready before it presses something. A visible button is not enough: its script can still be on the way, and then the click is lost. On the sign-in pages wait for the load, in the portal for the title inside of `#content`.

@@ -76,7 +76,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 
 ## M4 Applications
 
-- [ ] **M4.1 SAML** clients, with signed assertions.
+- [x] **M4.1 SAML** clients, with signed assertions.
 - [ ] **M4.2 Templates.** A connected application starts from a template that already knows its roles and settings.
 - [ ] **M4.3 Guides** for widely used applications, in the order people ask for them, each tested against a real instance. See [applications](docs/applications/README.md).
 - [ ] **M4.4 Own applications.** Short guide for in-house web applications, built on the example application.
