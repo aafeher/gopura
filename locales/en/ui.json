@@ -458,11 +458,11 @@
   "people": {
     "access": {
       "end": "Deactivate",
-      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. Every access ends for good, and so do an invitation and their roles in the portal. An application that is already open can keep working for a short time.",
+      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. Every access ends for good, and so do an invitation and their roles in the portal. Their deputy does not decide for them any more, and they are the deputy of nobody. An application that is already open can keep working for a short time.",
       "endTitle": "Deactivate {name}?",
       "ends": "The last day of this person is {day}. Then they are deactivated, and every access ends.",
       "give": "Reactivate",
-      "giveDescription": "They can sign in again. Their access and their roles in the portal do not come back by themselves. Whoever had only an invitation needs a new one.",
+      "giveDescription": "They can sign in again. Their access, their roles in the portal and the deputies do not come back by themselves. Whoever had only an invitation needs a new one.",
       "giveTitle": "Reactivate {name}?",
       "has": "If this person leaves, enter their last day, or deactivate them at once.",
       "hasNot": "This person can no longer sign in. If the service for signing in is down, the applications follow as soon as it is back.",

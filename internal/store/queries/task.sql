@@ -23,7 +23,7 @@ where w.kind in ('manual_add', 'manual_remove')
   and case when sqlc.narg(only_id)::uuid is null then w.status = 'open' else w.id = sqlc.narg(only_id)::uuid end
   -- With a person, only what they own or do today in the place of the owner.
   and (sqlc.narg(doer_id)::uuid is null or a.owner_id = sqlc.narg(doer_id)::uuid or exists (
-    select from deputy d
+    select from deputy d join person o on o.id = d.person_id and o.status = 'active'
     where d.person_id = a.owner_id and d.deputy_id = sqlc.narg(doer_id)::uuid and d.ended_at is null
       and @today::date between d.valid_from and d.valid_until
   ))
@@ -37,12 +37,23 @@ select id from work_item where id = @id for update;
 update work_item set status = 'done', done_at = greatest(@now::timestamptz, created_at), done_by_id = @actor_id where id = @id and status = 'open';
 
 -- name: TaskDoers :many
--- Who has to do what is open in an application: the owner, and today's deputy. Nobody if they have left.
-select p.id from application a join person p on p.id = a.owner_id or p.id in (
-  select d.deputy_id from deputy d where d.person_id = a.owner_id and d.ended_at is null and @today::date between d.valid_from and d.valid_until
+-- Who has to do what is open in an application: the owner, and today's deputy. Whoever has left does nothing, and
+-- nobody takes their place.
+select p.id from application a join person o on o.id = a.owner_id and o.status = 'active' join person p on p.id = o.id or p.id in (
+  select d.deputy_id from deputy d where d.person_id = o.id and d.ended_at is null and @today::date between d.valid_from and d.valid_until
 )
 where a.id = @application_id and p.status = 'active'
 order by p.id;
+
+-- name: NeedsSomebodyElse :one
+-- Whether access has to be taken away from the only one who does the tasks in an application. With an ID it is about that task,
+-- and otherwise about all that are open.
+select exists (
+  select from work_item w join assignment g on g.id = w.assignment_id join role r on r.id = g.role_id
+  where r.application_id = @application_id and w.kind = 'manual_remove' and w.status = 'open'
+    and (sqlc.narg(only_id)::uuid is null or w.id = sqlc.narg(only_id)::uuid)
+    and g.person_id = all (@doers::uuid[])
+);
 
 -- name: TasksToRemindOf :many
 -- Whose tasks have waited for some days. Each of them is noted only once. One that is being done or replaced at this moment is

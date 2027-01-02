@@ -73,7 +73,7 @@ Never reachable from outside: the admin console and admin API, the `master` real
 
 **Expiry.** Every quarter of an hour, and at the start of the portal, a job ends each assignment whose last day is over in the time zone of the organization. The end, the work item, the log entry and a job for the person are one transaction. That job takes the person out of the group, and then ends all their sessions in the sign-in engine, the one of the portal too. So the next token no longer has the role. If the person has the role again by then, they keep it.
 
-**Leaving.** The same job first deactivates everybody whose last day is over. An administrator can do that at any time too. Every access, every session in the portal, the open requests and the portal roles end, with their log entries and the jobs, in one transaction for each person. The jobs take the person out of the groups and disable the account.
+**Leaving.** The same job first deactivates everybody whose last day is over. An administrator can do that at any time too. Every access, every session in the portal, the open requests, the portal roles, and the deputies on both sides end, with their log entries and the jobs, in one transaction for each person. The jobs take the person out of the groups and disable the account.
 
 An application may keep its own session a little longer, so every application guide states how long.
 

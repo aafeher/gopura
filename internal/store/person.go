@@ -151,9 +151,10 @@ func someAdministratorStays(ctx context.Context, queries *generated.Queries) err
 	return err
 }
 
-// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session, no access, no role in the portal
-// and no open request from now on, and jobs pass it on to the sign-in engine. Neither the access nor the roles come back. If
-// nothing changes, nothing is logged. The errors are ErrNoPerson, ErrOwnAccount, ErrLastAdministrator and ErrNotAdministrator.
+// SetActive deactivates somebody, or takes that back. Whoever is deactivated has no session, no access, no role in the portal,
+// no deputy and no open request from now on, and is the deputy of nobody. Jobs pass it on to the sign-in engine. None of it
+// comes back. If nothing changes, nothing is logged. The errors are ErrNoPerson, ErrOwnAccount, ErrLastAdministrator and
+// ErrNotAdministrator.
 func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -172,7 +173,8 @@ func (s *Store) SetActive(ctx context.Context, id string, wanted bool, actorID s
 			return ErrOwnAccount
 		}
 		if !wanted {
-			return s.deactivate(ctx, tx, id, before.Status, &actorID, now)
+			// The time zone is not known here. A deputy whose last day has just ended counts as ended by this, so none is missing in the log.
+			return s.deactivate(ctx, tx, id, before.Status, &actorID, now.UTC().AddDate(0, 0, -1).Truncate(24*time.Hour), now)
 		}
 		// Whoever was deactivated by 0.1.0 may still have access, if the job that ends it has not run since the update.
 		if err := s.endAccessOf(ctx, tx, id, &actorID, now); err != nil {
@@ -264,7 +266,7 @@ func (s *Store) Leave(ctx context.Context, today, now time.Time) error {
 			case person.EndsOn == nil || !person.EndsOn.Before(today):
 				return nil // Somebody has just changed it.
 			}
-			return s.deactivate(ctx, tx, id, person.Status, nil, now)
+			return s.deactivate(ctx, tx, id, person.Status, nil, today, now)
 		}); err != nil {
 			problems = append(problems, fmt.Errorf("deactivate %s, whose last day is over: %w", id, err))
 		}
@@ -274,7 +276,7 @@ func (s *Store) Leave(ctx context.Context, today, now time.Time) error {
 
 // deactivate ends everything that somebody has. The actor is nil if it is the portal itself. The locks of the administrators
 // and of the person come first.
-func (s *Store) deactivate(ctx context.Context, tx pgx.Tx, id, status string, actorID *string, now time.Time) error {
+func (s *Store) deactivate(ctx context.Context, tx pgx.Tx, id, status string, actorID *string, today, now time.Time) error {
 	queries := s.queries.WithTx(tx)
 	if err := queries.Deactivate(ctx, generated.DeactivateParams{ID: id, Now: now}); err != nil {
 		return err
@@ -308,6 +310,10 @@ func (s *Store) deactivate(ctx context.Context, tx pgx.Tx, id, status string, ac
 		}
 	}
 	if err := s.endAccessOf(ctx, tx, id, actorID, now); err != nil {
+		return err
+	}
+	// Otherwise the same people would decide again if the person comes back.
+	if err := endDeputies(ctx, queries, generated.EndDeputiesParams{PersonID: id, DeputyID: &id, Now: now}, actorID, today); err != nil {
 		return err
 	}
 	if err := addEvent(ctx, queries, event{

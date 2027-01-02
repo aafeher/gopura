@@ -54,6 +54,17 @@ func TestTasks(t *testing.T) {
 	if len(entries) != 1 || entries[0].Action != "access.given" || entries[0].Person == nil || entries[0].Application == nil {
 		t.Errorf("entries = %+v", entries)
 	}
-	p.execute("update work_item set status = 'replaced', done_by_id = null")
+	// Somebody else has to say that their own access is gone.
+	p.execute(`insert into access_request (requester_id, subject_id, role_id, reason, valid_until, status, closed_at)
+		select p.id, p.id, r.id, 'x', current_date + 30, 'approved', now() from person p, role r where p.username <> 'john'`)
+	p.execute(`insert into assignment (person_id, role_id, request_id, valid_from, valid_until, ended_at, end_reason)
+		select q.subject_id, q.role_id, q.id, now(), q.valid_until, now(), 'expired' from access_request q join person p on p.id = q.subject_id where p.username <> 'john'`)
+	p.execute(`insert into work_item (id, assignment_id, kind, created_at)
+		select '00000000-0000-4000-8000-000000000001', g.id, 'manual_remove', now() from assignment g where g.ended_at is not null`)
+	wantProblem(t, p.send(http.MethodPost, "/tasks/00000000-0000-4000-8000-000000000001/completion", ""), 403, codeSelfApproval)
+	if found := answered[TaskList](p, http.MethodGet, "/tasks", "", 200); len(found.Tasks) != 0 {
+		t.Errorf("tasks = %+v", found)
+	}
+	p.execute("update work_item set status = 'replaced', done_by_id = null where kind = 'manual_add'")
 	wantProblem(t, p.send(http.MethodPost, path, ""), 409, codeTaskClosed)
 }

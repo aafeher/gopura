@@ -378,3 +378,108 @@ func TestAccessByHandOutlivesTheApplication(t *testing.T) {
 		t.Errorf("reviewed: %s", got)
 	}
 }
+
+// own gives Max, who owns the application, a role there and ends it again, so that a task is open.
+func own(t *testing.T, db storetest.Database, s *Store, jane, max, application string) Task {
+	t.Helper()
+	change(t, db, doneTask)
+	request, err := s.AddAccessRequest(t.Context(), reader(t, s, application, max), max, today, begin.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true}, jane, today, begin.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	given := tasksFor(t, s, max, false)
+	if len(given) != 1 || !given[0].Gives {
+		t.Fatalf("tasks = %+v", given)
+	}
+	// Others have approved it, so there is nothing to gain from a false answer.
+	if err := s.FinishTask(t.Context(), given[0].ID, max, today, begin.Add(time.Hour)); err != nil {
+		t.Errorf("the beginning of their own access: %v", err)
+	}
+	change(t, db, "update assignment set ended_at = now(), end_reason = 'revoked' where person_id <> $1", max)
+	change(t, db, "delete from river_job")
+	if err := s.Expire(t.Context(), day(400), begin.AddDate(0, 0, 400)); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range tasksFor(t, s, jane, true) {
+		if !task.Gives && task.Person.ID == max {
+			return task
+		}
+	}
+	t.Fatal("there is no task")
+	return Task{}
+}
+
+func TestNobodySaysThatTheirOwnAccessIsGone(t *testing.T) {
+	db, s, jane, _, max, application := byHand(t)
+	task := own(t, db, s, jane, max, application)
+	if err := s.FinishTask(t.Context(), task.ID, max, today, begin); !errors.Is(err, access.ErrSelfApproval) {
+		t.Errorf("the owner: %v", err)
+	}
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", max)
+	if found := tasksFor(t, s, max, true); len(found) != 0 {
+		t.Errorf("they see %+v", found)
+	}
+	if err := s.FinishTask(t.Context(), task.ID, max, today, begin); !errors.Is(err, access.ErrSelfApproval) {
+		t.Errorf("as an administrator: %v", err)
+	}
+	if got := list(t, db, "select count(*)::text from audit_event where action = 'access.taken'"); got != "0" {
+		t.Errorf("entries = %s", got)
+	}
+	if err := s.FinishTask(t.Context(), task.ID, jane, today, begin.AddDate(0, 0, 400)); err != nil {
+		t.Errorf("somebody else: %v", err)
+	}
+}
+
+func TestWhoeverCanConfirmTheEndOfAnAccessIsTold(t *testing.T) {
+	db, s, jane, _, max, application := byHand(t)
+	task := own(t, db, s, jane, max, application)
+	tell := func(item, want string) {
+		t.Helper()
+		change(t, db, "delete from river_job")
+		if err := s.TellDoers(t.Context(), TaskNoticeJob{Notice: NoticeTasks, ApplicationID: application, WorkItemID: item}, today); err != nil {
+			t.Fatal(err)
+		}
+		if got := list(t, db, taskJobs); got != want {
+			t.Errorf("jobs = %s, want %s", got, want)
+		}
+	}
+	both := "task_notice tasks jane;task_notice tasks max"
+	tell(task.ID, both)
+	tell("", both) // A new owner.
+	other := list(t, db, "select id::text from work_item where kind = 'manual_add' order by created_at, id limit 1")
+	tell(other, "task_notice tasks max")
+	if err := s.SetDeputy(t.Context(), max, joined(t, db, "ida"), today, day(5), today, begin); err != nil {
+		t.Fatal(err)
+	}
+	tell(task.ID, "task_notice tasks ida;task_notice tasks max")
+}
+
+func TestTheDeputyOfAnOwnerWhoHasLeftHasNoTasks(t *testing.T) {
+	db, s, _, _, max, application := byHand(t)
+	ida := joined(t, db, "ida")
+	if err := s.SetDeputy(t.Context(), max, ida, today, day(5), today, begin); err != nil {
+		t.Fatal(err)
+	}
+	task := tasksFor(t, s, ida, false)
+	if len(task) != 1 {
+		t.Fatalf("tasks = %+v", task)
+	}
+	// Without the end of the deputy, which deactivating brings too.
+	change(t, db, "update person set status = 'left', former_status = 'active' where id = $1", max)
+	if found := tasksFor(t, s, ida, false); len(found) != 0 {
+		t.Errorf("the deputy sees %+v", found)
+	}
+	if err := s.FinishTask(t.Context(), task[0].ID, ida, today, begin); !errors.Is(err, ErrNoTask) {
+		t.Errorf("the deputy: %v", err)
+	}
+	change(t, db, "delete from river_job")
+	if err := s.TellDoers(t.Context(), TaskNoticeJob{Notice: NoticeTasks, ApplicationID: application}, today); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(t, db, taskJobs); got != "task_notice tasks jane" {
+		t.Errorf("jobs = %s", got)
+	}
+}

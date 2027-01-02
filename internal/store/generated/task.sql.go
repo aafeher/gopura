@@ -53,6 +53,30 @@ func (q *Queries) LockTask(ctx context.Context, id string) error {
 	return err
 }
 
+const needsSomebodyElse = `-- name: NeedsSomebodyElse :one
+select exists (
+  select from work_item w join assignment g on g.id = w.assignment_id join role r on r.id = g.role_id
+  where r.application_id = $1 and w.kind = 'manual_remove' and w.status = 'open'
+    and ($2::uuid is null or w.id = $2::uuid)
+    and g.person_id = all ($3::uuid[])
+)
+`
+
+type NeedsSomebodyElseParams struct {
+	ApplicationID string
+	OnlyID        *string
+	Doers         []string
+}
+
+// Whether access has to be taken away from the only one who does the tasks in an application. With an ID it is about that task,
+// and otherwise about all that are open.
+func (q *Queries) NeedsSomebodyElse(ctx context.Context, arg NeedsSomebodyElseParams) (bool, error) {
+	row := q.db.QueryRow(ctx, needsSomebodyElse, arg.ApplicationID, arg.OnlyID, arg.Doers)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const replaceTasks = `-- name: ReplaceTasks :exec
 update work_item set status = 'replaced', done_at = $1::timestamptz
 where status = 'open' and kind in ('manual_add', 'manual_remove') and assignment_id in (
@@ -73,8 +97,8 @@ func (q *Queries) ReplaceTasks(ctx context.Context, arg ReplaceTasksParams) erro
 }
 
 const taskDoers = `-- name: TaskDoers :many
-select p.id from application a join person p on p.id = a.owner_id or p.id in (
-  select d.deputy_id from deputy d where d.person_id = a.owner_id and d.ended_at is null and $1::date between d.valid_from and d.valid_until
+select p.id from application a join person o on o.id = a.owner_id and o.status = 'active' join person p on p.id = o.id or p.id in (
+  select d.deputy_id from deputy d where d.person_id = o.id and d.ended_at is null and $1::date between d.valid_from and d.valid_until
 )
 where a.id = $2 and p.status = 'active'
 order by p.id
@@ -85,7 +109,8 @@ type TaskDoersParams struct {
 	ApplicationID string
 }
 
-// Who has to do what is open in an application: the owner, and today's deputy. Nobody if they have left.
+// Who has to do what is open in an application: the owner, and today's deputy. Whoever has left does nothing, and
+// nobody takes their place.
 func (q *Queries) TaskDoers(ctx context.Context, arg TaskDoersParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, taskDoers, arg.Today, arg.ApplicationID)
 	if err != nil {
@@ -119,7 +144,7 @@ where w.kind in ('manual_add', 'manual_remove')
   and case when $1::uuid is null then w.status = 'open' else w.id = $1::uuid end
   -- With a person, only what they own or do today in the place of the owner.
   and ($2::uuid is null or a.owner_id = $2::uuid or exists (
-    select from deputy d
+    select from deputy d join person o on o.id = d.person_id and o.status = 'active'
     where d.person_id = a.owner_id and d.deputy_id = $2::uuid and d.ended_at is null
       and $3::date between d.valid_from and d.valid_until
   ))
