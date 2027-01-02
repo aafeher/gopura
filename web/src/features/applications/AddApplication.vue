@@ -6,7 +6,7 @@ import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
 import { computed, nextTick, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-import { t } from "../../i18n";
+import { failureText, plural, t } from "../../i18n";
 import { formatNumber } from "../../i18n/format";
 import { useShortcuts } from "../../shell/shortcuts";
 import { useChanges } from "../../shell/unsaved";
@@ -24,6 +24,7 @@ import { useLanguages } from "./languages";
 import { type Application, useAdd } from "./queries";
 import RoleKey from "./RoleKey.vue";
 import SettingsFields from "./SettingsFields.vue";
+import { rolesOf, templates } from "./templates";
 import TextsFields from "./TextsFields.vue";
 
 /** The page beside the list gives it to everything that it shows. */
@@ -36,6 +37,7 @@ const { mutateAsync: add, isLoading: sending, error, reset } = useAdd();
 const key = ref("");
 const settings = ref(newSettings());
 const manual = computed(() => settings.value.connection === "manual");
+const maxRoles = 50;
 let count = 0;
 const another = () => ({ ...newRole(), id: ++count });
 const roles = reactive([another()]);
@@ -65,6 +67,43 @@ async function moreRoles(): Promise<void> {
   [...(element.value?.querySelectorAll<HTMLElement>("[data-key]") ?? [])]
     .at(-1)
     ?.focus();
+}
+const templateError = ref("");
+/** What the last template has done, also for people who do not see the new fields. */
+const filled = ref("");
+/** Adds the roles of a template that are not there yet. What somebody has typed stays. */
+async function fill(template: (typeof templates)[number]): Promise<void> {
+  templateError.value = "";
+  filled.value = "";
+  let wanted;
+  try {
+    wanted = await rolesOf(template.roles, languages.value);
+  } catch (failure) {
+    templateError.value = failureText(failure);
+    return;
+  }
+  // It was sent in the meantime.
+  if (sending.value) return;
+  forget();
+  const blank = JSON.stringify(roleBody(newRole()));
+  const typed = roles.filter(
+    (role) => JSON.stringify(roleBody(role)) !== blank,
+  );
+  const has = new Set(typed.map(({ key }) => key.trim().toLowerCase()));
+  const more = wanted
+    .filter(({ key }) => !has.has(key))
+    .map((role) => ({ ...role, id: ++count }));
+  if (typed.length + more.length > maxRoles) {
+    templateError.value = t("applications.templates.full", {
+      most: formatNumber(maxRoles),
+    });
+    return;
+  }
+  if (more.length > 0) roles.splice(0, roles.length, ...typed, ...more);
+  filled.value =
+    more.length > 0
+      ? plural("applications.templates.added", more.length)
+      : t("applications.templates.nothing");
 }
 async function lessRoles(at: number): Promise<void> {
   // It is under way with this role, and its result must still appear.
@@ -167,6 +206,34 @@ useShortcuts([
         </h3>
         <p class="mt-2 text-muted">{{ t("applications.roles.description") }}</p>
         <p class="mt-2 text-muted">{{ t("applications.roles.later") }}</p>
+        <div
+          role="group"
+          :aria-label="t('applications.templates.title')"
+          class="mt-4"
+        >
+          <p aria-hidden="true" class="mb-2 font-medium">
+            {{ t("applications.templates.title") }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              v-for="template in templates"
+              :key="template.called"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-plus"
+              :disabled="sending"
+              @click="fill(template)"
+              >{{ t(template.called) }}</UButton
+            >
+          </div>
+          <p class="mt-2 text-12 text-muted">
+            {{ t("applications.templates.help") }}
+          </p>
+          <p role="status" class="mt-2">{{ filled }}</p>
+          <p v-if="templateError" class="mt-2 text-danger" role="alert">
+            {{ templateError }}
+          </p>
+        </div>
       </div>
       <fieldset
         v-for="(role, at) in roles"
@@ -193,6 +260,9 @@ useShortcuts([
           :languages="languages"
           :wrong="wrong"
         />
+        <p v-if="role.critical" class="text-muted rail:col-span-2">
+          {{ t("applications.templates.critical") }}
+        </p>
         <div v-if="roles.length > 1" class="rail:col-span-2">
           <UButton
             color="neutral"
@@ -208,7 +278,7 @@ useShortcuts([
       </fieldset>
       <div ref="addRole" class="flex flex-wrap gap-2 rail:col-span-2">
         <UButton
-          v-if="roles.length < 50"
+          v-if="roles.length < maxRoles"
           color="neutral"
           variant="outline"
           icon="i-lucide-plus"

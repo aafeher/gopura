@@ -202,7 +202,7 @@
       "keyHelp": "The application gets it at the sign-in, and has to know it. Upper and lower case matter. It cannot be changed later.",
       "keyHelpManual": "What the application calls it. Upper and lower case matter. It cannot be changed later.",
       "keyInvalid": "Use letters without accents and digits, and single dots, hyphens or underscores in between. Each role needs a key of its own.",
-      "later": "At first, the manager of whoever would get a role decides about it. You can change that for each role afterwards.",
+      "later": "At first, the manager of whoever would get a role decides about it, unless the role says otherwise below. You can change that for each role afterwards.",
       "managerDecides": "The manager decides about requests",
       "maxDays": "Longest time in days",
       "maxDaysHelp": "Nobody can request the role for longer. Leave it empty if there is no limit.",
@@ -239,6 +239,27 @@
       "retired": "Retired",
       "settingUp": "Being set up",
       "title": "Status"
+    },
+    "templates": {
+      "added": {
+        "one": "{count} role added",
+        "other": "{count} roles added"
+      },
+      "administrator": "Administrator",
+      "administratorHelp": "Can change the settings, and what others may do.",
+      "critical": "This role is critical: a request has two steps. The manager decides first, then the owner of the application, and both need a fresh sign-in. If one of them is missing, the other or an administrator decides instead.",
+      "editor": "Editor",
+      "editorHelp": "Can add, change and delete content.",
+      "full": "These roles do not fit. An application can have {most} roles here at most.",
+      "help": "Nothing that you have typed is lost. The keys must match what the application knows, so change them if it uses others.",
+      "levels": "Viewer, editor, administrator",
+      "nothing": "These roles are all there already.",
+      "simple": "User, administrator",
+      "title": "Fill in the usual roles",
+      "user": "User",
+      "userHelp": "Can use the application for daily work.",
+      "viewer": "Viewer",
+      "viewerHelp": "Can see everything and change nothing."
     },
     "title": "Applications"
   },

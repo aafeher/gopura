@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - **Applications with SAML** can be connected. [How to do it](docs/applications/README.md#with-saml).
+- **The usual roles** of an application, such as viewer, editor and administrator, are filled in with one click when it is added.
 - A guide for [web applications of your own](docs/applications/own.md).
 
 ## [0.2.0] - 2027-01-02

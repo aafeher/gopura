@@ -20,7 +20,7 @@ Application: `$ARGUMENTS`. Read `docs/applications/README.md` first.
 4. **Configure Gopura** as narrowly as possible: exact redirect address, only the needed claims, roles of this application only, the strongest algorithm it accepts.
 5. **Try and record:** each role gives the expected right. No role, no entry. Role removed, then new sign-in. Access expired with the session still open: measure how long it survives.
 6. **Write the guide** in the order given in the README, with only what the reader has to do.
-7. **Template:** if templates exist already (M4.2), add one.
+7. **Template:** if its roles are usual ones that are missing in `web/src/features/applications/templates.ts`, add them there, without the name of the application.
 8. **Automated test** if the instance is light enough for CI. Otherwise state in the guide when it was last checked by hand.
 
 If the application cannot refuse people without a role, or needs a paid license for role mapping, say so before writing the guide.

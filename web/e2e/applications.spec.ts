@@ -683,6 +683,64 @@ test("an application is added with its roles, and the engine has it", async ({
   );
 });
 
+test("the usual roles are filled in, and nothing that was typed is lost", async ({
+  page,
+}) => {
+  await pretend(page);
+  await page.goto("/applications/add");
+  const keys = page.locator("[data-key]");
+  await button(page, "User, administrator").click();
+  await expect(keys).toHaveCount(2);
+  await expect(keys.first()).toHaveValue("user");
+  await roleGroup(page, 1).getByLabel("Key", { exact: true }).fill("Editor");
+  await roleGroup(page, 1).getByLabel("Name (English)").fill("Writer");
+  await button(page, "Add another language").click();
+  await page.getByRole("menuitem", { name: "Magyar" }).click();
+  await expect(field(page, "Name (Hungarian)").first()).toBeFocused();
+  await button(page, "Viewer, editor, administrator").click();
+  await expect(keys).toHaveCount(3);
+  await expect(roleGroup(page, 2)).toContainText("This role is critical");
+  await expect(page.getByText("1 role added")).toBeVisible();
+  await button(page, "User, administrator").click();
+  await expect(keys).toHaveCount(4);
+  await button(page, "User, administrator").click();
+  await expect(page.getByText("These roles are all there")).toBeVisible();
+  await button(page, "Remove role 4").click();
+
+  await field(page, "Key").first().fill("plans");
+  await field(page, "Name (English)").first().fill("Plans");
+  await field(page, "Address").fill("https://plans.test/");
+  await field(page, "Redirect addresses").fill("https://plans.test/in");
+  const sent = page.waitForRequest((request) => request.method() === "POST");
+  await button(page, "Add the application").click();
+  const { roles } = (await sent).postDataJSON() as { roles: unknown[] };
+  expect(roles).toEqual([
+    {
+      key: "Editor",
+      name: { en: "Writer" },
+      description: { en: "Can use the application for daily work." },
+      ...usual,
+    },
+    {
+      key: "admin",
+      name: { en: "Administrator" },
+      description: { en: "Can change the settings, and what others may do." },
+      requestable: true,
+      critical: true,
+      approvers: [{ kind: "manager" }, { kind: "application_owner" }],
+    },
+    {
+      key: "viewer",
+      name: { en: "Viewer", hu: "Megtekintő" },
+      description: {
+        en: "Can see everything and change nothing.",
+        hu: "Mindent láthat, de semmit nem módosíthat.",
+      },
+      ...usual,
+    },
+  ]);
+});
+
 test("an application is connected with SAML, and its page says what the engine does", async ({
   page,
   context,
@@ -1221,6 +1279,7 @@ const views = {
   retired: `/${id(5)}`,
   retire: `/${id(1)}`,
   add: "/add",
+  templates: "/add",
   mistakes: "/add",
   edit: `/${id(1)}/edit`,
   old: `/${id(4)}/edit`,
@@ -1252,6 +1311,10 @@ for (const language of ["en", "hu"]) {
         if (name === "retire") {
           await page.locator("main section button").last().click();
           await expect(page.getByRole("dialog")).toBeVisible();
+        }
+        if (name === "templates") {
+          await page.locator("form [role=group] button").first().click();
+          await expect(page.locator("[data-key]")).toHaveCount(3);
         }
         if (name === "mistakes") {
           await page.locator("form [type=submit]").click();

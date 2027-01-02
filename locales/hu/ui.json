@@ -202,7 +202,7 @@
       "keyHelp": "Ezt kapja meg az alkalmazás bejelentkezéskor, ezért ismernie kell. A kis- és nagybetű számít. Később nem módosítható.",
       "keyHelpManual": "Ahogy az alkalmazás nevezi. A kis- és nagybetű számít. Később nem módosítható.",
       "keyInvalid": "Ékezet nélküli betűk és számok legyenek benne, közöttük egy-egy pont, kötőjel vagy aláhúzás is lehet. Minden szerepkörnek saját kulcs kell.",
-      "later": "Az igénylésekről kezdetben annak a vezetője dönt, aki a szerepkört kapná. Ezt később szerepkörönként módosíthatod.",
+      "later": "Az igénylésekről kezdetben annak a vezetője dönt, aki a szerepkört kapná, hacsak lent a szerepkörnél más nem áll. Ezt később szerepkörönként módosíthatod.",
       "managerDecides": "Az igénylésekről annak a vezetője dönt, aki a szerepkört kapná",
       "maxDays": "Leghosszabb időtartam napokban",
       "maxDaysHelp": "Ennél hosszabb időre senki nem igényelheti. Ha nincs korlát, hagyd üresen.",
@@ -239,6 +239,27 @@
       "retired": "Kivezetve",
       "settingUp": "Beállítás alatt",
       "title": "Állapot"
+    },
+    "templates": {
+      "added": {
+        "one": "{count} szerepkör hozzáadva",
+        "other": "{count} szerepkör hozzáadva"
+      },
+      "administrator": "Adminisztrátor",
+      "administratorHelp": "Módosíthatja a beállításokat, és azt, hogy mások mit tehetnek.",
+      "critical": "Ez a szerepkör kritikus, ezért az igénylésének két lépése van. Előbb a vezető dönt, utána az alkalmazás felelőse, és mindkettőjüknek friss bejelentkezés kell. Ha valamelyikük hiányzik, helyette a másik vagy egy adminisztrátor dönt.",
+      "editor": "Szerkesztő",
+      "editorHelp": "Tartalmat vehet fel, módosíthat és törölhet.",
+      "full": "Ezek a szerepkörök már nem férnek el. Itt legfeljebb {most} szerepkör lehet.",
+      "help": "Semmi nem vész el abból, amit már beírtál. A kulcsoknak egyezniük kell azzal, amit az alkalmazás ismer, ezért írd át őket, ha mást használ.",
+      "levels": "Megtekintő, szerkesztő, adminisztrátor",
+      "nothing": "Ezek a szerepkörök már mind szerepelnek.",
+      "simple": "Felhasználó, adminisztrátor",
+      "title": "Szokásos szerepkörök kitöltése",
+      "user": "Felhasználó",
+      "userHelp": "A napi munkájához használhatja az alkalmazást.",
+      "viewer": "Megtekintő",
+      "viewerHelp": "Mindent láthat, de semmit nem módosíthat."
     },
     "title": "Alkalmazások"
   },
