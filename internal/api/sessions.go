@@ -89,7 +89,7 @@ func (s *Sessions) find(ctx context.Context, id string) (*session, error) {
 		}
 	}
 	return &session{
-		hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, signedInAt: open.SignedInAt, tokens: open.TokensEncrypted,
+		hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, auditor: open.Auditor, signedInAt: open.SignedInAt, tokens: open.TokensEncrypted,
 		settings: store.Settings{Locale: open.Locale, Theme: open.Theme},
 	}, nil
 }

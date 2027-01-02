@@ -67,7 +67,7 @@ func (s *server) registerReport() {
 	register(s, operation{
 		id: "get-report", method: http.MethodGet, path: "/report",
 		summary:    "Who had access on a day, who approved it, and when it was last confirmed. Names are the ones of today.",
-		permission: permissionAdministrator,
+		permission: permissionAuditor,
 	}, func(ctx context.Context, input *reportInput) (*reportOutput, error) {
 		return s.access.report(ctx, input.Day)
 	})

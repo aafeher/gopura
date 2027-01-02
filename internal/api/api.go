@@ -31,6 +31,8 @@ const (
 	permissionPublic
 	// permissionSignedIn allows every person with a session.
 	permissionSignedIn
+	// permissionAuditor allows auditors and administrators. It is only for operations that change nothing.
+	permissionAuditor
 	// permissionAdministrator allows those who have this role in the portal.
 	permissionAdministrator
 )
@@ -49,6 +51,7 @@ type session struct {
 	personID      string
 	displayName   string
 	administrator bool
+	auditor       bool
 	signedInAt    time.Time // When the person last proved who they are.
 	settings      store.Settings
 	hash          store.TokenHash
@@ -184,7 +187,7 @@ func failures(op operation, input reflect.Type) []int {
 	if op.permission != permissionPublic {
 		statuses = append(statuses, http.StatusUnauthorized)
 	}
-	if op.method != http.MethodGet || op.permission == permissionAdministrator {
+	if op.method != http.MethodGet || op.permission == permissionAuditor || op.permission == permissionAdministrator {
 		statuses = append(statuses, http.StatusForbidden) // Another origin, or a missing role.
 	}
 	_, ours := input.FieldByName("Body")
@@ -201,7 +204,7 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 	switch needed {
 	case permissionPublic:
 		s.limitVisitor(ctx, next)
-	case permissionSignedIn, permissionAdministrator:
+	case permissionSignedIn, permissionAuditor, permissionAdministrator:
 		request, w := humago.Unwrap(ctx)
 		current, err := s.identify(request)
 		if err != nil {
@@ -216,7 +219,7 @@ func (s *server) authorize(ctx huma.Context, next func(huma.Context)) {
 		if !s.limitSession(ctx, current) {
 			return
 		}
-		if needed == permissionAdministrator && !current.administrator {
+		if needed == permissionAdministrator && !current.administrator || needed == permissionAuditor && !current.administrator && !current.auditor {
 			fail(codeNotAllowed).write(w)
 			return
 		}

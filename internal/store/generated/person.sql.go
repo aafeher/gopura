@@ -314,7 +314,10 @@ const people = `-- name: People :many
 select p.id, p.username, p.email, p.display_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
-  )::boolean as administrator
+  )::boolean as administrator,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'auditor' and r.ended_at is null
+  )::boolean as auditor
 from person p
 where not exists (
     select from unnest($1::text[]) word
@@ -344,6 +347,7 @@ type PeopleRow struct {
 	EndsOn        *time.Time
 	InvitedAt     *time.Time
 	Administrator bool
+	Auditor       bool
 }
 
 // One more than a page, to know whether there is a next one. Every word has to be somewhere in the names or the address.
@@ -370,6 +374,7 @@ func (q *Queries) People(ctx context.Context, arg PeopleParams) ([]PeopleRow, er
 			&i.EndsOn,
 			&i.InvitedAt,
 			&i.Administrator,
+			&i.Auditor,
 		); err != nil {
 			return nil, err
 		}
@@ -413,6 +418,9 @@ select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_na
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'auditor' and r.ended_at is null
+  )::boolean as auditor,
   p.manager_id, m.display_name as manager_name, m.username as manager_username, p.updated_at
 from person p left join person m on m.id = p.manager_id
 where p.id = $1
@@ -430,6 +438,7 @@ type PersonByIDRow struct {
 	EndsOn          *time.Time
 	InvitedAt       *time.Time
 	Administrator   bool
+	Auditor         bool
 	ManagerID       *string
 	ManagerName     *string
 	ManagerUsername *string
@@ -451,6 +460,7 @@ func (q *Queries) PersonByID(ctx context.Context, id string) (PersonByIDRow, err
 		&i.EndsOn,
 		&i.InvitedAt,
 		&i.Administrator,
+		&i.Auditor,
 		&i.ManagerID,
 		&i.ManagerName,
 		&i.ManagerUsername,

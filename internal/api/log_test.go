@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestOnlyAdministratorsReadTheLog(t *testing.T) {
+func TestNobodyElseReadsTheLog(t *testing.T) {
 	p, _ := employed(t)
 	for _, path := range []string{"/log-entries", "/log-entries/1"} {
 		wantProblem(t, p.send(http.MethodGet, path, ""), 403, codeNotAllowed)

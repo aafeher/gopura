@@ -101,7 +101,7 @@ func TestSession(t *testing.T) {
 	s := newServer(slog.New(slog.DiscardHandler), somebody)
 	s.registerSession()
 	response := call(t, s.handler(), http.MethodGet, "/api/v1/session", "")
-	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"personId":"7","displayName":"Example Person","administrator":false}` {
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"personId":"7","displayName":"Example Person","administrator":false,"auditor":false}` {
 		t.Errorf("answer = %d %s", response.Code, response.Body)
 	}
 	if got := response.Header().Get("Cache-Control"); got != "no-store" {

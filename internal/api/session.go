@@ -12,6 +12,7 @@ type CurrentSession struct {
 	PersonID      string `json:"personId" doc:"Stays the same at every sign-in of this person"`
 	DisplayName   string `json:"displayName" doc:"Name of the person who is signed in"`
 	Administrator bool   `json:"administrator" doc:"Whether the person may manage the portal"`
+	Auditor       bool   `json:"auditor" doc:"Whether the person may read the log and the reports. An administrator may without this."`
 	Settings
 }
 
@@ -55,7 +56,7 @@ func (s *server) registerSession() {
 	}, func(ctx context.Context, _ *struct{}) (*sessionOutput, error) {
 		current := currentSession(ctx)
 		return &sessionOutput{Body: CurrentSession{
-			PersonID: current.personID, DisplayName: current.displayName, Administrator: current.administrator,
+			PersonID: current.personID, DisplayName: current.displayName, Administrator: current.administrator, Auditor: current.auditor,
 			Settings: Settings{Language: current.settings.Locale, Theme: current.settings.Theme},
 		}}, nil
 	})

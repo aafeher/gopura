@@ -339,6 +339,61 @@ test("somebody becomes an administrator, and stops being one", async ({
   );
 });
 
+test("an auditor reads the log and the report, and nothing else", async ({
+  page,
+  browser,
+}) => {
+  const bela = await active(browser);
+  const navigation = bela.page.getByRole("navigation", {
+    name: "Main navigation",
+  });
+  await bela.page.goto("/log");
+  await expect(bela.page.getByRole("heading", { level: 1 })).toHaveText(
+    "This page is not for you",
+  );
+  await page.goto(`/people/${bela.id}`);
+  const give = page.getByRole("button", { name: "Make auditor" });
+  await give.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Make Béla Kiss an auditor?");
+  await dialog.getByRole("button", { name: "Make auditor" }).click();
+  await expect(dialog).toHaveCount(0);
+  const end = page.getByRole("button", { name: "End auditor role" });
+  await expect(end).toBeFocused();
+
+  await bela.page.goto("/");
+  await expect(
+    navigation.getByRole("link", { name: "Applications" }),
+  ).toHaveCount(0);
+  await navigation.getByRole("link", { name: "Audit log" }).click();
+  await expect(bela.page.getByRole("heading", { level: 1 })).toHaveText(
+    "Audit log",
+  );
+  await rows(bela.page).first().click();
+  await expect(bela.page.locator("section")).toContainText(
+    "in the chain of the log",
+  );
+  await navigation.getByRole("link", { name: "Access report" }).click();
+  await expect(bela.page.getByRole("heading", { level: 1 })).toContainText(
+    "Access",
+  );
+  await expect(bela.page.getByText("Béla Kiss").first()).toBeVisible();
+  for (const path of ["/people", "/applications", "/status"]) {
+    await bela.page.goto(path);
+    await expect(bela.page.getByRole("heading", { level: 1 })).toHaveText(
+      "This page is not for you",
+    );
+  }
+
+  await end.click();
+  await dialog.getByRole("button", { name: "End auditor role" }).click();
+  await expect(give).toBeFocused();
+  await bela.page.goto("/report");
+  await expect(bela.page.getByRole("heading", { level: 1 })).toHaveText(
+    "This page is not for you",
+  );
+});
+
 test("whoever is deactivated is out at once, and can come back", async ({
   page,
   browser,

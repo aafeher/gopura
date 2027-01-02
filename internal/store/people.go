@@ -58,6 +58,8 @@ type PersonEntry struct {
 	// InvitedAt is when the last invitation was sent, or nil.
 	InvitedAt     *time.Time
 	Administrator bool
+	// Auditor says that the person may read the log and the reports, as an administrator may.
+	Auditor bool
 }
 
 // Place is a place in the list of people, right after somebody.
@@ -83,7 +85,7 @@ func (s *Store) People(ctx context.Context, search string, after *Place, most in
 	for i, row := range rows {
 		people[i] = PersonEntry{
 			ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName, Status: row.Status, LastDay: row.EndsOn,
-			InvitedAt: row.InvitedAt, Administrator: row.Administrator,
+			InvitedAt: row.InvitedAt, Administrator: row.Administrator, Auditor: row.Auditor,
 		}
 	}
 	return people, more, nil
@@ -118,7 +120,7 @@ func (s *Store) Person(ctx context.Context, id string) (PersonDetail, error) {
 	person := PersonDetail{
 		PersonEntry: PersonEntry{
 			ID: row.ID, Username: row.Username, Email: row.Email, DisplayName: row.DisplayName, Status: row.Status, LastDay: row.EndsOn,
-			InvitedAt: row.InvitedAt, Administrator: row.Administrator,
+			InvitedAt: row.InvitedAt, Administrator: row.Administrator, Auditor: row.Auditor,
 		},
 		KeycloakUserID: row.KeycloakUserID, GivenName: row.GivenName, FamilyName: row.FamilyName, Version: row.UpdatedAt,
 	}

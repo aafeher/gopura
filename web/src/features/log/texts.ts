@@ -116,7 +116,10 @@ export function valueText(
       email: t("people.email"),
     },
     pkce: { true: t("log.value.yes"), false: t("log.value.no") },
-    portalRole: { administrator: t("people.administrator") },
+    portalRole: {
+      administrator: t("people.administrator"),
+      auditor: t("people.auditor"),
+    },
     reason: {
       expired: t("log.value.expired"),
       extended: t("log.value.extended"),

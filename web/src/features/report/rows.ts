@@ -20,7 +20,7 @@ export const portalRoleTexts = (): Record<
   string
 > => ({
   administrator: t("people.administrator"),
-  auditor: t("report.auditor"),
+  auditor: t("people.auditor"),
 });
 
 /** What is active and has an end was so until some time of that day. */

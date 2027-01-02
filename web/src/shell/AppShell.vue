@@ -9,7 +9,7 @@ import { useReviews } from "../features/reviews/queries";
 import { useTasks } from "../features/tasks/queries";
 import { plural, t } from "../i18n";
 import { usePreferences } from "../preferences";
-import { isAdministrator, signingOut, signOut } from "../session";
+import { mayOpen, signingOut, signOut } from "../session";
 import AccountMenu from "./AccountMenu.vue";
 import CommandDialog from "./CommandDialog.vue";
 import { destinations } from "./destinations";
@@ -149,7 +149,7 @@ function toggleTheme(): void {
         :keys="commandKeys"
         @click="commandsOpen = true"
       />
-      <!-- A phone has room for five entries. There the account has the search, the reviews, the tasks, the settings and the pages for administrators, and the settings have the theme. -->
+      <!-- A phone has room for five entries. There the account has the search, the reviews, the tasks, the settings and the pages for administrators and auditors, and the settings have the theme. -->
       <NavigationEntry
         class="max-rail:hidden"
         :label="
@@ -214,7 +214,7 @@ function toggleTheme(): void {
         tabindex="-1"
         class="mx-auto max-w-7xl p-4 outline-none rail:p-8 print:p-0"
       >
-        <NotAllowedPage v-if="route.meta.administrator && !isAdministrator()" />
+        <NotAllowedPage v-if="!mayOpen(route.meta.only)" />
         <RouterView v-else />
       </main>
     </div>

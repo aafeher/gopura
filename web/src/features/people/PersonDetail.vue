@@ -17,6 +17,7 @@ import {
   usePerson,
   useSetActive,
   useSetAdministrator,
+  useSetAuditor,
 } from "./queries";
 
 /** The page beside the list makes a new one of these for each person. */
@@ -78,13 +79,43 @@ const role = computed(() => {
     ...(administrator
       ? {
           title: t("people.role.endTitle", { name }),
-          description: t("people.role.endDescription"),
+          description: person.value.auditor
+            ? t("people.role.endDescriptionAuditor")
+            : t("people.role.endDescription"),
           action: t("people.role.end"),
         }
       : {
           title: t("people.role.giveTitle", { name }),
           description: t("people.role.giveDescription"),
           action: t("people.role.give"),
+        }),
+  };
+});
+
+const {
+  mutateAsync: setAuditor,
+  isLoading: changingAuditor,
+  error: auditorProblem,
+  reset: resetAuditor,
+} = useSetAuditor(id);
+const auditor = computed(() => {
+  const name = person.value?.displayName ?? "";
+  const reads = person.value?.auditor === true;
+  return {
+    destructive: reads,
+    run: () => setAuditor(!reads).catch(failed),
+    running: changingAuditor.value,
+    problem: auditorProblem.value ? failureText(auditorProblem.value) : "",
+    ...(reads
+      ? {
+          title: t("people.auditorRole.endTitle", { name }),
+          description: t("people.auditorRole.endDescription"),
+          action: t("people.auditorRole.end"),
+        }
+      : {
+          title: t("people.auditorRole.giveTitle", { name }),
+          description: t("people.auditorRole.giveDescription"),
+          action: t("people.auditorRole.give"),
         }),
   };
 });
@@ -170,6 +201,7 @@ async function lastDaySaved(): Promise<void> {
           <span v-if="person.administrator">{{
             t("people.administrator")
           }}</span>
+          <span v-if="person.auditor">{{ t("people.auditor") }}</span>
         </dd>
         <template v-if="person.lastDay">
           <dt class="text-muted">{{ t("people.lastDay.title") }}</dt>
@@ -267,6 +299,27 @@ async function lastDaySaved(): Promise<void> {
           class="mt-4"
           @asked="resetRole"
         />
+      </div>
+      <!-- An administrator can read all of it anyway. -->
+      <div
+        v-if="
+          !isMyself &&
+          (details?.status === 'active' || details?.status === 'leaving') &&
+          (details.auditor || !details.administrator)
+        "
+        class="mt-6 border-t border-line pt-6"
+      >
+        <h3 class="text-16 font-semibold">
+          {{ t("people.auditorRole.title") }}
+        </h3>
+        <p class="mt-2 text-muted">
+          {{
+            details.auditor
+              ? t("people.auditorRole.has")
+              : t("people.auditorRole.hasNot")
+          }}
+        </p>
+        <ConfirmedButton v-bind="auditor" class="mt-4" @asked="resetAuditor" />
       </div>
       <div v-if="details" class="mt-6 border-t border-line pt-6">
         <h3

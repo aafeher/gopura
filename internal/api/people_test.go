@@ -6,11 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/aafeher/gopura/internal/keycloak"
 	"github.com/aafeher/gopura/internal/store/storetest"
@@ -151,6 +155,7 @@ func TestOnlyAdministratorsSeeAndInvitePeople(t *testing.T) {
 		{http.MethodPost, somebody + "/invitation", ""},
 		{http.MethodPut, somebody, `{"givenName":"Mia","familyName":"Doe","email":"mia@example.org","version":"2026-12-29T09:30:00Z"}`},
 		{http.MethodPut, somebody + "/administrator", `{"administrator":true}`},
+		{http.MethodPut, somebody + "/auditor", `{"auditor":true}`},
 		{http.MethodPut, somebody + "/active", `{"active":false}`},
 		{http.MethodPut, somebody + "/last-day", `{"lastDay":"2027-01-31"}`},
 	}
@@ -513,6 +518,70 @@ func TestSetAdministrator(t *testing.T) {
 		if status, after, code := set(person.ID, wanted); status != 200 || after.Administrator != wanted {
 			t.Errorf("%v: %d %s %+v", wanted, status, code, after)
 		}
+	}
+}
+
+func TestAnAuditorReadsAndChangesNothing(t *testing.T) {
+	p := administered(t)
+	person := p.invited(mia)
+	jane := p.list("?search=jane").People[0]
+	set := func(id string, wanted bool) (int, PersonDetails, Code) {
+		return p.ask(http.MethodPut, "/people/"+id+"/auditor", fmt.Sprintf(`{"auditor":%v}`, wanted))
+	}
+	if status, _, code := set(person.ID, true); status != 409 || code != codeNotActive {
+		t.Errorf("somebody invited: %d %s", status, code)
+	}
+	p.execute("update person set status = 'active'")
+	for _, wanted := range []bool{true, false} {
+		if status, after, code := set(person.ID, wanted); status != 200 || after.Auditor != wanted || after.Administrator {
+			t.Errorf("%v: %d %s %+v", wanted, status, code, after)
+		}
+	}
+	if status, _, code := set(jane.ID, true); status != 200 {
+		t.Fatalf("Jane: %d %s", status, code)
+	}
+	if status, _, code := set(jane.ID, false); status != 409 || code != codeOwnRole {
+		t.Errorf("the own role: %d %s", status, code)
+	}
+
+	p.execute("update portal_role set ended_at = now() where role = 'administrator' and ended_at is null")
+	if current := answered[CurrentSession](p, http.MethodGet, "/session", "", 200); !current.Auditor || current.Administrator {
+		t.Errorf("session = %+v", current)
+	}
+	for _, path := range []string{"/log-entries", "/log-entries/1", "/report"} {
+		if response := p.send(http.MethodGet, path, ""); response.Code != 200 {
+			t.Errorf("%s: %d %s", path, response.Code, response.Body)
+		}
+	}
+	// Whatever is only for administrators, also what comes later.
+	s := newServer(slog.New(slog.DiscardHandler), nil)
+	s.registerAll()
+	refused := 0
+	for path, item := range s.huma.OpenAPI().Paths {
+		for method, op := range map[string]*huma.Operation{
+			http.MethodGet: item.Get, http.MethodPost: item.Post, http.MethodPut: item.Put, http.MethodPatch: item.Patch, http.MethodDelete: item.Delete,
+		} {
+			if op == nil {
+				continue
+			}
+			switch op.Metadata[permissionKey] {
+			case permissionAuditor:
+				if method != http.MethodGet {
+					t.Errorf("%s: an auditor changes something", op.OperationID)
+				}
+			case permissionAdministrator:
+				refused++
+				address := strings.TrimPrefix(regexp.MustCompile(`{[^}]+}`).ReplaceAllString(path, person.ID), basePath)
+				wantProblem(t, p.send(method, address, `{}`, "Content-Type", "application/json"), 403, codeNotAllowed)
+			}
+		}
+	}
+	if refused < 20 {
+		t.Errorf("only %d operations are for administrators", refused)
+	}
+	p.execute("update portal_role set ended_at = now() where ended_at is null")
+	for _, path := range []string{"/log-entries", "/report"} {
+		wantProblem(t, p.send(http.MethodGet, path, ""), 403, codeNotAllowed)
 	}
 }
 

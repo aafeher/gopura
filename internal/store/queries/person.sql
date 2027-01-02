@@ -36,7 +36,10 @@ values (@at, sqlc.narg(actor_id), @action, @object_type, @object_id, sqlc.narg(b
 select p.id, p.username, p.email, p.display_name, p.status, p.ends_on, p.invited_at,
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
-  )::boolean as administrator
+  )::boolean as administrator,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'auditor' and r.ended_at is null
+  )::boolean as auditor
 from person p
 where not exists (
     select from unnest(@words::text[]) word
@@ -54,6 +57,9 @@ select p.id, p.keycloak_user_id, p.username, p.email, p.display_name, p.given_na
   exists (
     select from portal_role r where r.person_id = p.id and r.role = 'administrator' and r.ended_at is null
   )::boolean as administrator,
+  exists (
+    select from portal_role r where r.person_id = p.id and r.role = 'auditor' and r.ended_at is null
+  )::boolean as auditor,
   p.manager_id, m.display_name as manager_name, m.username as manager_username, p.updated_at
 from person p left join person m on m.id = p.manager_id
 where p.id = @id;

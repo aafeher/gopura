@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { isAdministrator } from "../session";
+import { mayOpen } from "../session";
 
 /**
  * The pages that the navigation, the command palette and the shortcuts offer. A phone has room for a few. There the account
@@ -55,7 +55,7 @@ const all = [
     title: () => t("people.title"),
     icon: "i-lucide-users",
     keys: undefined,
-    administrator: true,
+    only: "administrator",
     inMenu: true,
   },
   {
@@ -63,7 +63,7 @@ const all = [
     title: () => t("applications.title"),
     icon: "i-lucide-layout-grid",
     keys: undefined,
-    administrator: true,
+    only: "administrator",
     inMenu: true,
   },
   {
@@ -71,7 +71,7 @@ const all = [
     title: () => t("log.title"),
     icon: "i-lucide-scroll-text",
     keys: undefined,
-    administrator: true,
+    only: "auditor",
     inMenu: true,
   },
   {
@@ -79,7 +79,7 @@ const all = [
     title: () => t("report.title"),
     icon: "i-lucide-file-check",
     keys: undefined,
-    administrator: true,
+    only: "auditor",
     inMenu: true,
   },
   {
@@ -87,7 +87,7 @@ const all = [
     title: () => t("status.title"),
     icon: "i-lucide-activity",
     keys: undefined,
-    administrator: true,
+    only: "administrator",
     inMenu: true,
   },
   {
@@ -101,4 +101,4 @@ const all = [
 
 /** Those that this person may open. */
 export const destinations = () =>
-  all.filter((page) => !("administrator" in page) || isAdministrator());
+  all.filter((page) => mayOpen("only" in page ? page.only : undefined));
