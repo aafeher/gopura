@@ -59,6 +59,7 @@ Take OIDC if the application offers both. Otherwise choose SAML when you add the
 
 ## Guides
 
+- [Gitea](gitea.md)
 - [GitLab](gitlab.md)
 - [Grafana](grafana.md)
 - [Jenkins](jenkins.md)
