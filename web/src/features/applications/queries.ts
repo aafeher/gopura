@@ -219,6 +219,15 @@ export function useBeginReview(id: string) {
   });
 }
 
+/** With it an application that uses SAML checks the answers. It changes only with the key of the sign-in service. */
+export function useSamlCertificate() {
+  return useQuery({
+    key: ["saml-certificate"],
+    query: ({ signal }) =>
+      contentOf(api.GET("/api/v1/saml-certificate", { signal })),
+  });
+}
+
 /** The client secret, or a new one. No cache keeps it: it exists only where it is shown. */
 export async function clientSecret(
   id: string,

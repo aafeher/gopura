@@ -5,7 +5,7 @@
 People ask for access in one portal, the right person approves it, it ends on time, and every step can be proven later.
 
 > [!NOTE]
-> **Status: early.** Everything on this page works, except applications with SAML. The [roadmap](ROADMAP.md) shows what comes next, and the [changelog](CHANGELOG.md) what has changed.
+> **Status: early.** Everything on this page works. The [roadmap](ROADMAP.md) shows what comes next, and the [changelog](CHANGELOG.md) what has changed.
 
 ## What it does
 

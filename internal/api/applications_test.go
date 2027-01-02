@@ -1,11 +1,17 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,6 +39,8 @@ const (
 type fakeSecrets struct {
 	calls, renewed int
 	err            error
+	// certificate is in Base64.
+	certificate string
 }
 
 func (*fakeSecrets) Issuer() string { return "https://id.example.org/engine" }
@@ -52,6 +60,13 @@ func (f *fakeSecrets) ClientSecret(ctx context.Context, _ string, renew bool) (c
 		f.renewed++
 	}
 	return config.NewSecret(fmt.Sprintf("hush-%d", f.renewed)), nil
+}
+
+func (f *fakeSecrets) SAMLCertificate(ctx context.Context) (string, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return "", errors.New("it could take forever")
+	}
+	return f.certificate, f.err
 }
 
 func (p *portal) add(body string) ApplicationDetails {
@@ -370,4 +385,75 @@ func TestTheClientSecret(t *testing.T) {
 	if strings.Contains(p.log.String(), "hush") || !strings.Contains(p.log.String(), "down") {
 		t.Errorf("the log has the secret, or not the reason: %s", &p.log)
 	}
+}
+
+const samlWiki = `{"key":"wiki","connection":"saml","entityId":"https://wiki.test/metadata","name":{"hu":"Tudástár"},"url":"https://wiki.test/",` +
+	`"redirectUris":["https://wiki.test/saml"],"roles":[{"key":"viewer","name":{"hu":"Olvasó"},` + decided + `}]}`
+
+func TestAnApplicationWithSAML(t *testing.T) {
+	p := administered(t)
+	json := []string{"Content-Type", "application/json"}
+	replace := func(old, changed string) string { return strings.Replace(samlWiki, old, changed, 1) }
+	const name = `"entityId":"https://wiki.test/metadata",`
+	for body, location := range map[string]string{
+		replace(name, ``):                                                    "body.entityId",
+		replace(name, `"entityId":"",`):                                      "body.entityId",
+		replace(name, `"entityId":"a b",`):                                   "body.entityId",
+		replace(name, `"entityId":"tudástár",`):                              "body.entityId",
+		replace(name, `"entityId":"`+strings.Repeat("a", 256)+`",`):          "body.entityId",
+		replace(`"saml"`, `"oidc"`):                                          "body.entityId",
+		replace(`["https://wiki.test/saml"]`, `[]`):                          "body.redirectUris",
+		replace(`https://wiki.test/saml`, `https://wiki.test/*`):             "body.redirectUris[0]",
+		strings.Replace(archive, `"redirectUris"`, name+`"redirectUris"`, 1): "body.entityId",
+	} {
+		problem := wantProblem(t, p.send(http.MethodPost, "/applications", body, json...), 422, codeInvalid)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != location {
+			t.Errorf("%s: %+v, want %s", body, problem.Errors, location)
+		}
+	}
+	for _, reserved := range []string{"account", "gopura-portal"} {
+		wantProblem(t, p.send(http.MethodPost, "/applications", replace(name, `"entityId":"`+reserved+`",`), json...), 409, codeEntityIDTaken)
+	}
+	added := p.add(samlWiki)
+	if added.Connection != "saml" || added.EntityID != "https://wiki.test/metadata" || added.Ready {
+		t.Errorf("application = %+v", added)
+	}
+	wantProblem(t, p.send(http.MethodPost, "/applications", replace(`"wiki"`, `"other"`), json...), 409, codeEntityIDTaken)
+	wantProblem(t, p.send(http.MethodPost, "/applications/"+added.ID+"/client-secret", ""), 404, codeNotFound)
+
+	change := func(entityID string) string {
+		return `{"entityId":"` + entityID + `","name":{"hu":"Tudástár"},"url":"https://wiki.test/","redirectUris":["https://wiki.test/saml"],"version":"` +
+			added.Version.Format(time.RFC3339Nano) + `"}`
+	}
+	wantProblem(t, p.send(http.MethodPut, "/applications/"+added.ID, change("account"), json...), 409, codeEntityIDTaken)
+	wantProblem(t, p.send(http.MethodPut, "/applications/"+added.ID, strings.Replace(change("x"), `"entityId":"x",`, "", 1), json...), 422, codeInvalid)
+	if changed := p.changeApplication(http.MethodPut, added.ID, change("wiki-by-name"), 200); changed.EntityID != "wiki-by-name" {
+		t.Errorf("entity ID = %q", changed.EntityID)
+	}
+	// Without SAML there is none.
+	other := p.add(strings.NewReplacer(name, ``, `"saml"`, `"oidc"`, `"key":"wiki"`, `"key":"shop"`).Replace(samlWiki))
+	wantProblem(t, p.send(http.MethodPut, "/applications/"+other.ID, strings.Replace(change("x"), added.Version.Format(time.RFC3339Nano), other.Version.Format(time.RFC3339Nano), 1), json...), 422, codeInvalid)
+}
+
+func TestTheCertificateForSAML(t *testing.T) {
+	p := administered(t)
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	until := time.Date(2037, 1, 2, 0, 0, 0, 0, time.UTC)
+	template := x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: until}
+	der, err := x509.CreateCertificate(nil, &template, &template, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.secrets.certificate = base64.StdEncoding.EncodeToString(der)
+	got := answered[SAMLCertificate](p, http.MethodGet, "/saml-certificate", "", 200)
+	if block, _ := pem.Decode([]byte(got.Certificate)); block == nil || block.Type != "CERTIFICATE" || !bytes.Equal(block.Bytes, der) || !got.ValidUntil.Equal(until) {
+		t.Errorf("certificate = %+v", got)
+	}
+	p.secrets.err = errors.New("down")
+	wantProblem(t, p.send(http.MethodGet, "/saml-certificate", ""), 503, codeEngineMissing)
+	p.execute("update portal_role set ended_at = now() where ended_at is null")
+	wantProblem(t, p.send(http.MethodGet, "/saml-certificate", ""), 403, codeNotAllowed)
 }

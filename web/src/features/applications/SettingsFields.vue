@@ -11,7 +11,12 @@ import type { Settings } from "./form";
 import TextsFields from "./TextsFields.vue";
 
 /** Everything about an application but its key and its roles. */
-defineProps<{ languages: string[]; wrong: Set<string> }>();
+defineProps<{
+  languages: string[];
+  wrong: Set<string>;
+  /** What to say if another application has the entity ID. */
+  taken: string;
+}>();
 const settings = defineModel<Settings>({ required: true });
 defineSlots<{
   /** After the texts. */
@@ -50,10 +55,41 @@ const old =
     />
   </UFormField>
   <UFormField
+    v-if="settings.connection === 'saml'"
+    name="entityId"
+    :label="t('applications.form.entityId')"
+    :help="t('applications.form.entityIdHelp')"
+    :error="
+      wrong.has('entityId') && (taken || t('applications.form.entityIdInvalid'))
+    "
+    class="rail:col-span-2"
+  >
+    <UInput
+      v-model="settings.entityId"
+      maxlength="255"
+      autocapitalize="off"
+      spellcheck="false"
+      class="w-full"
+      :ui="{ base: 'font-mono' }"
+    />
+  </UFormField>
+  <UFormField
     v-if="settings.connection !== 'manual'"
     name="redirectUris"
-    :label="t('applications.form.redirects')"
-    :help="t('applications.form.redirectsHelp')"
+    :label="
+      t(
+        settings.connection === 'saml'
+          ? 'applications.form.answers'
+          : 'applications.form.redirects',
+      )
+    "
+    :help="
+      t(
+        settings.connection === 'saml'
+          ? 'applications.form.answersHelp'
+          : 'applications.form.redirectsHelp',
+      )
+    "
     :error="
       wrong.has('redirectUris') && t('applications.form.redirectsInvalid')
     "
@@ -98,7 +134,7 @@ const old =
     {{ t("reviews.schedule.help") }}
   </p>
   <details
-    v-if="settings.connection !== 'manual'"
+    v-if="settings.connection === 'oidc'"
     :open="old"
     class="rail:col-span-2"
   >

@@ -306,6 +306,21 @@ applications.push(
   },
 );
 
+/** It signs people in with SAML. */
+const archive: Details = {
+  ...wiki,
+  id: id(10),
+  key: "archive",
+  connection: "saml",
+  entityId:
+    "https://archive.regional.flood-control.example.org/plugins/saml/metadata",
+  name: texts("Archive of all plans", "Tervtár"),
+  exclusions: [],
+  redirectUris: [
+    "https://archive.regional.flood-control.example.org/plugins/saml/acs",
+  ],
+};
+
 async function pretend(page: Page, list = applications) {
   await page.route("**/api/v1/applications", (route) =>
     route.fulfill({ json: { applications: list } }),
@@ -313,6 +328,14 @@ async function pretend(page: Page, list = applications) {
   await page.route("**/api/v1/applications/*", (route) =>
     route.fulfill({
       json: list.find((one) => route.request().url().endsWith(one.id)),
+    }),
+  );
+  await page.route("**/api/v1/saml-certificate", (route) =>
+    route.fulfill({
+      json: {
+        certificate: "-----BEGIN CERTIFICATE-----",
+        validUntil: "2037-01-02T10:00:00Z",
+      },
     }),
   );
   await page.route("**/client-secret", (route) =>
@@ -658,6 +681,89 @@ test("an application is added with its roles, and the engine has it", async ({
   await expect(field(page, "Key").first()).toHaveAccessibleDescription(
     /already in use/,
   );
+});
+
+test("an application is connected with SAML, and its page says what the engine does", async ({
+  page,
+  context,
+  problems,
+}) => {
+  problems.allow(/status of 409/);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const key = `plans-${randomUUID().slice(0, 8)}`;
+  const entityId = `https://${key}.test/metadata`;
+  const fill = async (key: string, entityId: string) => {
+    await page.goto("/applications/add");
+    await page.getByRole("radio", { name: /with SAML$/ }).click();
+    await expect(page.getByText("For old applications")).toHaveCount(0);
+    await field(page, "Key").first().fill(key);
+    await field(page, "Name (English)").first().fill(key);
+    await field(page, "Address").fill("https://plans.test/");
+    await field(page, "Addresses for the answer (ACS)").fill(
+      "https://plans.test/saml",
+    );
+    await roleGroup(page, 1).getByLabel("Key", { exact: true }).fill("reader");
+    await roleGroup(page, 1).getByLabel("Name (English)").fill("Reader");
+    // Without it nothing is sent.
+    await button(page, "Add the application").click();
+    await expect(field(page, "Entity ID")).toBeFocused();
+    await expect(field(page, "Entity ID")).toHaveAccessibleDescription(
+      /^Enter the entity ID/,
+    );
+    await field(page, "Entity ID").fill(` ${entityId} `);
+    await button(page, "Add the application").click();
+  };
+  await fill(key, entityId);
+  await expect(
+    page.getByRole("heading", { level: 2, name: key }),
+  ).toBeFocused();
+  await expect(
+    page.locator("section").getByText("Being set up", { exact: true }),
+  ).toHaveCount(0, { timeout: 15_000 });
+  const own = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  expect(await administer("GET", `/clients/${own}`)).toMatchObject({
+    clientId: entityId,
+    protocol: "saml",
+    redirectUris: ["https://plans.test/saml"],
+  });
+  await expect(page.getByText("Client secret")).toHaveCount(0);
+
+  const shown = async (label: string) => {
+    await button(page, `Copy: ${label}`).click();
+    await expect(value(page, label).first()).toContainText("Copied");
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  const metadata = await (
+    await page.request.get(await shown("Metadata address"))
+  ).text();
+  expect(metadata).toContain(
+    `entityID="${await shown("Entity ID of the sign-in service")}"`,
+  );
+  expect(metadata).toContain(
+    `Location="${await shown("Sign-in address (SSO)")}"`,
+  );
+  const certificate = await shown("Certificate");
+  expect(certificate).toMatch(/^-----BEGIN CERTIFICATE-----\n/);
+  expect(metadata).toContain(certificate.replaceAll(/-----[^-]+-----|\s/g, ""));
+
+  // Its name belongs to this one now.
+  await fill(`${key}-2`, entityId);
+  await expect(field(page, "Entity ID")).toBeFocused();
+  await expect(field(page, "Entity ID")).toHaveAccessibleDescription(
+    /^Another application has this entity ID/,
+  );
+
+  // It can change.
+  await page.goto(`/applications/${own}/edit`);
+  await expect(field(page, "Entity ID")).toHaveValue(entityId);
+  await field(page, "Entity ID").fill(`${key}-by-name`);
+  await button(page, "Save").click();
+  await expect(
+    value(page, "Entity ID").getByText(`${key}-by-name`),
+  ).toBeVisible();
+  await expect
+    .poll(() => administer("GET", `/clients/${own}`))
+    .toMatchObject({ clientId: `${key}-by-name` });
 });
 
 test("the form says at once what is missing, and then what is wrong", async ({
@@ -1118,6 +1224,8 @@ const views = {
   mistakes: "/add",
   edit: `/${id(1)}/edit`,
   old: `/${id(4)}/edit`,
+  saml: `/${id(10)}`,
+  "edit-saml": `/${id(10)}/edit`,
   "add-exclusion": `/${id(1)}/exclusions/add`,
   "add-role": `/${id(1)}/roles/add`,
   "edit-role": `/${id(1)}/roles/${id(2)}`,
@@ -1133,10 +1241,10 @@ for (const language of ["en", "hu"]) {
         await page.addInitScript((tag) => {
           localStorage.setItem("language", tag);
         }, language);
-        await pretend(page);
+        await pretend(page, [...applications, archive]);
         await page.goto(`/applications${path}`);
         await expect(page.locator("[data-title]").last()).toBeVisible();
-        await expect(rows(page)).toHaveCount(3);
+        await expect(rows(page)).toHaveCount(4);
         if (name === "secret") {
           await page.locator("dd button[class*=ring]").first().click();
           await expect(page.getByText(/^8Hq2/)).toBeVisible();

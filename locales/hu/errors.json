@@ -12,6 +12,7 @@
   },
   "application": {
     "changed": "Ezt közben valaki más módosította. Töltsd újra az oldalt a friss adatokért.",
+    "entity_id_taken": "Ez az entitásazonosító már egy másik alkalmazásé. Ellenőrizd az alkalmazás beállításaiban.",
     "exclusion_exists": "Ez a két szerepkör már kizárja egymást.",
     "key_taken": "Ez a kulcs már foglalt. Válassz másikat.",
     "not_ready": "Ennek az alkalmazásnak a beállítása még tart. Várj egy kicsit, és próbáld újra."

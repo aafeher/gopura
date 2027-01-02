@@ -12,6 +12,7 @@
   },
   "application": {
     "changed": "Somebody else has just changed this. Reload the page to see how it is now.",
+    "entity_id_taken": "Another application has this entity ID already. Check it in the settings of the application.",
     "exclusion_exists": "These two roles exclude each other already.",
     "key_taken": "This key is already in use. Choose another one.",
     "not_ready": "This application is still being set up. Wait a moment, then try again."

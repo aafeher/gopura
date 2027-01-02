@@ -123,6 +123,7 @@ useShortcuts([
           :legend="t('applications.connection.title')"
           :items="[
             { value: 'oidc', label: t('applications.connection.oidc') },
+            { value: 'saml', label: t('applications.connection.saml') },
             { value: 'manual', label: t('applications.connection.manual') },
           ]"
         />
@@ -135,9 +136,9 @@ useShortcuts([
         :label="t('applications.form.key')"
         :help="
           t(
-            manual
-              ? 'applications.add.keyHelpManual'
-              : 'applications.add.keyHelp',
+            settings.connection === 'oidc'
+              ? 'applications.add.keyHelp'
+              : 'applications.add.keyHelpManual',
           )
         "
         :error="wrong.has('key') && (taken || t('applications.add.keyInvalid'))"
@@ -152,7 +153,12 @@ useShortcuts([
           :ui="{ base: 'font-mono' }"
         />
       </UFormField>
-      <SettingsFields v-model="settings" :languages="languages" :wrong="wrong">
+      <SettingsFields
+        v-model="settings"
+        :languages="languages"
+        :wrong="wrong"
+        :taken="taken"
+      >
         <AddLanguage v-model="added" :languages="languages" />
       </SettingsFields>
       <div class="border-t border-line pt-6 rail:col-span-2">

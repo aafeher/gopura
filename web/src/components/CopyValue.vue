@@ -5,7 +5,12 @@ import { onScopeDispose, ref } from "vue";
 import { t } from "../i18n";
 
 /** A value that somebody carries over to another program. */
-const { value } = defineProps<{ value: string; label: string }>();
+const { value } = defineProps<{
+  value: string;
+  label: string;
+  /** What is shown instead of a value that nobody reads. */
+  shown?: string;
+}>();
 
 const result = ref<"copied" | "failed">();
 let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -27,7 +32,8 @@ onScopeDispose(() => {
 <template>
   <div class="flex items-start gap-2">
     <div class="min-w-0 flex-1 py-2.5">
-      <span class="block font-mono text-13 wrap-anywhere select-all">{{
+      <span v-if="shown" class="block">{{ shown }}</span>
+      <span v-else class="block font-mono text-13 wrap-anywhere select-all">{{
         value
       }}</span>
       <span role="status" class="block text-12">
