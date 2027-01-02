@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -627,5 +628,22 @@ func isWebAddress(address string) bool {
 // isServerAddress says whether the sign-in engine may send a message there. The own computer would be that of the engine.
 func isServerAddress(address string) bool {
 	parsed, err := url.Parse(address)
-	return err == nil && isWebAddress(address) && parsed.Scheme == "https" && parsed.Hostname() != "localhost" && parsed.Hostname() != "127.0.0.1"
+	return err == nil && isWebAddress(address) && parsed.Scheme == "https" && isOtherHost(parsed.Hostname())
+}
+
+// The last part of a name that programs read as an IP address, also in short forms like 127.1 and 0x7f000001.
+var numberAtEnd = regexp.MustCompile(`(^|\.)([0-9]+|0x[0-9a-f]*)$`)
+
+// isOtherHost refuses what only leads to the computer itself or to its neighbors without a router, where clouds keep
+// secrets. Private networks are allowed, because applications are there. Where a name leads is not checked.
+func isOtherHost(host string) bool {
+	host = strings.ToLower(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if !numberAtEnd.MatchString(host) {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsGlobalUnicast() && ip.As4()[0] != 0
 }

@@ -88,7 +88,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 - Every request is checked against its schema. Unknown fields are refused. Sizes are limited.
 - SQL only through generated, parameterized queries.
 - Texts from users are always escaped. No Markdown and no HTML in version 1.
-- Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter, with one exception: the engine sends its message about an ended session to the address that an administrator has entered for an application. That is always HTTPS, and the portal learns nothing about the answer.
+- Outgoing addresses (mail server, application URL) are checked. The server does not fetch addresses that users enter, with one exception: the engine sends its message about an ended session to the address that an administrator has entered for an application. That is always HTTPS, never `localhost` or an IP address that leads to the server itself or only to its direct neighbors, and the portal learns nothing about the answer. Where a name leads is not checked.
 - **Rate limits.** Too many requests are refused with 429, and `Retry-After` says for how long. Somebody who is signing in sees a page instead. Signing out always works.
 
   | Counted                                         | At once | Then, per second |

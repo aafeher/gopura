@@ -161,6 +161,22 @@ func TestAddAnApplication(t *testing.T) {
 	wantProblem(t, p.send(http.MethodGet, "/applications/0194d3a0-0000-7000-8000-000000000000", ""), 404, codeNotFound)
 }
 
+func TestAddressesThatTheEngineDoesNotCall(t *testing.T) {
+	for _, host := range []string{
+		"localhost", "LOCALHOST", "wiki.localhost", "127.0.0.1", "127.0.0.2", "127.1", "127.0.0.01", "2130706433", "0x7f000001", "0X7F.1",
+		"0.0.0.0", "0.1.2.3", "169.254.169.254", "224.0.0.1", "255.255.255.255",
+	} {
+		if isServerAddress("https://" + host + ":8443/ended") {
+			t.Errorf("%s is accepted", host)
+		}
+	}
+	for _, host := range []string{"wiki.test", "wiki", "127.0.0.1.test", "localhost.test", "2.wiki7", "10.0.0.7", "192.168.1.7"} {
+		if !isServerAddress("https://" + host + ":8443/ended") {
+			t.Errorf("%s is refused", host)
+		}
+	}
+}
+
 func TestApplicationsThatCannotBe(t *testing.T) {
 	p := administered(t)
 	const callback = `https://wiki.test/callback`

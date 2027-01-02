@@ -160,7 +160,7 @@
       "key": "Key",
       "logout": "Back-channel logout address (optional)",
       "logoutHelp": "Here the application hears that somebody has signed out, or has lost access while they were still signed in. Enter it only if the guide of the application names one.",
-      "logoutInvalid": "Enter a complete address that begins with https://, without # and without accented letters, and with at most 255 characters. It cannot be localhost, because the sign-in service calls it.",
+      "logoutInvalid": "Enter a complete address that begins with https://, without # and without accented letters, and with at most 255 characters. Neither localhost nor an IP address like 127.0.0.1 or 169.254.0.1 works, because the sign-in service calls it.",
       "name": "Name ({language})",
       "nameMissing": "Enter a name in this language. It appears wherever another one is missing.",
       "old": "For old applications",
