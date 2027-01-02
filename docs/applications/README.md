@@ -74,6 +74,7 @@ Yours is missing? [Ask for it](https://github.com/aafeher/gopura/issues/new?temp
 - Which of these work without a paid license?
 - Does it understand back-channel logout?
 - Do personal tokens, keys or app passwords outlive the access?
+- Can a local password, or an account that existed before, get around the refusal?
 
 Check every point against the current documentation of the application, not from memory.
 
