@@ -37,7 +37,7 @@ const (
 
 // Engine is what the API needs from the sign-in engine.
 type Engine interface {
-	BeginSignIn(ctx context.Context, language string, task keycloak.Task) (string, keycloak.Attempt, error)
+	BeginSignIn(ctx context.Context, language string, task keycloak.Task, again bool) (string, keycloak.Attempt, error)
 	FinishSignIn(ctx context.Context, answer keycloak.Answer, attempt keycloak.Attempt) (keycloak.SignedIn, error)
 	RenewSession(ctx context.Context, refreshToken string) (string, error)
 	EndSession(ctx context.Context, refreshToken string) error
@@ -89,7 +89,7 @@ func (s *Sessions) find(ctx context.Context, id string) (*session, error) {
 		}
 	}
 	return &session{
-		hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, tokens: open.TokensEncrypted,
+		hash: hash, personID: open.PersonID, displayName: open.DisplayName, administrator: open.Administrator, signedInAt: open.SignedInAt, tokens: open.TokensEncrypted,
 		settings: store.Settings{Locale: open.Locale, Theme: open.Theme},
 	}, nil
 }

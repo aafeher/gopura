@@ -7,6 +7,7 @@ import { nextTick, useTemplateRef } from "vue";
 import LoadFailed from "../../components/LoadFailed.vue";
 import { failureText, t } from "../../i18n";
 import { formatDay } from "../../i18n/format";
+import { proveAndReturn } from "../../session";
 import DeputyForm from "./DeputyForm.vue";
 import { useDeputy, useEndDeputy } from "./queries";
 
@@ -81,6 +82,12 @@ async function endIt(): Promise<void> {
         @click="endIt"
         >{{ t("settings.deputy.end") }}</UButton
       >
+    </template>
+    <template v-else-if="data.signInAgain">
+      <p class="mt-4">{{ t("settings.deputy.signInAgain") }}</p>
+      <UButton class="mt-4" @click="proveAndReturn('#deputy')">{{
+        t("approvals.signInAgain")
+      }}</UButton>
     </template>
     <DeputyForm
       v-else

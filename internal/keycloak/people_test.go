@@ -34,7 +34,7 @@ func TestAStartPasswordOnlyLeadsToANewOne(t *testing.T) {
 		t.Errorf("the account = %+v", user)
 	}
 
-	address, _, err := s.BeginSignIn(t.Context(), "en", "")
+	address, _, err := s.BeginSignIn(t.Context(), "en", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestWhoeverIsDisabledIsOutEverywhere(t *testing.T) {
 	if err := s.SendInvitation(t.Context(), invited); err == nil {
 		t.Error("an invitation went to somebody who is disabled")
 	}
-	address, _, err := s.BeginSignIn(t.Context(), "en", "")
+	address, _, err := s.BeginSignIn(t.Context(), "en", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -81,6 +81,8 @@ func outcomeOf(task Task, status string) Outcome {
 type Attempt struct {
 	State, Nonce, Verifier string
 	Task                   Task
+	// Again says that the person has to prove who they are, even if the engine knows them.
+	Again bool
 }
 
 // Answer is what the engine sends back through the browser. Nothing in it can be trusted.
@@ -114,8 +116,9 @@ func random() string {
 
 // BeginSignIn returns the address of the sign-in page. It asks the engine first, because without it the browser would
 // show an error of the proxy. The page appears in the given language, or without one in that of the browser. With a task the
-// person changes something there, and does not sign in again if that was a moment ago.
-func (s *Service) BeginSignIn(ctx context.Context, language string, task Task) (string, Attempt, error) {
+// person changes something there, and does not sign in again if that was a moment ago. With again the engine asks for
+// everything, as if it had never seen the person.
+func (s *Service) BeginSignIn(ctx context.Context, language string, task Task, again bool) (string, Attempt, error) {
 	action, known := actions[task]
 	if task != "" && !known {
 		return "", Attempt{}, fmt.Errorf("the sign-in engine has no task %.100q", task)
@@ -123,7 +126,7 @@ func (s *Service) BeginSignIn(ctx context.Context, language string, task Task) (
 	if err := s.client.send(ctx, http.MethodGet, protocolPath+"/certs", "", "", nil, nil); err != nil {
 		return "", Attempt{}, err
 	}
-	attempt := Attempt{State: random(), Nonce: random(), Verifier: random(), Task: task}
+	attempt := Attempt{State: random(), Nonce: random(), Verifier: random(), Task: task, Again: again}
 	challenge := sha256.Sum256([]byte(attempt.Verifier))
 	query := url.Values{
 		"client_id": {portalClient}, "response_type": {"code"}, "scope": {"openid"},
@@ -135,6 +138,9 @@ func (s *Service) BeginSignIn(ctx context.Context, language string, task Task) (
 	}
 	if known {
 		query.Set("kc_action", action)
+	}
+	if again {
+		query.Set("prompt", "login")
 	}
 	return s.portal + protocolPath + "/auth?" + query.Encode(), attempt, nil
 }

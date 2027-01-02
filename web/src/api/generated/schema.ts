@@ -563,7 +563,7 @@ export interface paths {
         };
         /** Who decides in the place of the person who is signed in */
         get: operations["get-deputy"];
-        /** Choose who decides in the own place, instead of an earlier deputy */
+        /** Choose who decides in the own place, instead of an earlier deputy. Needs a fresh sign-in. */
         put: operations["choose-deputy"];
         post?: never;
         /** Decide without a deputy again */
@@ -890,6 +890,8 @@ export interface components {
             /** @description The application is retired by now, so the request can only be rejected */
             retired: boolean;
             role: components["schemas"]["Named"];
+            /** @description The role is critical, and the last sign-in of the person who asks is too long ago to approve the request */
+            signInAgain: boolean;
             /**
              * Format: int32
              * @description The step that it waits for, or that it ended with. The first one is 1.
@@ -1104,7 +1106,7 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "connection" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "connection" | "critical" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
@@ -1230,6 +1232,8 @@ export interface components {
         NewRole: {
             /** @description Who decides about a request, one after the other. A change counts for new requests only. */
             approvers: components["schemas"]["ApproverChoice"][];
+            /** @description Whether somebody has to sign in again before they approve a request */
+            critical: boolean;
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
@@ -1264,6 +1268,8 @@ export interface components {
              * @description The latest last day
              */
             latestDay: string;
+            /** @description Whether a new deputy can be chosen only after a new sign-in, because the last one is too long ago */
+            signInAgain: boolean;
             /**
              * Format: date
              * @description The day that it is for the organization, and the earliest first day
@@ -1360,7 +1366,7 @@ export interface components {
              * @description What went wrong. Stable, for programs.
              * @enum {string}
              */
-            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "task.closed" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.missing" | "sign_in.unavailable";
+            code: "access.already_held" | "access.already_requested" | "access.excluded" | "access.nobody_decides" | "access.not_requestable" | "access.over" | "access.request_closed" | "access.self_approval" | "access.step_decided" | "application.changed" | "application.key_taken" | "application.exclusion_exists" | "application.not_ready" | "review.decided" | "review.nothing" | "review.open" | "task.closed" | "mail.missing" | "person.changed" | "person.account_missing" | "person.email_taken" | "person.manager_circle" | "person.not_active" | "person.not_invited" | "person.left" | "person.own_account" | "person.last_administrator" | "person.own_role" | "session.other_person" | "person.username_taken" | "request.foreign_origin" | "request.invalid" | "request.malformed" | "request.not_allowed" | "request.not_found" | "request.refused" | "request.timeout" | "request.too_large" | "request.too_many" | "request.unsupported_type" | "server.failed" | "session.not_fresh" | "session.missing" | "sign_in.unavailable";
             /** @description The parts of the request that are wrong */
             errors?: components["schemas"]["InputError"][];
             /**
@@ -1593,6 +1599,8 @@ export interface components {
         Role: {
             /** @description Who decides about a request, one after the other */
             approvers: components["schemas"]["Approver"][];
+            /** @description Whether somebody has to sign in again before they approve a request */
+            critical: boolean;
             /** @description Empty if there is none */
             description: {
                 [key: string]: string;
@@ -1615,6 +1623,8 @@ export interface components {
         RoleChange: {
             /** @description Who decides about a request, one after the other. A change counts for new requests only. */
             approvers: components["schemas"]["ApproverChoice"][];
+            /** @description Whether somebody has to sign in again before they approve a request */
+            critical: boolean;
             /** @description If there is one, the default language is required */
             description?: {
                 [key: string]: string;
@@ -5706,6 +5716,8 @@ export interface operations {
                 language?: string;
                 /** @description What to change on the way. Without it the person only signs in. */
                 task?: "password" | "authenticator" | "passkey";
+                /** @description Ask for the password and the second factor, or the passkey, even if the person is signed in */
+                again?: boolean;
             };
             header?: never;
             path?: never;

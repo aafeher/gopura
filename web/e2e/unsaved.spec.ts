@@ -45,6 +45,7 @@ const wiki: components["schemas"]["ApplicationDetails"] = {
       name: { en: "Reader" },
       description: {},
       requestable: true,
+      critical: false,
       approvers: [{ kind: "manager" }],
     },
   ],

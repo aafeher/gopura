@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/aafeher/gopura/internal/access"
 	"github.com/aafeher/gopura/internal/store/storetest"
 )
 
@@ -50,6 +52,24 @@ func TestDeputiesThatCannotBe(t *testing.T) {
 		})
 	}
 	if own := answered[OwnDeputy](p, http.MethodGet, "/session/deputy", "", 200); own.Deputy != nil || own.Today != "2027-01-04" || own.LatestDay != "2028-01-04" {
+		t.Errorf("own = %+v", own)
+	}
+}
+
+// Whoever has stolen a session could become the deputy, and approve requests for critical roles with a sign-in of their own.
+func TestADeputyNeedsAFreshSignIn(t *testing.T) {
+	p, _ := employed(t)
+	p.now = began.Add(access.FreshFor + time.Second)
+	wantProblem(t, p.send(http.MethodPut, "/session/deputy", deputyChoice(p.idOf("max"), "2027-01-04", "2027-01-05"), "Content-Type", "application/json"), 403, codeNotFresh)
+	if own := answered[OwnDeputy](p, http.MethodGet, "/session/deputy", "", 200); own.Deputy != nil || !own.SignInAgain {
+		t.Errorf("own = %+v", own)
+	}
+	// To end it gives nobody anything.
+	if response := p.send(http.MethodDelete, "/session/deputy", ""); response.Code != 204 {
+		t.Errorf("end: %d %s", response.Code, response.Body)
+	}
+	p.now = began.Add(access.FreshFor)
+	if own := answered[OwnDeputy](p, http.MethodGet, "/session/deputy", "", 200); own.SignInAgain {
 		t.Errorf("own = %+v", own)
 	}
 }

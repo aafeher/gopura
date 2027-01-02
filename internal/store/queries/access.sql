@@ -58,7 +58,7 @@ returning id;
 -- The step is the one that it waits for, or that it ended with, unless the question is about a certain one.
 select q.id, q.reason, q.valid_until, q.status, q.created_at, q.closed_at, q.requester_id, q.subject_id,
   p.display_name as subject_name, p.username as subject_username,
-  r.id as role_id, r.name as role_name, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind, s.position as step,
+  r.id as role_id, r.name as role_name, r.critical, a.id as application_id, a.name as application_name, a.status as application_status, s.approver_kind, s.position as step,
   (s.reminded_at is not null)::boolean as reminded, (s.passed_on_at is not null)::boolean as passed_on,
   coalesce((select max(d.decided_at) from decision d where d.request_id = q.id), q.created_at)::timestamptz as waits_since,
   (select count(*) from request_step e where e.request_id = q.id)::integer as steps,

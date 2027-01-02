@@ -4,7 +4,7 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 import { t } from "../../i18n";
-import { signIn } from "../../session";
+import { prove, signIn } from "../../session";
 import SinglePage from "../../shell/SinglePage.vue";
 
 const route = useRoute();
@@ -21,13 +21,18 @@ const reason = computed(() => {
       return t("signIn.failed.failed");
   }
 });
+/** Who had to prove again who they are still has to. */
+function again(): void {
+  if (route.query["again"] === "true") prove();
+  else signIn();
+}
 </script>
 
 <template>
   <SinglePage :title="t('signIn.failed.title')">
     <p>{{ reason }}</p>
     <template #action>
-      <UButton @click="signIn">{{ t("signIn.again") }}</UButton>
+      <UButton @click="again">{{ t("signIn.again") }}</UButton>
     </template>
   </SinglePage>
 </template>

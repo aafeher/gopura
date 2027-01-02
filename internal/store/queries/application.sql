@@ -8,8 +8,8 @@ values (
 returning id;
 
 -- name: AddRole :one
-insert into role (application_id, key, name, description, requestable, max_days, created_at, updated_at)
-values (@application_id, @key, @name, @description, @requestable, sqlc.narg(max_days), @now, @now)
+insert into role (application_id, key, name, description, requestable, max_days, critical, created_at, updated_at)
+values (@application_id, @key, @name, @description, @requestable, sqlc.narg(max_days), @critical, @now, @now)
 returning id;
 
 -- name: AddApprovalStep :exec
@@ -43,7 +43,7 @@ where a.id = @id;
 
 -- name: RolesOfApplication :many
 -- In the order in which they were added.
-select r.id, r.key, r.name, r.description, r.requestable, r.max_days
+select r.id, r.key, r.name, r.description, r.requestable, r.max_days, r.critical
 from role r
 where r.application_id = @application_id
 order by r.id;
@@ -68,12 +68,12 @@ update application set status = @status, updated_at = greatest(@now, updated_at 
 update application set updated_at = greatest(@now, updated_at + interval '1 microsecond') where id = @id;
 
 -- name: RoleOfApplication :one
-select r.name, r.description, r.requestable, r.max_days
+select r.name, r.description, r.requestable, r.max_days, r.critical
 from role r
 where r.id = @id and r.application_id = @application_id;
 
 -- name: EditRole :exec
-update role set name = @name, description = @description, requestable = @requestable, max_days = sqlc.narg(max_days),
+update role set name = @name, description = @description, requestable = @requestable, max_days = sqlc.narg(max_days), critical = @critical,
   updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id;
 

@@ -116,6 +116,7 @@ type Role struct {
 	Description Texts      `json:"description" doc:"Empty if there is none"`
 	Requestable bool       `json:"requestable" doc:"Whether people can ask for it themselves"`
 	MaxDays     *int32     `json:"maxDays,omitempty" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
+	Critical    bool       `json:"critical" doc:"Whether somebody has to sign in again before they approve a request"`
 	Approvers   []Approver `json:"approvers" nullable:"false" doc:"Who decides about a request, one after the other"`
 }
 
@@ -137,6 +138,7 @@ type RoleSettings struct {
 	Description Texts            `json:"description,omitempty" doc:"If there is one, the default language is required"`
 	Requestable bool             `json:"requestable" doc:"Whether people can ask for it themselves"`
 	MaxDays     *int32           `json:"maxDays,omitempty" minimum:"1" maximum:"3650" doc:"The longest time that somebody can ask for. Missing if there is no limit."`
+	Critical    bool             `json:"critical" doc:"Whether somebody has to sign in again before they approve a request"`
 	Approvers   []ApproverChoice `json:"approvers" nullable:"false" minItems:"1" maxItems:"5" doc:"Who decides about a request, one after the other. A change counts for new requests only."`
 }
 
@@ -315,7 +317,7 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	describeReviews(&details, application)
 	for i, role := range application.Roles {
 		details.Roles[i] = Role{
-			ID: role.ID, Key: role.Key, Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays,
+			ID: role.ID, Key: role.Key, Name: role.Name, Description: role.Description, Requestable: role.Requestable, MaxDays: role.MaxDays, Critical: role.Critical,
 			Approvers: make([]Approver, len(role.Steps)),
 		}
 		for j, step := range role.Steps {
@@ -438,7 +440,7 @@ func (a *Applications) settingsOf(wanted ApplicationSettings, now time.Time) sto
 
 func roleSettingsOf(wanted RoleSettings) store.RoleSettings {
 	settings := store.RoleSettings{
-		Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays,
+		Name: wanted.Name, Description: wanted.Description, Requestable: wanted.Requestable, MaxDays: wanted.MaxDays, Critical: wanted.Critical,
 		Steps: make([]store.Step, len(wanted.Approvers)),
 	}
 	for i, approver := range wanted.Approvers {

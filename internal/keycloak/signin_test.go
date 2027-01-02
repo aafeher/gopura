@@ -138,7 +138,7 @@ func visit(t *testing.T, s *Service, address string) Answer {
 
 func begin(t *testing.T, s *Service) (Answer, Attempt) {
 	t.Helper()
-	address, attempt, err := s.BeginSignIn(t.Context(), "", "")
+	address, attempt, err := s.BeginSignIn(t.Context(), "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestATroubleOfTheEngineIsNotTheEndOfASession(t *testing.T) {
 			t.Errorf("%s: EndSession() reports success", name)
 		}
 	}
-	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context(), "", ""); err == nil {
+	if _, _, err := troubled["it does not answer"].BeginSignIn(t.Context(), "", "", false); err == nil {
 		t.Error("the browser is sent to an engine that does not answer")
 	}
 	do(t, a, http.MethodPut, "/admin/realms/gopura", object{"enabled": false}, nil)
@@ -325,7 +325,7 @@ func TestAPasswordAloneDoesNotSignIn(t *testing.T) {
 	}
 	// Other tasks wait.
 	do(t, a, http.MethodPut, person, object{"requiredActions": []string{"UPDATE_PROFILE", "VERIFY_EMAIL", "UPDATE_PASSWORD"}}, nil)
-	address, _, err := s.BeginSignIn(t.Context(), "", "")
+	address, _, err := s.BeginSignIn(t.Context(), "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,12 +342,12 @@ var jane = url.Values{"username": {"jane"}, "password": {testPassword}}
 
 func TestATaskOpensInTheEngine(t *testing.T) {
 	s, _, _ := withJane(t)
-	if _, _, err := s.BeginSignIn(t.Context(), "", "delete_account"); err == nil {
+	if _, _, err := s.BeginSignIn(t.Context(), "", "delete_account", false); err == nil {
 		t.Error("an unknown task was accepted")
 	}
 	//nolint:gosec // Names of fields, not passwords.
 	for task, field := range map[Task]string{TaskPassword: "password-new", TaskAuthenticator: "totpSecret", TaskPasskey: "attestationObject"} {
-		address, attempt, err := s.BeginSignIn(t.Context(), "", task)
+		address, attempt, err := s.BeginSignIn(t.Context(), "", task, false)
 		if err != nil || attempt.Task != task {
 			t.Fatalf("task = %q, %v, want %q", attempt.Task, err, task)
 		}
@@ -386,7 +386,7 @@ func TestNobodyChangesTheirOwnNameOrAddress(t *testing.T) {
 	s, a, id := withJane(t)
 	try := func() object {
 		for _, task := range []string{"UPDATE_PROFILE", "VERIFY_PROFILE", "UPDATE_EMAIL"} {
-			address, _, err := s.BeginSignIn(t.Context(), "", "")
+			address, _, err := s.BeginSignIn(t.Context(), "", "", false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -461,7 +461,7 @@ func TestATaskNeedsARecentSignIn(t *testing.T) {
 		task["config"] = object{"max_auth_age": "1"}
 		do(t, a, http.MethodPut, path, task, nil)
 	}
-	address, _, err := s.BeginSignIn(t.Context(), "", "")
+	address, _, err := s.BeginSignIn(t.Context(), "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestATaskNeedsARecentSignIn(t *testing.T) {
 	_ = page.Body.Close()
 	time.Sleep(2500 * time.Millisecond)
 	for task := range actions {
-		address, _, err := s.BeginSignIn(t.Context(), "", task)
+		address, _, err := s.BeginSignIn(t.Context(), "", task, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -481,5 +481,58 @@ func TestATaskNeedsARecentSignIn(t *testing.T) {
 		if err != nil || page.StatusCode != http.StatusOK || !strings.Contains(string(content), `name="password"`) {
 			t.Errorf("%s: %d, %v, want the question for the password", task, page.StatusCode, err)
 		}
+	}
+}
+
+func TestWhoeverSignsInAgainProvesEverything(t *testing.T) {
+	s, _, _ := withJane(t)
+	request := browse(t, s)
+	// answer is what the engine sends to the portal, or nothing if it asks for something.
+	answer := func(page *http.Response) Answer {
+		t.Helper()
+		location, err := page.Location()
+		if err != nil {
+			return Answer{}
+		}
+		_ = page.Body.Close()
+		query := location.Query()
+		return Answer{State: query.Get("state"), Code: query.Get("code"), Issuer: query.Get("iss"), Error: query.Get("error")}
+	}
+	start := func(again bool) (*http.Response, Attempt) {
+		t.Helper()
+		address, attempt, err := s.BeginSignIn(t.Context(), "", "", again)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return request(http.MethodGet, address, nil), attempt
+	}
+	finish := func(page *http.Response, attempt Attempt) SignedIn {
+		t.Helper()
+		person, err := s.FinishSignIn(t.Context(), answer(page), attempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return person
+	}
+	page, attempt := start(false)
+	page = request(http.MethodPost, form(t, page), jane)
+	first := finish(request(http.MethodPost, form(t, page), url.Values{"otp": {code()}}), attempt)
+	time.Sleep(1100 * time.Millisecond)
+
+	page, attempt = start(false)
+	if known := finish(page, attempt); !known.At.Equal(first.At) {
+		t.Errorf("without a question the sign-in is from %s, want %s", known.At, first.At)
+	}
+
+	page, attempt = start(true)
+	if page.StatusCode != http.StatusOK {
+		t.Fatalf("%d, want the question for the password", page.StatusCode)
+	}
+	page = request(http.MethodPost, form(t, page), jane)
+	if page.StatusCode != http.StatusOK {
+		t.Fatalf("after the password: %d, want the question for the code", page.StatusCode)
+	}
+	if again := finish(request(http.MethodPost, form(t, page), url.Values{"otp": {code()}}), attempt); !again.At.After(first.At) || again.UserID != first.UserID {
+		t.Errorf("after the questions the sign-in is from %s, want later than %s", again.At, first.At)
 	}
 }

@@ -126,6 +126,7 @@ type Approval struct {
 	HeldUntil   string       `json:"heldUntil,omitempty" format:"date" doc:"The last day, if the person has the role now and asks for more time"`
 	Retired     bool         `json:"retired" doc:"The application is retired by now, so the request can only be rejected"`
 	ExcludedBy  []ExcludedBy `json:"excludedBy" nullable:"false" doc:"Roles of the person because of which nobody can approve the last step"`
+	SignInAgain bool         `json:"signInAgain" doc:"The role is critical, and the last sign-in of the person who asks is too long ago to approve the request"`
 	InPlaceOf   *PersonName  `json:"inPlaceOf,omitempty" doc:"Who has to decide. Only there if somebody else would decide in the place of that person."`
 	As          string       `json:"as,omitempty" enum:"deputy,owner,administrator" doc:"Why the person who asks may decide in the place of inPlaceOf. As the owner of the application only after a week without a decision."`
 	Progress
@@ -216,13 +217,13 @@ func (s *server) registerDecisions() {
 		permission: permissionSignedIn,
 	}, func(ctx context.Context, _ *struct{}) (*approvalsOutput, error) {
 		session := currentSession(ctx)
-		return s.access.approvals(ctx, session.personID, session.administrator)
+		return s.access.approvals(ctx, session)
 	})
 	register(s, operation{
 		id: "decide-access-request", method: http.MethodPost, path: "/access-requests/{id}/decision", summary: "Approve or reject a request",
 		permission: permissionSignedIn, status: http.StatusNoContent, errors: []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *decisionInput) (*struct{}, error) {
-		return nil, s.access.decide(ctx, currentSession(ctx).personID, input.ID, input.Body)
+		return nil, s.access.decide(ctx, currentSession(ctx), input.ID, input.Body)
 	})
 	register(s, operation{
 		id: "list-own-access", method: http.MethodGet, path: "/assignments", summary: "The roles that the person has now, by application",
@@ -232,9 +233,10 @@ func (s *server) registerDecisions() {
 	})
 }
 
-func (a *Access) approvals(ctx context.Context, personID string, administrator bool) (*approvalsOutput, error) {
-	today := access.Today(a.now(), a.zone)
-	waiting, err := a.store.Approvals(ctx, personID, administrator, today)
+func (a *Access) approvals(ctx context.Context, session *session) (*approvalsOutput, error) {
+	now := a.now()
+	today := access.Today(now, a.zone)
+	waiting, err := a.store.Approvals(ctx, session.personID, session.administrator, today)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +246,8 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 			ID: request.ID, Person: PersonName(request.Subject), Application: Named{ID: request.ApplicationID, Name: request.ApplicationName},
 			Role: Named{ID: request.RoleID, Name: request.RoleName}, Reason: request.Reason, LastDay: request.LastDay.Format(time.DateOnly),
 			CreatedAt: request.CreatedAt, Retired: request.Retired, ExcludedBy: excludedBy(request.ExcludedBy),
-			InPlaceOf: nameOf(request.InPlaceOf), As: request.As, Progress: progressOf(request.AccessRequest),
+			SignInAgain: request.Critical && !access.Fresh(session.signedInAt, now),
+			InPlaceOf:   nameOf(request.InPlaceOf), As: request.As, Progress: progressOf(request.AccessRequest),
 		}
 		if request.HeldUntil != nil {
 			list.Approvals[i].HeldUntil = request.HeldUntil.Format(time.DateOnly)
@@ -253,7 +256,7 @@ func (a *Access) approvals(ctx context.Context, personID string, administrator b
 	return &approvalsOutput{Body: list}, nil
 }
 
-func (a *Access) decide(ctx context.Context, personID, id string, wanted Decision) error {
+func (a *Access) decide(ctx context.Context, session *session, id string, wanted Decision) error {
 	comment := strings.TrimSpace(wanted.Comment)
 	if !isLongText(comment) || comment == "" && wanted.Result == "reject" {
 		return invalid("body.comment")
@@ -261,7 +264,8 @@ func (a *Access) decide(ctx context.Context, personID, id string, wanted Decisio
 	now := a.now()
 	err := a.store.Decide(ctx, store.Decision{
 		RequestID: id, Step: wanted.Step, Approve: wanted.Result == "approve", Comment: comment,
-	}, personID, access.Today(now, a.zone), now)
+		SignedInAt: session.signedInAt,
+	}, session.personID, access.Today(now, a.zone), now)
 	if errors.Is(err, access.ErrOver) {
 		return fail(codeOver)
 	}
@@ -425,6 +429,8 @@ func accessProblem(err error) error {
 		return fail(codeExcluded)
 	case errors.Is(err, access.ErrSelfApproval):
 		return fail(codeSelfApproval)
+	case errors.Is(err, access.ErrNotFresh):
+		return fail(codeNotFresh)
 	case errors.Is(err, access.ErrStepDecided):
 		return fail(codeStepDecided)
 	case errors.Is(err, store.ErrRequestClosed):

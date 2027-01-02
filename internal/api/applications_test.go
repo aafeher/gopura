@@ -17,7 +17,7 @@ import (
 )
 
 // What a role needs besides its key and its name.
-const decided = `"requestable":true,"approvers":[{"kind":"manager"}]`
+const decided = `"requestable":true,"critical":false,"approvers":[{"kind":"manager"}]`
 
 const wiki = `{"key":"wiki","name":{"hu":"Tudástár","en":"Wiki"},"description":{"hu":"Amit tudunk"},"url":"https://wiki.test/",` +
 	`"redirectUris":["https://wiki.test/callback"],"roles":[{"key":"viewer","name":{"hu":"Olvasó"},` + decided + `},{"key":"editor","name":{"hu":"Szerkesztő"},` + decided + `}]}`
@@ -276,6 +276,7 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 		{`"manager"`, `"manager","personId":"0194d3a0-0000-7000-8000-000000000000"`}: "body.approvers[0].personId",
 		{`"manager"`, `"person","personId":"0194d3a0-0000-7000-8000-000000000000"`}:  "body.approvers[0].personId",
 		{`"requestable":true,`, ""}:               "body",
+		{`"critical":false,`, ""}:                 "body",
 		{`,"approvers":[{"kind":"manager"}]`, ""}: "body",
 		{`[{"kind":"manager"}]`, `[]`}:            "body.approvers",
 		{`[{"kind":"manager"}]`, `[` + strings.Repeat(`{"kind":"manager"},`, 5) + `{"kind":"manager"}]`}: "body.approvers",
@@ -299,7 +300,7 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 	}
 	me := p.list("").People[0].ID
 	latest := p.changeApplication(http.MethodPut, path, seen(strings.Replace(roleTexts, decided,
-		`"requestable":false,"maxDays":30,"approvers":[{"kind":"application_owner"},{"kind":"person","personId":"`+me+`"}]`, 1), edited), 200)
+		`"requestable":false,"critical":false,"maxDays":30,"approvers":[{"kind":"application_owner"},{"kind":"person","personId":"`+me+`"}]`, 1), edited), 200)
 	if r := latest.Roles[0]; r.Requestable || r.MaxDays == nil || *r.MaxDays != 30 || len(r.Approvers) != 2 || r.Approvers[0].Kind != "application_owner" || r.Approvers[1].Kind != "person" || r.Approvers[1].Person == nil || r.Approvers[1].Person.ID != me {
 		t.Errorf("role = %+v", r)
 	}
@@ -311,7 +312,7 @@ func TestChangeTheRolesOfAnApplication(t *testing.T) {
 func TestANewApplicationNamesTheRoleWithoutAnApprover(t *testing.T) {
 	p := administered(t)
 	chosen := func(id string) string {
-		return `"requestable":true,"approvers":[{"kind":"manager"},{"kind":"person","personId":"` + id + `"}]`
+		return `"requestable":true,"critical":false,"approvers":[{"kind":"manager"},{"kind":"person","personId":"` + id + `"}]`
 	}
 	body := strings.Replace(wiki, decided, chosen(p.list("").People[0].ID), 1)
 	body = strings.Replace(body, decided, chosen("0194d3a0-0000-7000-8000-000000000000"), 1)

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"runtime/debug"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -48,6 +49,7 @@ type session struct {
 	personID      string
 	displayName   string
 	administrator bool
+	signedInAt    time.Time // When the person last proved who they are.
 	settings      store.Settings
 	hash          store.TokenHash
 	tokens        []byte // Encrypted.

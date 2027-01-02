@@ -202,6 +202,26 @@ func TestWhatCanBeRequested(t *testing.T) {
 	}
 }
 
+func TestASignInIsFreshForAMoment(t *testing.T) {
+	now := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		name       string
+		signedInAt time.Time
+		want       bool
+	}{
+		{"never", time.Time{}, false},
+		{"a second too long ago", now.Add(-FreshFor - time.Second), false},
+		{"just in time", now.Add(-FreshFor), true},
+		{"now", now, true},
+		{"by a clock that is a little ahead", now.Add(time.Minute), true},
+		{"in the future", now.Add(time.Minute + time.Second), false},
+	} {
+		if got := Fresh(test.signedInAt, now); got != test.want {
+			t.Errorf("%s: %v", test.name, got)
+		}
+	}
+}
+
 func TestTheDayDependsOnTheTimeZone(t *testing.T) {
 	now := time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
 	for name, want := range map[string]string{"UTC": "2026-12-31", "Europe/Budapest": "2027-01-01", "America/New_York": "2026-12-31"} {

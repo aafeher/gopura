@@ -129,4 +129,10 @@ async function removeStep(at: number): Promise<void> {
     :description="t('applications.roles.requestableHelp')"
     class="rail:col-span-2"
   />
+  <USwitch
+    v-model="role.critical"
+    :label="t('applications.roles.critical')"
+    :description="t('applications.roles.criticalHelp')"
+    class="rail:col-span-2"
+  />
 </template>

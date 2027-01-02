@@ -3,7 +3,7 @@ import { readonly, ref, shallowRef } from "vue";
 import { api } from "./api/client";
 import type { components, operations } from "./api/generated/schema";
 import { errorText, language, t } from "./i18n";
-import { forgetPage, rememberPage, rememberTask } from "./storage";
+import { forgetDraft, forgetPage, rememberPage, rememberTask } from "./storage";
 
 /** What the person has chosen, on whatever device. Missing if nothing was chosen. */
 export type Settings = Pick<
@@ -74,6 +74,20 @@ export function startTask(task: Task): void {
 export function signInAndReturn(): void {
   rememberPage();
   signIn();
+}
+
+/**
+ * Leads to the sign-in page, which asks for everything although the person is signed in, and afterwards back to this page.
+ * The hash leads to a place in it.
+ */
+export function proveAndReturn(hash?: string): void {
+  rememberPage(hash);
+  prove();
+}
+
+/** The same once more, after it failed. */
+export function prove(): void {
+  location.assign(`${signInPage()}&${new URLSearchParams({ again: "true" })}`);
 }
 
 function open(found: components["schemas"]["CurrentSession"]): void {
@@ -166,7 +180,9 @@ export function watchSession(): void {
   });
   // The browser brought back a page that it had kept.
   addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) look();
+    if (!persisted) return;
+    forgetPage(); // They turned back on the way to the sign-in.
+    look();
   });
 }
 
@@ -184,6 +200,7 @@ export async function signOut(): Promise<
     if (error && error.code !== "session.missing")
       return { problem: errorText(error) };
     forgetPage();
+    forgetDraft();
     current.value = { state: "ended" };
     // Without data the session was over before, and nobody could tell the engine.
     return { everywhere: data?.everywhere ?? false };

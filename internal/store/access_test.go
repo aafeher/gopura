@@ -341,6 +341,39 @@ func TestDecisionsThatAreRefusedChangeNothing(t *testing.T) {
 	}
 }
 
+func TestACriticalRoleIsApprovedOnlyAfterAFreshSignIn(t *testing.T) {
+	db, s, jane, _, max, request := asked(t)
+	change(t, db, "update role set critical = true")
+	decide := func(by string, step int32, approve bool, signedInAt time.Time) error {
+		return s.Decide(t.Context(), Decision{RequestID: request, Step: step, Approve: approve, Comment: "Why", SignedInAt: signedInAt}, by, today, begin)
+	}
+	long, moment := begin.Add(-access.FreshFor-time.Second), begin.Add(-access.FreshFor)
+	// In a step that is not the last one too: whoever decides there must not learn later that nobody was there.
+	steps(t, db, request, max)
+	for name, signedInAt := range map[string]time.Time{"nobody knows when": {}, "long ago": long} {
+		if err := decide(jane, 1, true, signedInAt); !errors.Is(err, access.ErrNotFresh) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Whoever has nothing to decide does not learn that the role is critical.
+	if err := decide(max, 1, true, long); errors.Is(err, access.ErrNotFresh) || err == nil {
+		t.Errorf("somebody else: %v", err)
+	}
+	if got := list(t, db, state); got != "pending 0 0 0 0 0" {
+		t.Errorf("after the refusals: %s", got)
+	}
+	if err := decide(jane, 1, true, moment); err != nil {
+		t.Fatalf("after a fresh sign-in: %v", err)
+	}
+	if err := decide(max, 2, true, long); !errors.Is(err, access.ErrNotFresh) {
+		t.Errorf("the last step: %v", err)
+	}
+	// A rejection gives nobody anything.
+	if err := decide(max, 2, false, long); err != nil {
+		t.Errorf("a rejection: %v", err)
+	}
+}
+
 func TestAnApprovalGivesTheRole(t *testing.T) {
 	db, s, jane, john, max, request := asked(t)
 	if err := s.Decide(t.Context(), Decision{RequestID: request, Step: 1, Approve: true, Comment: "Fine for her"}, jane, today, begin); err != nil {

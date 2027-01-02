@@ -210,6 +210,9 @@ function deciders({ approvers }: Details["roles"][number]): string[] {
                   <li v-if="role.maxDays">
                     {{ plural("applications.roles.atMost", role.maxDays) }}
                   </li>
+                  <li v-if="role.critical">
+                    {{ t("applications.roles.isCritical") }}
+                  </li>
                   <li v-if="!role.requestable">
                     {{ t("applications.roles.closed") }}
                   </li>

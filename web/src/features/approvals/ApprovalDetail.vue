@@ -15,6 +15,7 @@ import LoadFailed from "../../components/LoadFailed.vue";
 import { t, textOf } from "../../i18n";
 import { formatDay, formatNumber, formatTime } from "../../i18n/format";
 import { usePreferences } from "../../preferences";
+import { proveAndReturn } from "../../session";
 import { focusTitle } from "../../shell/focus";
 import ShortcutKeys from "../../shell/ShortcutKeys.vue";
 import { useShortcuts } from "../../shell/shortcuts";
@@ -65,6 +66,11 @@ function insteadOf(name: string): string {
   }
 }
 
+/** The role is critical, and the last sign-in is too long ago. Nobody has to sign in again for what they cannot approve. */
+const unproven = computed(
+  () => !!approval.value?.signInAgain && !refusal.value && !excluded.value,
+);
+
 const open = ref(false);
 /** What the dialog is about. It stays although the request may disappear from the list meanwhile. */
 const question = ref<{
@@ -80,6 +86,10 @@ function ask(result: Result): void {
     (result === "approve" && (refusal.value || excluded.value))
   )
     return;
+  if (result === "approve" && unproven.value) {
+    proveAndReturn();
+    return;
+  }
   question.value = {
     step: approval.value.step,
     more: approval.value.step < approval.value.steps,
@@ -92,7 +102,10 @@ function ask(result: Result): void {
 useShortcuts([
   {
     keys: ["A"],
-    description: () => t("approvals.approve.shortcut"),
+    description: () =>
+      unproven.value
+        ? t("approvals.signInAgain")
+        : t("approvals.approve.shortcut"),
     run: () => {
       ask("approve");
     },
@@ -231,14 +244,27 @@ function closed(decided: boolean): void {
         <UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-info" />
         {{ insteadOf(approval.inPlaceOf.displayName) }}
       </p>
+      <p v-if="unproven" class="mt-6 flex items-start gap-2">
+        <UIcon
+          name="i-lucide-shield-check"
+          class="mt-0.5 size-4 shrink-0 text-info"
+        />
+        {{ t("approvals.critical") }}
+      </p>
       <div class="mt-6 flex flex-wrap gap-2">
         <UTooltip
           v-if="!refusal && !excluded"
           :disabled="!preferences.singleKeys"
         >
-          <UButton icon="i-lucide-check" @click="ask('approve')">{{
-            t("approvals.approve.action")
-          }}</UButton>
+          <UButton
+            :icon="unproven ? 'i-lucide-log-in' : 'i-lucide-check'"
+            @click="ask('approve')"
+            >{{
+              unproven
+                ? t("approvals.signInAgain")
+                : t("approvals.approve.action")
+            }}</UButton
+          >
           <template #content><ShortcutKeys :keys="['A']" /></template>
         </UTooltip>
         <UTooltip :disabled="!preferences.singleKeys">
