@@ -417,6 +417,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/people/{id}/auditor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Let somebody read the log and the reports, or end that. Nobody ends their own role. */
+        put: operations["set-auditor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/people/{id}/invitation": {
         parameters: {
             query?: never;
@@ -955,6 +972,9 @@ export interface components {
              */
             today: string;
         };
+        AuditorChange: {
+            auditor: boolean;
+        };
         Catalog: {
             /** @description Those with a role that can be requested, by key */
             applications: components["schemas"]["RequestableApplication"][];
@@ -993,6 +1013,8 @@ export interface components {
         CurrentSession: {
             /** @description Whether the person may manage the portal */
             administrator: boolean;
+            /** @description Whether the person may read the log and the reports. An administrator may without this. */
+            auditor: boolean;
             /** @description Name of the person who is signed in */
             displayName: string;
             /** @description Language tag, or 'browser' for the one of the browser. Missing if nothing was chosen. */
@@ -1286,6 +1308,8 @@ export interface components {
         Person: {
             /** @description Whether the person may manage the portal */
             administrator: boolean;
+            /** @description Whether the person may read the log and the reports */
+            auditor: boolean;
             displayName: string;
             /** @description Missing if the person has none */
             email?: string;
@@ -1321,6 +1345,8 @@ export interface components {
         PersonDetails: {
             /** @description Whether the person may manage the portal */
             administrator: boolean;
+            /** @description Whether the person may read the log and the reports */
+            auditor: boolean;
             displayName: string;
             /** @description Missing if the person has none */
             email?: string;
@@ -4478,6 +4504,131 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AdministratorChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "set-auditor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuditorChange"];
             };
         };
         responses: {

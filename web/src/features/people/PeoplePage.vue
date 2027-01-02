@@ -61,6 +61,9 @@ const known = computed(() =>
         class="shrink-0 text-12 text-muted"
         >{{ t("people.administrator") }}</span
       >
+      <span v-else-if="person.auditor" class="shrink-0 text-12 text-muted">{{
+        t("people.auditor")
+      }}</span>
     </template>
     <RouterView v-slot="{ Component }">
       <component

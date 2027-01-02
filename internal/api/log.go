@@ -79,11 +79,11 @@ type (
 func (s *server) registerLog() {
 	register(s, operation{
 		id: "list-log-entries", method: http.MethodGet, path: "/log-entries", summary: "What has happened, newest first",
-		permission: permissionAdministrator,
+		permission: permissionAuditor,
 	}, func(ctx context.Context, input *logInput) (*logOutput, error) { return s.log.list(ctx, input) })
 	register(s, operation{
 		id: "get-log-entry", method: http.MethodGet, path: "/log-entries/{id}", summary: "One entry with everything that was noted",
-		permission: permissionAdministrator, errors: []int{http.StatusNotFound},
+		permission: permissionAuditor, errors: []int{http.StatusNotFound},
 	}, func(ctx context.Context, input *logEntryInput) (*logEntryOutput, error) {
 		return s.log.get(ctx, input.ID)
 	})

@@ -28,7 +28,7 @@ import SignedOutPage from "./features/sign-in/SignedOutPage.vue";
 import SignInFailedPage from "./features/sign-in/SignInFailedPage.vue";
 import TasksPage from "./features/tasks/TasksPage.vue";
 import { t } from "./i18n";
-import { isAdministrator, session } from "./session";
+import { mayOpen, type Only, session } from "./session";
 import { focusTitle } from "./shell/focus";
 import NotFoundPage from "./shell/NotFoundPage.vue";
 import { mayLeave } from "./shell/unsaved";
@@ -39,8 +39,8 @@ declare module "vue-router" {
     title: () => string;
     /** Also for people who are not signed in. Such a page appears without the navigation. */
     public?: true;
-    /** Only for administrators. */
-    administrator?: true;
+    /** Only for people with this role. */
+    only?: Only;
   }
 }
 
@@ -100,7 +100,7 @@ export const router = createRouter({
     {
       path: "/people",
       component: PeoplePage,
-      meta: { title: () => t("people.title"), administrator: true },
+      meta: { title: () => t("people.title"), only: "administrator" },
       children: [
         // Nobody is chosen: only the list.
         { path: "", name: "people", components: {} },
@@ -122,7 +122,7 @@ export const router = createRouter({
     {
       path: "/applications",
       component: ApplicationsPage,
-      meta: { title: () => t("applications.title"), administrator: true },
+      meta: { title: () => t("applications.title"), only: "administrator" },
       children: [
         { path: "", name: "applications", components: {} },
         {
@@ -161,7 +161,7 @@ export const router = createRouter({
     {
       path: "/log",
       component: LogPage,
-      meta: { title: () => t("log.title"), administrator: true },
+      meta: { title: () => t("log.title"), only: "auditor" },
       children: [
         { path: "", name: "log", components: {} },
         { path: ":id", name: "log-entry", component: LogEntry },
@@ -171,13 +171,13 @@ export const router = createRouter({
       path: "/report",
       name: "report",
       component: ReportPage,
-      meta: { title: () => t("report.title"), administrator: true },
+      meta: { title: () => t("report.title"), only: "auditor" },
     },
     {
       path: "/status",
       name: "status",
       component: StatusPage,
-      meta: { title: () => t("status.title"), administrator: true },
+      meta: { title: () => t("status.title"), only: "administrator" },
     },
     {
       path: "/settings",
@@ -210,7 +210,7 @@ export const router = createRouter({
 function replacedTitle(): string | undefined {
   if (session.value.state === "ended") return t("sessionEnded.title");
   if (session.value.state === "failed") return t("start.failed.title");
-  if (router.currentRoute.value.meta.administrator && !isAdministrator())
+  if (!mayOpen(router.currentRoute.value.meta.only))
     return session.value.state === "open" ? t("notAllowed.title") : undefined;
   return undefined;
 }

@@ -57,6 +57,7 @@ type Person struct {
 	Status        string      `json:"status" enum:"invited,active,leaving,left" doc:"Invited people have not signed in yet. Whoever is leaving has a last day, and can do everything until then."`
 	LastDay       string      `json:"lastDay,omitempty" format:"date" doc:"When it is over, the person is deactivated. Missing if they stay."`
 	Administrator bool        `json:"administrator" doc:"Whether the person may manage the portal"`
+	Auditor       bool        `json:"auditor" doc:"Whether the person may read the log and the reports"`
 	Invitation    *Invitation `json:"invitation,omitempty" doc:"The last one that was sent, as long as the person is invited. Missing if it could not be sent."`
 }
 
@@ -113,6 +114,11 @@ type AdministratorChange struct {
 	Administrator bool `json:"administrator"`
 }
 
+// AuditorChange is exported for the same reason.
+type AuditorChange struct {
+	Auditor bool `json:"auditor"`
+}
+
 // ActiveChange is exported for the same reason.
 type ActiveChange struct {
 	Active bool `json:"active"`
@@ -142,6 +148,10 @@ type (
 	administratorChange struct {
 		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
 		Body AdministratorChange
+	}
+	auditorChange struct {
+		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
+		Body AuditorChange
 	}
 	activeChange struct {
 		ID   string `path:"id" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"`
@@ -178,6 +188,13 @@ func (s *server) registerPeople() {
 		errors: []int{http.StatusNotFound, http.StatusConflict},
 	}, func(ctx context.Context, input *administratorChange) (*personOutput, error) {
 		return s.people.setAdministrator(ctx, input.ID, input.Body.Administrator, currentSession(ctx).personID)
+	})
+	register(s, operation{
+		id: "set-auditor", method: http.MethodPut, path: "/people/{id}/auditor",
+		summary: "Let somebody read the log and the reports, or end that. Nobody ends their own role.", permission: permissionAdministrator,
+		errors: []int{http.StatusNotFound, http.StatusConflict},
+	}, func(ctx context.Context, input *auditorChange) (*personOutput, error) {
+		return s.people.setAuditor(ctx, input.ID, input.Body.Auditor, currentSession(ctx).personID)
 	})
 	register(s, operation{
 		id: "set-active", method: http.MethodPut, path: "/people/{id}/active",
@@ -359,6 +376,13 @@ func (p *People) setAdministrator(ctx context.Context, id string, wanted bool, a
 	return p.get(ctx, id)
 }
 
+func (p *People) setAuditor(ctx context.Context, id string, wanted bool, actorID string) (*personOutput, error) {
+	if err := p.store.SetAuditor(ctx, id, wanted, actorID, p.now()); err != nil {
+		return nil, storeProblem(err)
+	}
+	return p.get(ctx, id)
+}
+
 func (p *People) setActive(ctx context.Context, id string, wanted bool, actorID string) (*personOutput, error) {
 	if err := p.store.SetActive(ctx, id, wanted, actorID, p.now()); err != nil {
 		return nil, storeProblem(err)
@@ -517,7 +541,7 @@ func invalid(locations ...string) error {
 
 func describe(person store.PersonEntry) Person {
 	described := Person{
-		ID: person.ID, DisplayName: person.DisplayName, Username: person.Username, Status: person.Status, Administrator: person.Administrator,
+		ID: person.ID, DisplayName: person.DisplayName, Username: person.Username, Status: person.Status, Administrator: person.Administrator, Auditor: person.Auditor,
 	}
 	if person.LastDay != nil {
 		described.LastDay = person.LastDay.Format(time.DateOnly)

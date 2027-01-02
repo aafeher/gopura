@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Applications without OpenID Connect. After an approval, and when access ends, their owner gets a task to do by hand, and says when it is done.
 - A report for auditors: who had access on any past day, who approved it, and when it was last confirmed. It can be saved as CSV and, with the print dialog of the browser, as PDF.
 - Administrators can mark a role as critical. Whoever approves a request for it has to have signed in within the last 5 minutes, and can do so again on the way. Choosing a deputy needs the same.
+- Administrators can make somebody an auditor, who reads the log and the report and manages nothing.
 
 ### Changed
 

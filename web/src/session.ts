@@ -18,6 +18,7 @@ type Session =
       personId: string;
       displayName: string;
       administrator: boolean;
+      auditor: boolean;
     }
   | { state: "ended" }
   | { state: "failed"; reason: string };
@@ -47,9 +48,14 @@ api.use({
   },
 });
 
-/** Whether the person may manage the portal. The API decides, this is only for what the interface offers. */
-export const isAdministrator = (): boolean =>
-  current.value.state === "open" && current.value.administrator;
+/** Who a page is for, if not for everybody. Administrators may open what auditors may. */
+export type Only = "administrator" | "auditor";
+
+/** Whether the person may open such a page. The API decides, this is only for what the interface offers. */
+export const mayOpen = (only: Only | undefined): boolean =>
+  !only ||
+  (current.value.state === "open" &&
+    (current.value.administrator || current.value[only]));
 
 const signInPage = () =>
   `/api/v1/sign-in?${new URLSearchParams({ language: language() })}`;
@@ -103,6 +109,7 @@ function open(found: components["schemas"]["CurrentSession"]): void {
     personId: found.personId,
     displayName: found.displayName,
     administrator: found.administrator,
+    auditor: found.auditor,
   };
   answered.value = {
     ...(found.language && { language: found.language }),

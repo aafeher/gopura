@@ -14,6 +14,7 @@ import (
 
 const (
 	administrator = "administrator"
+	auditor       = "auditor"
 )
 
 var (
@@ -73,6 +74,16 @@ func (s *Store) AddFirstAdministrator(ctx context.Context, person Person, now ti
 // logged. Nobody ends their own role, so there always is an administrator. The errors are ErrNoPerson, ErrNotActive,
 // ErrOwnRole, ErrLastAdministrator and ErrNotAdministrator.
 func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
+	return s.setPortalRole(ctx, id, administrator, wanted, actorID, now)
+}
+
+// SetAuditor does the same with the role of an auditor, who reads the log and the reports and changes nothing. The errors
+// are the same, without ErrLastAdministrator.
+func (s *Store) SetAuditor(ctx context.Context, id string, wanted bool, actorID string, now time.Time) error {
+	return s.setPortalRole(ctx, id, auditor, wanted, actorID, now)
+}
+
+func (s *Store) setPortalRole(ctx context.Context, id, role string, wanted bool, actorID string, now time.Time) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
 		if err := lockAdministrators(ctx, queries, actorID); err != nil {
@@ -82,36 +93,37 @@ func (s *Store) SetAdministrator(ctx context.Context, id string, wanted bool, ac
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoPerson
 		}
-		if err != nil || person.Administrator == wanted {
+		if err != nil || map[string]bool{administrator: person.Administrator, auditor: person.Auditor}[role] == wanted {
 			return err
 		}
-		role := map[string]any{"role": administrator}
 		if wanted {
 			if person.Status != StatusActive {
 				return ErrNotActive
 			}
-			if err := queries.AddPortalRole(ctx, generated.AddPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
+			if err := queries.AddPortalRole(ctx, generated.AddPortalRoleParams{PersonID: id, Role: role, Now: now}); err != nil {
 				return err
 			}
 			return addEvent(ctx, queries, event{
-				at: now, actorID: &actorID, action: "portal_role.granted", objectType: "person", objectID: id, after: role,
+				at: now, actorID: &actorID, action: "portal_role.granted", objectType: "person", objectID: id, after: map[string]any{"role": role},
 			})
 		}
 		if id == actorID {
 			return ErrOwnRole
 		}
-		if _, err := queries.EndPortalRole(ctx, generated.EndPortalRoleParams{PersonID: id, Role: administrator, Now: now}); err != nil {
+		if _, err := queries.EndPortalRole(ctx, generated.EndPortalRoleParams{PersonID: id, Role: role, Now: now}); err != nil {
 			return err
 		}
-		if err := someAdministratorStays(ctx, queries); err != nil {
-			return err
+		if role == administrator {
+			if err := someAdministratorStays(ctx, queries); err != nil {
+				return err
+			}
 		}
 		return addEvent(ctx, queries, event{
-			at: now, actorID: &actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: role,
+			at: now, actorID: &actorID, action: "portal_role.ended", objectType: "person", objectID: id, before: map[string]any{"role": role},
 		})
 	})
 	if err != nil {
-		return fmt.Errorf("change who is an administrator: %w", err)
+		return fmt.Errorf("change who has the role %s: %w", role, err)
 	}
 	return nil
 }

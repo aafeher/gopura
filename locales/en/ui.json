@@ -446,7 +446,7 @@
     "title": "Main navigation"
   },
   "notAllowed": {
-    "description": "Only administrators can open it. If you need it, ask one of them.",
+    "description": "It needs a role that you do not have. If you need it, ask an administrator.",
     "home": "Go to the home page",
     "title": "This page is not for you"
   },
@@ -458,11 +458,11 @@
   "people": {
     "access": {
       "end": "Deactivate",
-      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. Every access ends for good, and so do an invitation and the administrator role. An application that is already open can keep working for a short time.",
+      "endDescription": "They are signed out everywhere, starting now, and can no longer sign in. Every access ends for good, and so do an invitation and their roles in the portal. An application that is already open can keep working for a short time.",
       "endTitle": "Deactivate {name}?",
       "ends": "The last day of this person is {day}. Then they are deactivated, and every access ends.",
       "give": "Reactivate",
-      "giveDescription": "They can sign in again. Their access and the administrator role do not come back by themselves. Whoever had only an invitation needs a new one.",
+      "giveDescription": "They can sign in again. Their access and their roles in the portal do not come back by themselves. Whoever had only an invitation needs a new one.",
       "giveTitle": "Reactivate {name}?",
       "has": "If this person leaves, enter their last day, or deactivate them at once.",
       "hasNot": "This person can no longer sign in. If the service for signing in is down, the applications follow as soon as it is back.",
@@ -470,6 +470,18 @@
       "title": "Access"
     },
     "administrator": "Administrator",
+    "auditor": "Auditor",
+    "auditorRole": {
+      "end": "End auditor role",
+      "endDescription": "They can no longer read the log and the access report, starting now. Their own access stays as it is.",
+      "endTitle": "End the auditor role of {name}?",
+      "give": "Make auditor",
+      "giveDescription": "They can read the whole log and the access report from now on, with the names of everybody. They cannot manage anything.",
+      "giveTitle": "Make {name} an auditor?",
+      "has": "This person can read the log and the access report, but cannot manage anything.",
+      "hasNot": "Auditors can read the log and the access report, but cannot manage anything.",
+      "title": "Auditor role"
+    },
     "choose": "Choose somebody from the list to see the details.",
     "edit": {
       "action": "Edit",
@@ -525,6 +537,7 @@
     "role": {
       "end": "End administrator role",
       "endDescription": "They can no longer manage people, starting now. Their own access stays as it is.",
+      "endDescriptionAuditor": "They can no longer manage people, starting now. They stay an auditor, and can still read the log and the access report. Their own access stays as it is.",
       "endTitle": "End the administrator role of {name}?",
       "give": "Make administrator",
       "giveDescription": "They can invite and change people from now on, and make others administrators. They can also end your role.",
@@ -548,7 +561,6 @@
   "report": {
     "allApplications": "All applications",
     "approvedBy": "Approved by",
-    "auditor": "Auditor",
     "column": {
       "application": "Application",
       "approvals": "Approved by",

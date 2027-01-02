@@ -46,7 +46,8 @@ Gopura decides who gets into other systems. Its own compromise is the worst case
 - Checks happen on the server, in the domain code, for the specific object. The interface only hides what would be refused anyway.
 - Missing permission to see an object answers 404, not 403.
 - Portal roles: everyone, approver (through an approval step), deputy of an approver (for the days that the approver has chosen), application owner, auditor (read only), administrator. Nobody approves in the place of an approver without a log entry that says so.
-- An administrator can make others administrators, but only people who have signed in, and can end the role of others. Nobody ends their own. The portal reads the role from the database with every request, so the end takes effect at once.
+- An administrator can make others administrators or auditors, but only people who have signed in, and can end the role of others. Nobody ends their own. The portal reads the role from the database with every request, so the end takes effect at once.
+- An auditor reads the log and the report, which name everybody, and nothing else of the administration. Every operation that auditors may call only reads. Besides that, an auditor is an ordinary person, who can request access and can be chosen to decide.
 - The service account may manage only the `gopura` realm, with the smallest set of rights that works.
 
 ## Cryptography
@@ -116,7 +117,7 @@ Trusted Types cannot be enforced yet, because the interface library does not sup
 
 ## The audit log
 
-- **Only administrators read it in the portal** so far. It holds IDs, and the portal adds the names when it shows an entry.
+- **Only administrators and auditors read it in the portal.** It holds IDs, and the portal adds the names when it shows an entry.
 - **Every entry is part of a [chain](data-model.md#control).** If somebody changes, removes or adds one in the database, the later links are wrong.
 - **The portal signs the chain** with a key that is not in the database. Once an hour it checks the whole log, and signs its end if something is new. If something is wrong, it signs nothing more, and its own log says so once an hour.
 - **Who owns the database can still make a new chain,** remove the signatures, and wait until the portal signs the new one. Nothing inside of the database can prevent that. The lines about the signatures in the log of the portal can prove it, if they are [kept on another server](operations.md#check-the-log).

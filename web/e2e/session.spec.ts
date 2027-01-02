@@ -26,6 +26,7 @@ test("signs in, keeps the session out of reach of scripts, and signs out everywh
       personId: expect.any(String),
       displayName: "Béla Kiss",
       administrator: false,
+      auditor: false,
     },
   });
   expect(await page.evaluate(() => document.cookie)).toBe("");

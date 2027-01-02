@@ -368,6 +368,50 @@ func TestAChangeIsCompleteOrNothing(t *testing.T) {
 	}
 }
 
+func TestOnlyAnAdministratorMakesAuditors(t *testing.T) {
+	db := migrated(t)
+	s := opened(t, db)
+	ids := inOrder(t, s, "ann", "bob")
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'auditor')", ids[1])
+	for _, id := range ids {
+		if err := s.SetAuditor(t.Context(), id, true, ids[1], begin); !errors.Is(err, ErrNotAdministrator) {
+			t.Errorf("an auditor made an auditor: %v", err)
+		}
+	}
+	change(t, db, "insert into portal_role (person_id, role) values ($1, 'administrator')", ids[0])
+	change(t, db, "delete from portal_role where role = 'auditor'")
+	// A second time changes nothing.
+	for _, wanted := range []bool{true, true, false, false} {
+		if err := s.SetAuditor(t.Context(), ids[1], wanted, ids[0], begin); err != nil {
+			t.Fatal(err)
+		}
+		if person, err := s.Person(t.Context(), ids[1]); err != nil || person.Auditor != wanted || person.Administrator {
+			t.Errorf("person = %+v, %v", person, err)
+		}
+	}
+	const entries = "select concat_ws(' ', action, before->>'role', after->>'role', object_id) from audit_event where action like 'portal_role.%' order by sequence"
+	if got := list(t, db, entries); strings.Count(got, "portal_role.granted auditor "+ids[1]) != 1 || strings.Count(got, "portal_role.ended auditor "+ids[1]) != 1 {
+		t.Errorf("log = %s", got)
+	}
+	day := begin.AddDate(0, 0, -1)
+	// Whoever leaves loses it, and does not get it back. That is in the log, also if the last day is over.
+	if err := errors.Join(s.SetAuditor(t.Context(), ids[1], true, ids[0], begin), s.SetActive(t.Context(), ids[1], false, ids[0], begin), s.SetActive(t.Context(), ids[1], true, ids[0], begin)); err != nil {
+		t.Fatal(err)
+	}
+	if person, err := s.Person(t.Context(), ids[1]); err != nil || person.Auditor {
+		t.Errorf("after the return: %+v, %v", person, err)
+	}
+	if err := errors.Join(s.SetAuditor(t.Context(), ids[1], true, ids[0], begin), s.SetLastDay(t.Context(), ids[1], &day, ids[0], begin), s.Leave(t.Context(), today, begin)); err != nil {
+		t.Fatal(err)
+	}
+	if person, err := s.Person(t.Context(), ids[1]); err != nil || person.Auditor || person.Status != "left" {
+		t.Errorf("after the last day: %+v, %v", person, err)
+	}
+	if got := list(t, db, entries); strings.Count(got, "portal_role.ended auditor "+ids[1]) != 3 {
+		t.Errorf("log = %s", got)
+	}
+}
+
 func TestAnAdministratorNeverEndsTheOwnRole(t *testing.T) {
 	db := migrated(t)
 	s := opened(t, db)

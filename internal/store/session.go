@@ -45,6 +45,7 @@ type Session struct {
 	PersonID        string
 	DisplayName     string
 	Administrator   bool
+	Auditor         bool
 	Locale, Theme   *string // Nil as long as the person has not chosen.
 	TokensEncrypted []byte
 	SignedInAt      time.Time

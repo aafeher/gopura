@@ -446,7 +446,7 @@
     "title": "Fő navigáció"
   },
   "notAllowed": {
-    "description": "Csak adminisztrátorok nyithatják meg. Ha szükséged van rá, fordulj egyikükhöz.",
+    "description": "Olyan szerep kell hozzá, amely neked nincs. Ha szükséged van rá, fordulj egy adminisztrátorhoz.",
     "home": "Ugrás a kezdőlapra",
     "title": "Ehhez az oldalhoz nincs jogosultságod"
   },
@@ -458,11 +458,11 @@
   "people": {
     "access": {
       "end": "Letiltás",
-      "endDescription": "Mostantól mindenhonnan kijelentkeztetjük, és nem tud újra bejelentkezni. Minden hozzáférése végleg megszűnik, ahogy a meghívója és az adminisztrátori szerepe is. Egy már megnyitott alkalmazás még rövid ideig működhet.",
+      "endDescription": "Mostantól mindenhonnan kijelentkeztetjük, és nem tud újra bejelentkezni. Minden hozzáférése végleg megszűnik, ahogy a meghívója és a portálon kapott szerepei is. Egy már megnyitott alkalmazás még rövid ideig működhet.",
       "endTitle": "Letiltod {name} hozzáférését?",
       "ends": "Ennek a felhasználónak {day} az utolsó napja. Utána letiltjuk, és minden hozzáférése megszűnik.",
       "give": "Újraengedélyezés",
-      "giveDescription": "Ismét be tud jelentkezni. A hozzáférései és az adminisztrátori szerepe maguktól nem járnak vissza. Akinek csak meghívója volt, annak újat kell küldeni.",
+      "giveDescription": "Ismét be tud jelentkezni. A hozzáférései és a portálon kapott szerepei maguktól nem járnak vissza. Akinek csak meghívója volt, annak újat kell küldeni.",
       "giveTitle": "Újra engedélyezed {name} hozzáférését?",
       "has": "Ha ez a felhasználó távozik, add meg az utolsó napját, vagy tiltsd le azonnal.",
       "hasNot": "Ez a felhasználó már nem tud bejelentkezni. Ha a bejelentkezésért felelős szolgáltatás éppen nem érhető el, az alkalmazásokra ez akkor lesz érvényes, amint újra működik.",
@@ -470,6 +470,18 @@
       "title": "Hozzáférés"
     },
     "administrator": "Adminisztrátor",
+    "auditor": "Auditor",
+    "auditorRole": {
+      "end": "Auditori szerep elvétele",
+      "endDescription": "Mostantól nem nézheti meg a naplót és a hozzáférési jelentést. A saját hozzáférései megmaradnak.",
+      "endTitle": "Elveszed {name} auditori szerepét?",
+      "give": "Legyen auditor",
+      "giveDescription": "Ezentúl megnézheti a teljes naplót és a hozzáférési jelentést, mindenki nevével együtt. Semmit sem kezelhet.",
+      "giveTitle": "{name} auditor legyen?",
+      "has": "Megnézheti a naplót és a hozzáférési jelentést, de semmit sem kezelhet.",
+      "hasNot": "Az auditorok megnézhetik a naplót és a hozzáférési jelentést, de semmit sem kezelhetnek.",
+      "title": "Auditori szerep"
+    },
     "choose": "Válassz valakit a listából, és itt látod az adatait.",
     "edit": {
       "action": "Szerkesztés",
@@ -525,6 +537,7 @@
     "role": {
       "end": "Adminisztrátori szerep elvétele",
       "endDescription": "Mostantól nem kezelheti a felhasználókat. A saját hozzáférései megmaradnak.",
+      "endDescriptionAuditor": "Mostantól nem kezelheti a felhasználókat. Auditor marad, így a naplót és a hozzáférési jelentést továbbra is megnézheti. A saját hozzáférései megmaradnak.",
       "endTitle": "Elveszed {name} adminisztrátori szerepét?",
       "give": "Legyen adminisztrátor",
       "giveDescription": "Ezentúl meghívhat másokat, módosíthatja az adataikat, és adminisztrátorrá teheti őket. A te szerepedet is elveheti.",
@@ -548,7 +561,6 @@
   "report": {
     "allApplications": "Minden alkalmazás",
     "approvedBy": "Jóváhagyta",
-    "auditor": "Auditor",
     "column": {
       "application": "Alkalmazás",
       "approvals": "Jóváhagyta",

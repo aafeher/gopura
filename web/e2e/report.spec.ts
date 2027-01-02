@@ -220,7 +220,7 @@ test("on paper there is only the report, in light colors", async ({ page }) => {
   await expect(only).toBeVisible();
 });
 
-test("the real portal answers, but only an administrator", async ({
+test("the real portal answers, but not everybody", async ({
   page,
   browser,
   problems,

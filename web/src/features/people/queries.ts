@@ -105,6 +105,20 @@ export function useSetAdministrator(id: string) {
   });
 }
 
+export function useSetAuditor(id: string) {
+  return useMutation({
+    mutation: (auditor: boolean) =>
+      contentOf(
+        api.PUT("/api/v1/people/{id}/auditor", {
+          params: { path: { id } },
+          body: { auditor },
+        }),
+      ),
+    onSuccess: useChanged(),
+    onError: useFailed(id),
+  });
+}
+
 export function useSetActive(id: string) {
   return useMutation({
     mutation: (active: boolean) =>
