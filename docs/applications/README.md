@@ -63,6 +63,7 @@ Take OIDC if the application offers both. Otherwise choose SAML when you add the
 - [GitLab](gitlab.md)
 - [Grafana](grafana.md)
 - [Jenkins](jenkins.md)
+- [Nextcloud](nextcloud.md)
 - [Your own web application](own.md)
 
 Yours is missing? [Ask for it](https://github.com/aafeher/gopura/issues/new?template=application.yml): the most wanted come first.

@@ -78,7 +78,7 @@ M2.7 and M2.2 come first: release 0.1.0 needs both, and an update needs a publis
 
 - [x] **M4.1 SAML** clients, with signed assertions.
 - [x] **M4.2 Templates.** The form for a new application fills in the usual roles, and who decides about them. A guide adds what is special about its application.
-- [ ] **M4.3 Guides** for widely used applications, in the order people ask for them, each tested against a real instance. See [applications](docs/applications/README.md).
+- [x] **M4.3 Guides** for widely used applications, in the order people ask for them, each tested against a real instance. See [applications](docs/applications/README.md).
 - [x] **M4.4 Own applications.** Short guide for in-house web applications, built on the example application.
 
 ## M5 Languages and accessibility
