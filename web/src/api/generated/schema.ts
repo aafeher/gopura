@@ -804,6 +804,8 @@ export interface components {
             };
             /** @description The name with which the application introduces itself. Required with saml, and only there. */
             entityId?: string;
+            /** @description Where the application hears that a session has ended (back-channel logout). Only with oidc. The sign-in engine calls it, so it is always HTTPS. Missing if the application has no such address. */
+            logoutUrl?: string;
             /** @description The default language is required */
             name: {
                 [key: string]: string;
@@ -856,6 +858,8 @@ export interface components {
             issuer: string;
             /** @description With oidc the application introduces itself with it, as its client ID */
             key: string;
+            /** @description Where the application hears that a session has ended (back-channel logout). Only with oidc. Missing if it has no such address. */
+            logoutUrl?: string;
             /** @description One text in several languages, by language tag */
             name: {
                 [key: string]: string;
@@ -1153,7 +1157,7 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "connection" | "critical" | "deputy" | "difference" | "entityId" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "connection" | "critical" | "deputy" | "difference" | "entityId" | "fields" | "firstDay" | "key" | "lastDay" | "logoutUrl" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */
@@ -1235,6 +1239,8 @@ export interface components {
             entityId?: string;
             /** @description It cannot be changed later */
             key: string;
+            /** @description Where the application hears that a session has ended (back-channel logout). Only with oidc. The sign-in engine calls it, so it is always HTTPS. Missing if the application has no such address. */
+            logoutUrl?: string;
             /** @description The default language is required */
             name: {
                 [key: string]: string;

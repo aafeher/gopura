@@ -107,6 +107,22 @@ const old =
     />
   </UFormField>
   <UFormField
+    v-if="settings.connection === 'oidc'"
+    name="logoutUrl"
+    :label="t('applications.form.logout')"
+    :help="t('applications.form.logoutHelp')"
+    :error="wrong.has('logoutUrl') && t('applications.form.logoutInvalid')"
+    class="rail:col-span-2"
+  >
+    <UInput
+      v-model="settings.logoutUrl"
+      type="url"
+      :placeholder="scheme"
+      class="w-full"
+      :ui="{ base: 'font-mono' }"
+    />
+  </UFormField>
+  <UFormField
     name="ownerId"
     :label="t('applications.owner')"
     :help="t('applications.form.ownerHelp')"

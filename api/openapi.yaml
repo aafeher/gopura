@@ -143,6 +143,10 @@ components:
           maxLength: 255
           pattern: ^[!-~]+$
           type: string
+        logoutUrl:
+          description: Where the application hears that a session has ended (back-channel logout). Only with oidc. The sign-in engine calls it, so it is always HTTPS. Missing if the application has no such address.
+          maxLength: 255
+          type: string
         name:
           additionalProperties:
             type: string
@@ -222,6 +226,9 @@ components:
           type: string
         key:
           description: With oidc the application introduces itself with it, as its client ID
+          type: string
+        logoutUrl:
+          description: Where the application hears that a session has ended (back-channel logout). Only with oidc. Missing if it has no such address.
           type: string
         name:
           additionalProperties:
@@ -836,6 +843,7 @@ components:
             - firstDay
             - key
             - lastDay
+            - logoutUrl
             - manager
             - maxDays
             - otherRole
@@ -1084,6 +1092,10 @@ components:
           maxLength: 50
           minLength: 2
           pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          type: string
+        logoutUrl:
+          description: Where the application hears that a session has ended (back-channel logout). Only with oidc. The sign-in engine calls it, so it is always HTTPS. Missing if the application has no such address.
+          maxLength: 255
           type: string
         name:
           additionalProperties:

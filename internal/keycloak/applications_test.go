@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -287,6 +288,7 @@ func TestSettingUpAnApplicationAgainCorrectsIt(t *testing.T) {
 	present["fullScopeAllowed"] = true
 	present["directAccessGrantsEnabled"] = true
 	present["redirectUris"] = []string{"*"}
+	present["attributes"].(object)["backchannel.logout.url"] = "https://other.test/"
 	present["attributes"].(object)["pkce.code.challenge.method"] = ""
 	do(t, a, http.MethodPut, path, present, nil)
 	mapper := present["protocolMappers"].([]any)[0].(object)
@@ -310,6 +312,9 @@ func TestSettingUpAnApplicationAgainCorrectsIt(t *testing.T) {
 	if corrected["fullScopeAllowed"] != false || corrected["directAccessGrantsEnabled"] != false || len(corrected["redirectUris"].([]any)) != 2 ||
 		corrected["attributes"].(object)["pkce.code.challenge.method"] != "S256" {
 		t.Errorf("client = %v", corrected)
+	}
+	if address := corrected["attributes"].(object)["backchannel.logout.url"]; address != nil && address != "" {
+		t.Errorf("messages about ended sessions go to %v", address)
 	}
 	if after := secret(); after != before {
 		t.Error("the application has another secret, so nobody can sign in there any more")
@@ -539,5 +544,47 @@ func TestWhoeverLosesARoleIsSignedOutEverywhere(t *testing.T) {
 	}
 	if _, claims := tokensAt(t, s, a, w); !slices.Equal(rolesIn(claims[0]), []string{kept.Key}) {
 		t.Errorf("the token has the roles %v, want only %s", rolesIn(claims[0]), kept.Key)
+	}
+}
+
+func TestAnApplicationHearsThatASessionHasEnded(t *testing.T) {
+	s, a, jane := withJane(t)
+	w, shop := wiki(), wiki()
+	shop.ID, shop.Key, shop.Roles = shopID, "shop", []Role{{ID: "shop-buyer", Key: "buyer"}}
+	w.LogoutURL, shop.LogoutURL = notifyURL+applicationEndedPath, notifyURL+hangingPath
+	lost := w.Roles[0]
+	join(t, a, jane, setUp(t, s, w)[lost.ID])
+	setUp(t, s, shop)
+	_, claims := tokensAt(t, s, a, w)
+	if err := s.LeaveRole(t.Context(), jane, w.Key, lost); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case message := <-applicationMessages:
+		said := part(t, message, 1)
+		if said["aud"] != w.Key || said["sub"] != jane || said["sid"] == nil || said["sid"] != claims[0]["sid"] {
+			t.Errorf("the application hears %v, want the session %v of %s", said, claims[0]["sid"], jane)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the application hears nothing")
+	}
+
+	// One that is silent, and one behind a firewall that says nothing, do not keep anybody signed in.
+	for _, address := range []string{notifyURL + hangingPath, "https://192.0.2.1/ended"} {
+		shop.LogoutURL = address
+		setUp(t, s, shop)
+		tokensAt(t, s, a, shop)
+		begin := time.Now()
+		if err := s.LeaveRole(t.Context(), jane, shop.Key, shop.Roles[0]); err != nil {
+			t.Errorf("%s does not answer: %v", address, err)
+		}
+		if took := time.Since(begin); took > 10*time.Second {
+			t.Errorf("%s: it took %v", address, took)
+		}
+		var sessions []object
+		do(t, a, http.MethodGet, users+"/"+jane+"/sessions", nil, &sessions)
+		if len(sessions) != 0 {
+			t.Errorf("%s: %d sessions are open", address, len(sessions))
+		}
 	}
 }

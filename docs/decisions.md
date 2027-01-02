@@ -199,3 +199,8 @@ The access report is a page, and the browser prints it into a PDF. A library on 
 
 SAML also knows a sign-in that the application has not asked for: a link of the sign-in engine sends an answer. The application cannot tell such an answer from one that somebody else has obtained, and a stranger can sign people in to an account that is not theirs.
 **Consequence:** an application that only accepts such answers cannot be connected, and becomes a manual task. People open every application at its own address. The questions of an application are not signed, because an answer goes only to the addresses that are registered. So a page elsewhere can also sign somebody out with a question in the name of an application. That is a nuisance, and gives nobody access. Every application has its own entity ID, which can be changed, and the key stays what it is.
+
+### D-41 A message about an ended session is an extra
+
+Some applications never ask again while a session is open, but understand back-channel logout. The engine can tell them, so an administrator can enter the address that the documentation of the application names. It is for OIDC only, until an application with SAML needs it.
+**Consequence:** the engine sends each message once, waits at most 2 seconds for a connection and 2 seconds for an answer, and does not say whether the message arrived. It sends none about a session that it has forgotten itself, which happens 30 minutes after the last use and after 10 hours. Whoever works only in one application for longer than that is out of its reach. So the message does not replace a short session, or an application that asks the engine again and again, and a guide never counts on it alone.
