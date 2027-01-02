@@ -5,19 +5,14 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 
-import type { Browser, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import type { components } from "../src/api/generated/schema";
-import { administer } from "./engine";
-import { administratorSession, fillIn, person } from "./people";
+import { change, request, visitor } from "./access";
+import { administratorSession, person } from "./people";
 import { expect, test } from "./test";
 
 // The five ports before it belong to scripts/serve-for-e2e.sh.
 const address = `http://localhost:${String(Number(process.env["E2E_PORT"] ?? "28481") + 5)}`;
-
-const portal = `http://localhost:${process.env["E2E_PORT"] ?? "28481"}`;
-
-type Schemas = components["schemas"];
 
 /** How long the application believes the roles that it has seen. */
 const session = 8_000;
@@ -74,61 +69,6 @@ async function add(page: Page, key: string, url: string, role: string) {
   };
 }
 
-/** Puts somebody into the group of a role, or takes them out, around the portal. */
-async function change(method: "PUT" | "DELETE", user: string, role: string) {
-  const groups = (await administer(
-    "GET",
-    `/groups?exact=true&search=${encodeURIComponent(role)}`,
-  )) as { id: string }[];
-  expect(groups).toHaveLength(1);
-  await administer(method, `/users/${user}/groups/${groups[0]?.id ?? ""}`);
-}
-
-/** Asks in the portal for the role with this name, lets the administrator approve it, and waits until it counts. */
-async function request(
-  { request: asks }: Page,
-  { request: decides }: Page,
-  application: string,
-) {
-  // Whoever is signed in at the engine is signed in here without a password.
-  await asks.get("/api/v1/sign-in");
-  const catalog = (await (
-    await asks.get("/api/v1/requestable-roles")
-  ).json()) as Schemas["Catalog"];
-  const headers = { Origin: new URL(portal).origin };
-  const asked = await asks.post("/api/v1/access-requests", {
-    headers,
-    data: {
-      roleId: catalog.applications.find(({ key }) => key === application)
-        ?.roles[0]?.id,
-      reason: "To look things up",
-      lastDay: catalog.today,
-    },
-  });
-  expect(asked.status()).toBe(201);
-  const { id } = (await asked.json()) as Schemas["AccessRequest"];
-  const decided = await decides.post(`/api/v1/access-requests/${id}/decision`, {
-    headers,
-    data: { step: 1, result: "approve" },
-  });
-  expect(decided.ok()).toBe(true);
-  await expect
-    .poll(async () => (await asks.get("/api/v1/assignments")).text())
-    .toContain('"status":"active"');
-}
-
-/** Opens the application in a browser where nobody is signed in. */
-async function visitor(browser: Browser, username: string) {
-  const page = await (
-    await browser.newContext({ storageState: { cookies: [], origins: [] } })
-  ).newPage();
-  const problems: string[] = [];
-  page.on("console", (message) => problems.push(message.text()));
-  await page.goto(address);
-  await fillIn(page, username);
-  return { page, problems };
-}
-
 test("an application lets in only who has a role there, and notices when it is gone", async ({
   page,
   browser,
@@ -160,7 +100,11 @@ test("an application lets in only who has a role there, and notices when it is g
   // A role in another application is none here.
   const bela = await person();
   await change("PUT", bela.id, `${shop}:boss`);
-  const { page: visit, problems } = await visitor(browser, bela.username);
+  const { page: visit, problems } = await visitor(
+    browser,
+    address,
+    bela.username,
+  );
   const refused = visit.getByRole("heading", { name: "You have no access" });
   const welcome = visit.getByRole("heading", { name: "Your roles here" });
   await expect(refused).toBeVisible();
