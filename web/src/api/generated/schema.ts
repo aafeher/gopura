@@ -1128,7 +1128,7 @@ export interface components {
             /** @description Missing if nothing was noted about before, and empty if there was no value. People appear by their name, and a role by its key after the one of its application. */
             before?: string[];
             /** @enum {string} */
-            field: "approver" | "approverKind" | "connection" | "critical" | "deputy" | "difference" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
+            field: "approver" | "approverKind" | "connection" | "critical" | "deputy" | "difference" | "entityId" | "fields" | "firstDay" | "key" | "lastDay" | "manager" | "maxDays" | "otherRole" | "owner" | "pkce" | "portalRole" | "reason" | "redirectUris" | "requestable" | "reviewMonths" | "signatureAlgorithm" | "status" | "step" | "url";
         };
         LogEntry: {
             /** @enum {string} */

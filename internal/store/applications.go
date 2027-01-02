@@ -24,7 +24,11 @@ var (
 	ErrKeyTaken = errors.New("another one has this key")
 	// ErrApplicationChanged means that somebody else changed the application in the meantime.
 	ErrApplicationChanged = errors.New("the application has changed in the meantime")
-	// ErrRedirects means that an application without OIDC has an address to return to, or that another one has none.
+	// ErrEntityIDTaken means that another application introduces itself with this name.
+	ErrEntityIDTaken = errors.New("another one has this entity ID")
+	// ErrEntityID means that an application with SAML has no entity ID, or that another one has one.
+	ErrEntityID = errors.New("the entity ID does not fit the connection")
+	// ErrRedirects means that a manual application has an address to return to, or that another one has none.
 	ErrRedirects = errors.New("the addresses to return to do not fit the connection")
 	// ErrNoOwner means that nobody has the ID of the owner, or that they have left.
 	ErrNoOwner = errors.New("no such owner")
@@ -46,8 +50,12 @@ type ApplicationSettings struct {
 	Name, Description Texts
 	URL               string
 	// OwnerID is nil if the application has none.
-	OwnerID            *string
-	RedirectURIs       []string
+	OwnerID *string
+	// EntityID is the name with which the application introduces itself. It is there only for ConnectionSAML.
+	EntityID string
+	// RedirectURIs are where people come back to. With SAML the first one counts if the application does not say where.
+	RedirectURIs []string
+	// PKCE and SignatureAlgorithm count only for ConnectionOIDC.
 	PKCE               bool
 	SignatureAlgorithm string
 	// ReviewMonths is the time from one review of the access to the next. It is nil if there is none. A change counts from
@@ -97,7 +105,7 @@ type ApplicationEntry struct {
 	Name    Texts
 	URL     string
 	Status  string
-	// Connection is ConnectionOIDC or ConnectionManual.
+	// Connection is ConnectionOIDC, ConnectionSAML or ConnectionManual.
 	Connection string
 	// Ready says whether the sign-in engine has this version of the application. One that it never hears of is always ready.
 	Ready bool
@@ -108,7 +116,9 @@ type ApplicationDetail struct {
 	ApplicationEntry
 	Description Texts
 	// Owner is nil if the application has none.
-	Owner              *PersonName
+	Owner *PersonName
+	// EntityID is empty except for ConnectionSAML.
+	EntityID           string
 	RedirectURIs       []string
 	PKCE               bool
 	SignatureAlgorithm string
@@ -172,7 +182,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 		ApplicationEntry: ApplicationEntry{
 			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Connection: row.Connection, Ready: row.Ready,
 		},
-		Description: row.Description, RedirectURIs: row.RedirectUris, PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
+		Description: row.Description, EntityID: text(row.EntityID), RedirectURIs: row.RedirectUris, PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
 		ReviewMonths: row.ReviewMonths, NextReview: row.NextReviewOn, OpenReview: row.ReviewID, ReviewUntil: row.ReviewDueOn,
 		Roles: make([]Role, len(roles)), Version: row.UpdatedAt,
 	}
@@ -196,12 +206,12 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 }
 
 // AddApplication saves an application with its roles, and returns the ID. A job then sets it up in the sign-in engine. The
-// errors are ErrKeyTaken, ErrNoOwner, ErrRedirects and NoApproverError.
+// errors are ErrKeyTaken, ErrEntityIDTaken, ErrNoOwner, ErrEntityID, ErrRedirects and NoApproverError.
 func (s *Store) AddApplication(ctx context.Context, application NewApplication, actorID string, now time.Time) (string, error) {
 	id := ""
 	application.Connection = cmp.Or(application.Connection, ConnectionOIDC)
-	if (application.Connection == ConnectionManual) != (len(application.RedirectURIs) == 0) {
-		return "", ErrRedirects
+	if err := checkConnection(application.Connection, application.ApplicationSettings); err != nil {
+		return "", err
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
@@ -211,7 +221,7 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}
 		if id, err = queries.AddApplication(ctx, generated.AddApplicationParams{
 			Key: application.Key, Name: application.Name, Description: orEmpty(application.Description), Url: application.URL,
-			OwnerID: application.OwnerID, Connection: application.Connection, RedirectUris: append([]string{}, application.RedirectURIs...), Pkce: application.PKCE,
+			OwnerID: application.OwnerID, Connection: application.Connection, EntityID: orNil(application.EntityID), RedirectUris: append([]string{}, application.RedirectURIs...), Pkce: application.PKCE,
 			SignatureAlgorithm: application.SignatureAlgorithm, Now: now,
 		}); err != nil {
 			return err
@@ -223,10 +233,13 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 				"review_months": application.ReviewMonths,
 			},
 		}
-		if application.Connection != ConnectionManual {
+		switch application.Connection {
+		case ConnectionOIDC:
 			maps.Copy(entry.after, map[string]any{
 				"redirect_uris": application.RedirectURIs, "pkce": application.PKCE, "signature_algorithm": application.SignatureAlgorithm,
 			})
+		case ConnectionSAML:
+			maps.Copy(entry.after, map[string]any{"entity_id": application.EntityID, "redirect_uris": application.RedirectURIs})
 		}
 		if err := addEvent(ctx, queries, entry); err != nil {
 			return err
@@ -245,13 +258,43 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}
 		return s.setUp(ctx, tx, id, application.Connection)
 	})
-	if violates(err, "application_key_key") {
+	if nameTaken := violates(err, clientName); nameTaken && application.Connection == ConnectionSAML {
+		return "", ErrEntityIDTaken
+	} else if nameTaken || violates(err, "application_key_key") {
 		return "", ErrKeyTaken
 	}
 	if err != nil {
 		return "", fmt.Errorf("add an application: %w", err)
 	}
 	return id, nil
+}
+
+// clientName is the index that gives every application another name in the sign-in engine.
+const clientName = "application_client_name"
+
+func checkConnection(connection string, settings ApplicationSettings) error {
+	if (connection == ConnectionSAML) != (settings.EntityID != "") {
+		return ErrEntityID
+	}
+	if (connection == ConnectionManual) != (len(settings.RedirectURIs) == 0) {
+		return ErrRedirects
+	}
+	return nil
+}
+
+// orNil returns nil for an empty text, and text an empty one for nil.
+func orNil(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 // NoApproverError is ErrNoApprover, and says which step of which role it is, as places in the lists.
@@ -377,7 +420,7 @@ func (s *Store) setUp(ctx context.Context, tx pgx.Tx, id, connection string) err
 
 // EditApplication changes the settings of an application. Version is the one that whoever makes the change has seen. An
 // owner who has left may stay, but cannot be chosen. The errors are ErrNoApplication, ErrApplicationChanged,
-// ErrRedirects and ErrNoOwner.
+// ErrEntityID, ErrEntityIDTaken, ErrRedirects and ErrNoOwner.
 func (s *Store) EditApplication(
 	ctx context.Context, id string, version time.Time, wanted ApplicationSettings, actorID string, now time.Time,
 ) error {
@@ -386,8 +429,8 @@ func (s *Store) EditApplication(
 		if !seen.UpdatedAt.Equal(version) {
 			return false, ErrApplicationChanged
 		}
-		if (seen.Connection == ConnectionManual) != (len(wanted.RedirectURIs) == 0) {
-			return false, ErrRedirects
+		if err := checkConnection(seen.Connection, wanted); err != nil {
+			return false, err
 		}
 		// The log holds no texts that people write, only that they are new.
 		texts := changedTexts(seen.Name, wanted.Name, seen.Description, wanted.Description)
@@ -395,6 +438,7 @@ func (s *Store) EditApplication(
 		newOwner := !equal(seen.OwnerID, wanted.OwnerID)
 		note(seen.Url != wanted.URL, "url", seen.Url, wanted.URL)
 		note(newOwner, "owner_id", seen.OwnerID, wanted.OwnerID)
+		note(text(seen.EntityID) != wanted.EntityID, "entity_id", seen.EntityID, wanted.EntityID)
 		note(!slices.Equal(seen.RedirectUris, wanted.RedirectURIs), "redirect_uris", seen.RedirectUris, wanted.RedirectURIs)
 		note(seen.Pkce != wanted.PKCE, "pkce", seen.Pkce, wanted.PKCE)
 		note(seen.SignatureAlgorithm != wanted.SignatureAlgorithm, "signature_algorithm", seen.SignatureAlgorithm, wanted.SignatureAlgorithm)
@@ -422,10 +466,14 @@ func (s *Store) EditApplication(
 				}
 			}
 		}
-		if err := queries.EditApplication(ctx, generated.EditApplicationParams{
-			ID: id, Name: wanted.Name, Description: wanted.Description, Url: wanted.URL, OwnerID: wanted.OwnerID,
+		err := queries.EditApplication(ctx, generated.EditApplicationParams{
+			ID: id, Name: wanted.Name, Description: wanted.Description, Url: wanted.URL, OwnerID: wanted.OwnerID, EntityID: orNil(wanted.EntityID),
 			RedirectUris: append([]string{}, wanted.RedirectURIs...), Pkce: wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm, Now: now,
-		}); err != nil {
+		})
+		if violates(err, clientName) {
+			return false, ErrEntityIDTaken
+		}
+		if err != nil {
 			return false, err
 		}
 		return true, addEvent(ctx, queries, event{
@@ -564,7 +612,7 @@ func (s *Store) EditRole(
 // error is ErrNoApplication.
 func (s *Store) NoteClientSecret(ctx context.Context, id string, renew bool, actorID string, now time.Time) error {
 	return s.changeApplication(ctx, id, func(_ pgx.Tx, queries *generated.Queries, seen generated.LockApplicationRow) (bool, error) {
-		if seen.Connection == ConnectionManual {
+		if seen.Connection != ConnectionOIDC {
 			return false, ErrNoApplication // It has none.
 		}
 		action := "application.secret_shown"

@@ -1,9 +1,9 @@
 -- name: AddApplication :one
 insert into application (
-  key, name, description, url, owner_id, connection, redirect_uris, pkce, signature_algorithm, created_at, updated_at
+  key, name, description, url, owner_id, connection, entity_id, redirect_uris, pkce, signature_algorithm, created_at, updated_at
 )
 values (
-  @key, @name, @description, @url, sqlc.narg(owner_id), @connection, @redirect_uris, @pkce, @signature_algorithm, @now, @now
+  @key, @name, @description, @url, sqlc.narg(owner_id), @connection, sqlc.narg(entity_id), @redirect_uris, @pkce, @signature_algorithm, @now, @now
 )
 returning id;
 
@@ -35,7 +35,7 @@ from application
 order by key;
 
 -- name: ApplicationByID :one
-select a.id, a.key, a.name, a.description, a.url, a.connection, a.status, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
+select a.id, a.key, a.name, a.description, a.url, a.connection, a.status, a.entity_id, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
   (a.connection = 'manual' or coalesce(a.keycloak_version = a.updated_at, false))::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
   a.review_months, a.next_review_on, v.id as review_id, v.due_on as review_due_on
 from application a left join person p on p.id = a.owner_id left join review v on v.application_id = a.id and v.closed_at is null
@@ -50,13 +50,13 @@ order by r.id;
 
 -- name: LockApplication :one
 -- Its roles too: whoever changes one locks the application first.
-select name, description, url, owner_id, connection, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
+select name, description, url, owner_id, connection, entity_id, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
 from application where id = @id
 for update;
 
 -- name: EditApplication :exec
 update application set name = @name, description = @description, url = @url, owner_id = sqlc.narg(owner_id),
-  redirect_uris = @redirect_uris, pkce = @pkce, signature_algorithm = @signature_algorithm,
+  entity_id = sqlc.narg(entity_id), redirect_uris = @redirect_uris, pkce = @pkce, signature_algorithm = @signature_algorithm,
   updated_at = greatest(@now, updated_at + interval '1 microsecond')
 where id = @id;
 

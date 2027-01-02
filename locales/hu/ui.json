@@ -135,6 +135,7 @@
       "addressInvalid": "Teljes címet adj meg, amely így kezdődik: https://. Ne legyen benne # vagy ékezetes betű, és legfeljebb 255 karakter legyen. Az s csak localhost esetén hagyható el.",
       "description": "Leírás ({language})",
       "descriptionMissing": "Ezen a nyelven is add meg a leírást. Ez jelenik meg ott, ahol más nyelvű nincs.",
+      "entityId": "Entitásazonosító (Entity ID)",
       "es256": "ES256, minden alkalmazáshoz, amely ismeri",
       "key": "Kulcs",
       "name": "Név ({language})",

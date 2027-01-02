@@ -124,6 +124,7 @@ func startEngine() (string, error) {
 	ctx := context.Background()
 	container, err := testcontainers.Run(ctx, image,
 		testcontainers.WithEnv(map[string]string{
+			"KC_PROXY_HEADERS":            "xforwarded",
 			"KC_BOOTSTRAP_ADMIN_USERNAME": testAdmin,
 			"KC_BOOTSTRAP_ADMIN_PASSWORD": testAdminPassword,
 			// Another name than the address that the portal uses, as in an installation.

@@ -503,11 +503,11 @@ func (s *Service) correctPortal(ctx context.Context, own *session) error {
 	if err := own.call(ctx, http.MethodGet, clients+"/"+id, nil, &present); err != nil {
 		return err
 	}
-	return s.correctClient(ctx, own, present, wanted, attributes)
+	return s.correctClient(ctx, own, present, wanted, attributes, signInScopes)
 }
 
 // correctClient compares an application with what it must be, and changes what is different.
-func (s *Service) correctClient(ctx context.Context, own *session, present, wanted, attributes object) error {
+func (s *Service) correctClient(ctx context.Context, own *session, present, wanted, attributes object, scopes []string) error {
 	name, path := wanted["clientId"], fmt.Sprintf("%s/%s", clients, present["id"])
 	if redirects, ok := present["redirectUris"].([]any); ok {
 		// The engine keeps no order.
@@ -523,7 +523,7 @@ func (s *Service) correctClient(ctx context.Context, own *session, present, want
 		wanted["authenticationFlowBindingOverrides"] = flows
 		wrong = append(wrong, "authenticationFlowBindingOverrides")
 	}
-	if err := s.correctScopes(ctx, own, path, name); err != nil {
+	if err := s.correctScopes(ctx, own, path, name, scopes); err != nil {
 		return err
 	}
 	if len(wrong) == 0 {
@@ -537,9 +537,9 @@ func (s *Service) correctClient(ctx context.Context, own *session, present, want
 	return nil
 }
 
-// correctScopes leaves an application exactly its scopes.
-func (s *Service) correctScopes(ctx context.Context, own *session, client string, name any) error {
-	missing := slices.Clone(signInScopes)
+// correctScopes leaves an application exactly these scopes.
+func (s *Service) correctScopes(ctx context.Context, own *session, client string, name any, scopes []string) error {
+	missing := slices.Clone(scopes)
 	for _, kind := range []string{"default-client-scopes", "optional-client-scopes"} {
 		var present []object
 		if err := own.call(ctx, http.MethodGet, client+"/"+kind, nil, &present); err != nil {

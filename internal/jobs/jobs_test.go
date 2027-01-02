@@ -188,12 +188,18 @@ func opened(t *testing.T) (storetest.Database, *store.Store) {
 
 // Nothing is lost if the engine is down while somebody adds an application.
 func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
+	t.Run("with OIDC", func(t *testing.T) { setUpLater(t, store.ConnectionOIDC, "") })
+	t.Run("with SAML", func(t *testing.T) { setUpLater(t, store.ConnectionSAML, "https://wiki.test/metadata") })
+}
+
+func setUpLater(t *testing.T, connection, entityID string) {
+	t.Helper()
 	_, db := opened(t)
 	admin := signedIn(t, db, "admin")
 	texts := store.Texts{"en": "Wiki"}
 	id, err := db.AddApplication(t.Context(), store.NewApplication{
-		Key: "wiki", ApplicationSettings: store.ApplicationSettings{
-			Name: texts, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
+		Key: "wiki", Connection: connection, ApplicationSettings: store.ApplicationSettings{
+			Name: texts, EntityID: entityID, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		},
 		Roles: []store.NewRole{
 			{Key: "viewer", RoleSettings: store.RoleSettings{Name: texts, Steps: []store.Step{{Kind: access.ApproverManager}}}},
@@ -226,7 +232,7 @@ func TestAnApplicationIsSetUpWhenTheEngineIsBack(t *testing.T) {
 	cancel()
 	wait()
 	want := []keycloak.Application{{
-		ID: id, Key: "wiki", Enabled: true, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
+		ID: id, Key: "wiki", EntityID: entityID, Enabled: true, URL: "https://wiki.test/", RedirectURIs: []string{"https://wiki.test/callback"}, PKCE: true, SignatureAlgorithm: "ES256",
 		Roles: []keycloak.Role{{ID: before.Roles[0].ID, Key: "viewer"}, {ID: before.Roles[1].ID, Key: "editor"}},
 	}}
 	if !reflect.DeepEqual(engine.applications, want) {

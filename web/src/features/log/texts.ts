@@ -62,6 +62,7 @@ export function fieldText(field: Change["field"]): string {
     connection: t("applications.connection.title"),
     deputy: t("log.field.deputy"),
     difference: t("log.field.difference"),
+    entityId: t("applications.form.entityId"),
     fields: t("log.field.fields"),
     firstDay: t("settings.deputy.firstDay"),
     key: t("applications.form.key"),

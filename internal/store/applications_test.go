@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,13 @@ func wiki() NewApplication {
 			{Key: "editor", RoleSettings: RoleSettings{Name: Texts{"en": "Writer"}, MaxDays: new(int32(90)), Steps: []Step{{Kind: access.ApproverOwner}}}},
 		},
 	}
+}
+
+// samlWiki is another application, which introduces itself with a name of its own.
+func samlWiki() NewApplication {
+	a := wiki()
+	a.Key, a.Connection, a.EntityID = "archive", ConnectionSAML, "https://archive.test/metadata"
+	return a
 }
 
 // role is a role that is added, or what one becomes.
@@ -432,15 +440,21 @@ func TestApplicationsThatCannotBeAdded(t *testing.T) {
 		change func(*NewApplication)
 		want   error // Nil means that the database refuses it.
 	}{
-		"the same key":           {func(*NewApplication) {}, ErrKeyTaken},
-		"an owner who has left":  {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &other }, ErrNoOwner},
-		"an owner nobody knows":  {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &nobody }, ErrNoOwner},
-		"two roles with one key": {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "Viewer" }, nil},
-		"a role with a colon":    {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "a:b" }, nil},
-		"a key with a colon":     {func(a *NewApplication) { a.Key = "x:1" }, nil},
-		"no name":                {func(a *NewApplication) { a.Key, a.Name = "x1", Texts{} }, nil},
-		"no redirect address":    {func(a *NewApplication) { a.Key, a.RedirectURIs = "x1", []string{} }, nil},
-		"a weak signature":       {func(a *NewApplication) { a.Key, a.SignatureAlgorithm = "x1", "HS256" }, nil},
+		"the same key":            {func(*NewApplication) {}, ErrKeyTaken},
+		"an owner who has left":   {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &other }, ErrNoOwner},
+		"an owner nobody knows":   {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &nobody }, ErrNoOwner},
+		"two roles with one key":  {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "Viewer" }, nil},
+		"a role with a colon":     {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "a:b" }, nil},
+		"a key with a colon":      {func(a *NewApplication) { a.Key = "x:1" }, nil},
+		"no name":                 {func(a *NewApplication) { a.Key, a.Name = "x1", Texts{} }, nil},
+		"no redirect address":     {func(a *NewApplication) { a.Key, a.RedirectURIs = "x1", []string{} }, nil},
+		"SAML without a name":     {func(a *NewApplication) { a.Key, a.Connection = "x1", ConnectionSAML }, ErrEntityID},
+		"SAML without an address": {func(a *NewApplication) { *a = samlWiki(); a.RedirectURIs = nil }, ErrRedirects},
+		"a name without SAML":     {func(a *NewApplication) { a.Key, a.EntityID = "x1", "x1" }, ErrEntityID},
+		"a name with a space":     {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "a b" }, nil},
+		"a name too long":         {func(a *NewApplication) { *a = samlWiki(); a.EntityID = strings.Repeat("a", 256) }, nil},
+		"the name of another one": {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "wiki" }, ErrEntityIDTaken},
+		"a weak signature":        {func(a *NewApplication) { a.Key, a.SignatureAlgorithm = "x1", "HS256" }, nil},
 	} {
 		wanted := wiki()
 		test.change(&wanted)
@@ -486,5 +500,56 @@ func TestThePortalCannotChangeKeysOrDeleteApplications(t *testing.T) {
 		if _, err := storetest.Connect(t, db.App).Exec(t.Context(), statement); err == nil || !strings.Contains(err.Error(), "permission denied") {
 			t.Errorf("%s: %v, want it refused", statement, err)
 		}
+	}
+}
+
+func TestAnApplicationWithSAML(t *testing.T) {
+	db, s, admin, _, other := added(t)
+	id, err := s.AddApplication(t.Context(), samlWiki(), admin, begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := applicationOf(t, s, id)
+	if seen.Connection != ConnectionSAML || seen.EntityID != samlWiki().EntityID || seen.Ready || !slices.Equal(seen.RedirectURIs, samlWiki().RedirectURIs) {
+		t.Errorf("application = %+v", seen)
+	}
+	entry := list(t, db, "select after::text from audit_event where action = 'application.added' and object_id = '"+id+"'")
+	if !strings.Contains(entry, `"entity_id": "https://archive.test/metadata"`) || strings.Contains(entry, "pkce") || strings.Contains(entry, "signature") {
+		t.Errorf("log = %s", entry)
+	}
+	if jobs := list(t, db, jobsForApplications); jobs != "application "+id {
+		t.Errorf("jobs = %s", jobs)
+	}
+	if err := s.NoteClientSecret(t.Context(), id, false, admin, begin); !errors.Is(err, ErrNoApplication) {
+		t.Errorf("a client secret: %v, want none", err)
+	}
+
+	// The engine knows every application under one name.
+	late := wiki()
+	late.Key = "late"
+	edit := func(id string, change func(*ApplicationSettings)) error {
+		wanted := samlWiki().ApplicationSettings
+		change(&wanted)
+		return s.EditApplication(t.Context(), id, applicationOf(t, s, id).Version, wanted, admin, begin)
+	}
+	for name, test := range map[string]struct{ got, want error }{
+		"no name":                {edit(id, func(a *ApplicationSettings) { a.EntityID = "" }), ErrEntityID},
+		"no address":             {edit(id, func(a *ApplicationSettings) { a.RedirectURIs = nil }), ErrRedirects},
+		"a name for OIDC":        {edit(other, func(a *ApplicationSettings) { a.EntityID = "other" }), ErrEntityID},
+		"the key of another one": {edit(id, func(a *ApplicationSettings) { a.EntityID = "wiki" }), ErrEntityIDTaken},
+		"another name":           {edit(id, func(a *ApplicationSettings) { a.EntityID = "late" }), nil},
+	} {
+		if !errors.Is(test.got, test.want) {
+			t.Errorf("%s: %v, want %v", name, test.got, test.want)
+		}
+	}
+	if got := applicationOf(t, s, id).EntityID; got != "late" {
+		t.Errorf("entity ID = %q", got)
+	}
+	if entry := list(t, db, lastEntry); !strings.Contains(entry, `"entity_id": "late"`) || !strings.Contains(entry, `"entity_id": "https://archive.test/metadata"`) {
+		t.Errorf("log = %s", entry)
+	}
+	if _, err := s.AddApplication(t.Context(), late, admin, begin); !errors.Is(err, ErrKeyTaken) {
+		t.Errorf("a key that is the name of another application: %v, want ErrKeyTaken", err)
 	}
 }
