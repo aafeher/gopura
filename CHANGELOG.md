@@ -4,24 +4,34 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-02
+
+Several people decide one after the other, access is confirmed regularly, and an auditor finds the answers without help.
+
+Nothing has to be done before the update. It changes what people notice:
+
+- **Whoever is deactivated loses every access for good.** Until now it came back when the person did. Whoever is deactivated already loses what is left at the first start of this version.
+- **Messages can go out right after the update.** Whoever has to decide about a request that has waited for 3 days or more gets a reminder. After 7 days the owner of the application can decide too, and that person and the administrators get a message. Administrators also get one if the first comparison finds access that differs from what is approved.
+- **Applications that exist already are not reviewed.** Set a schedule in the settings of each one. For a new application the form suggests 12 months.
+- **Without a mail server a review still ends access** that nobody has confirmed, and only the portal tells about it.
+
 ### Added
 
-- Up to five people can decide about a request for a role, one after the other.
-- Whoever is away can choose a deputy in the settings, who decides in their place.
-- Whoever does not decide for 3 days gets a reminder. After 7 days the owner of the application can decide too, and that person and the administrators get a message. After the update this happens at once for requests that wait that long already.
-- Administrators can say that nobody may have two certain roles together. Whoever has one cannot get the other, and reads why. Whoever has both already keeps them until their last day, and is named on the page of the application.
-- A person can have a last day. When it is over, the portal deactivates them.
-- The owner of an application confirms every 3, 6 or 12 months who still needs their access. What nobody confirms within three weeks ends. Applications that exist already have no schedule: set it in the settings of each one. Administrators can also begin a review at any time.
-- Once a day the portal compares the approved access with the one that people really have in the sign-in engine. Administrators get a message about what differs, and decide on the page "Status" what should happen.
-- Applications without OpenID Connect. After an approval, and when access ends, their owner gets a task to do by hand, and says when it is done.
-- A report for auditors: who had access on any past day, who approved it, and when it was last confirmed. It can be saved as CSV and, with the print dialog of the browser, as PDF.
-- Administrators can mark a role as critical. Whoever approves a request for it has to have signed in within the last 5 minutes, and can do so again on the way. Choosing a deputy needs the same.
-- Administrators can make somebody an auditor, who reads the log and the report and manages nothing.
+- **Approval:** up to five people decide about a request for a role, one after the other. Whoever is away chooses a deputy in the settings. Whoever does not decide gets a reminder, and later the owner of the application can decide too.
+- **Critical roles:** whoever approves a request for one has to have signed in within the last 5 minutes, and can do so again on the way. Choosing a deputy needs the same.
+- **Exclusions:** administrators can say that nobody may have two certain roles together. Whoever has one cannot get the other, and reads why. Whoever has both already keeps them until their last day, and is named on the page of the application.
+- **Last day of a person:** when it is over, the portal deactivates them.
+- **Reviews:** the owner of an application confirms every 3, 6 or 12 months who still needs their access. What nobody confirms within three weeks ends. Administrators can also begin a review at any time.
+- **Comparison:** once a day the portal compares the approved access with the one that people really have in the sign-in engine. Administrators decide on the page "Status" what should happen with the differences.
+- **Applications without OpenID Connect:** after an approval, and when access ends, their owner gets a task to do by hand, and says when it is done.
+- **Report:** who had access on any past day, who approved it, and when it was last confirmed. It can be saved as CSV and, with the print dialog of the browser, as PDF.
+- **Auditors:** administrators can give somebody this role. It reads the log and the report and manages nothing.
 
 ### Changed
 
-- Deactivating somebody ends every access for good. Until now it came back when the person did. Whoever is deactivated already loses what is left at the first start of this version.
-- The API names the deciders of a role as the list `approvers`, and the decisions about a request as the list `decisions`. A decision says which step it is about.
+- **Monitoring:** there is a metric `gopura_access_differences`, and `gopura_problem` has the new check `drift`.
+- **Health:** the container of the portal is healthy only when people can sign in, so its first start takes as long as the one of the sign-in engine.
+- **API:** the deciders of a role are the list `approvers`, and the decisions about a request the list `decisions`. A decision says which step it is about. A role needs `critical`, and an application that is written without `reviewMonths` has no schedule. Approving a critical role or choosing a deputy can answer 403 with `session.not_fresh`.
 
 ## [0.1.0] - 2026-12-31
 
@@ -50,5 +60,6 @@ There is no earlier release. Whoever has installed an earlier state of the repos
 - **Operation:** installation with two commands, certificates that renew themselves, an encrypted backup every night that is restored for a trial each time, a check that says what is wrong, metrics for a monitoring, and updates that go back by themselves if the new version does not work.
 - **Images** for amd64 and arm64, signed and with a list of their parts.
 
-[Unreleased]: https://github.com/aafeher/gopura/compare/v0.1.0...main
+[Unreleased]: https://github.com/aafeher/gopura/compare/v0.2.0...main
+[0.2.0]: https://github.com/aafeher/gopura/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aafeher/gopura/releases/tag/v0.1.0

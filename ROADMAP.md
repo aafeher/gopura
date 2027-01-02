@@ -6,10 +6,10 @@ One milestone at a time, in order. An item is done when its tests pass in CI and
 | ----------------------------------------------------------------- | ------- | -------------------------------------------------------- |
 | [M0 Foundation](#m0-foundation)                                   | –       | Empty application, all quality gates on                  |
 | [M1 One application, end to end](#m1-one-application-end-to-end)  | 0.1.0   | Request, approval, access and expiry for one application |
-| [M2 Install and update](#m2-install-and-update)                   | 0.2.0   | Safe to run and update on a real server                  |
-| [M3 Governance](#m3-governance)                                   | 0.3.0   | Reviews, exclusions, leavers, audit report               |
-| [M4 Applications](#m4-applications)                               | 0.4.0   | SAML and guides for common applications                  |
-| [M5 Languages and accessibility](#m5-languages-and-accessibility) | 0.5.0   | All official EU languages, WCAG 2.2 AA                   |
+| [M2 Install and update](#m2-install-and-update)                   | 0.1.0   | Safe to run and update on a real server                  |
+| [M3 Governance](#m3-governance)                                   | 0.2.0   | Reviews, exclusions, leavers, audit report               |
+| [M4 Applications](#m4-applications)                               | 0.3.0   | SAML and guides for common applications                  |
+| [M5 Languages and accessibility](#m5-languages-and-accessibility) | 0.4.0   | All official EU languages, WCAG 2.2 AA                   |
 | [M6 Ready for 1.0](#m6-ready-for-10)                              | 1.0.0   | Reviewed, stable, documented                             |
 
 ## M0 Foundation
