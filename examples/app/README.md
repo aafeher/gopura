@@ -43,13 +43,8 @@ The sign-in engine must answer when the program starts, otherwise the program en
 
 A shorter time takes effect sooner, but asks the sign-in engine more often.
 
-## What to keep in an application of your own
+## An application of your own
 
-- **Refuse people without a role** before anything else. The sign-in engine lets in everybody who has an account.
-- Every page begins with the check that `home` in `app.go` makes.
-- Take the roles from the ID token, after checking signature, issuer, audience, expiry and nonce.
-- Use PKCE and `state`, and compare `iss` in the answer with the issuer.
-- Keep tokens and the secret on the server. The browser gets only a random session ID, in a cookie that scripts cannot read.
-- End the session after a fixed time, also while it is used.
+[Your own web application](../../docs/applications/own.md) says what to keep from this example, and why.
 
 What this example leaves out: the sessions are only in memory. After a restart people are signed in again without noticing, but a second copy of the program would not know them. A form that is sent after the end of the session loses its content.
