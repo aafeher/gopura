@@ -203,7 +203,7 @@ func (w *applicationWorker) setUp(ctx context.Context, id string) error {
 	for err == nil {
 		wanted := keycloak.Application{
 			ID: application.ID, Key: application.Key, EntityID: application.EntityID, Enabled: application.Status == store.ApplicationActive, URL: application.URL,
-			RedirectURIs: application.RedirectURIs, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
+			RedirectURIs: application.RedirectURIs, LogoutURL: application.LogoutURL, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
 			Roles: make([]keycloak.Role, len(application.Roles)),
 		}
 		for i, role := range application.Roles {

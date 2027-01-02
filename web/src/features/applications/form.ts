@@ -25,6 +25,8 @@ export interface Settings {
   entityId: string;
   /** One address in each line. */
   redirects: string;
+  /** Where the application hears that a session has ended. Empty if it has no such address. Only for OIDC. */
+  logoutUrl: string;
   owner: Manager | undefined;
   pkce: boolean;
   signatureAlgorithm: Algorithm;
@@ -61,6 +63,7 @@ export const newSettings = (): Settings => ({
   url: "",
   entityId: "",
   redirects: "",
+  logoutUrl: "",
   owner: undefined,
   pkce: true,
   signatureAlgorithm: "ES256",
@@ -96,6 +99,7 @@ export const settingsOf = (application: Details): Settings => ({
   url: application.url,
   entityId: application.entityId ?? "",
   redirects: application.redirectUris.join("\n"),
+  logoutUrl: application.logoutUrl ?? "",
   owner: application.owner,
   pkce: application.pkce,
   signatureAlgorithm: application.signatureAlgorithm,
@@ -136,6 +140,8 @@ export const settingsBody = (settings: Settings) => ({
               .filter(Boolean),
           ),
         ],
+  ...(settings.connection === "oidc" &&
+    settings.logoutUrl.trim() && { logoutUrl: settings.logoutUrl.trim() }),
   ...(settings.owner && { ownerId: settings.owner.id }),
   pkce: settings.pkce,
   signatureAlgorithm: settings.signatureAlgorithm,

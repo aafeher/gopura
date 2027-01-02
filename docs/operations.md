@@ -209,7 +209,7 @@ With a mail server administrators can invite people, and people can replace a fo
 
 ### An authority of your own
 
-If the certificate of the mail server comes from an authority inside of your company, the sign-in engine and the portal must know it. Copy the certificate of the authority, not of the server, to `secrets/authority.pem`, and make it readable: `chmod 644 secrets/authority.pem`. Add this to `compose.override.yaml` and run `docker compose up --detach --wait`:
+If the certificate of the mail server comes from an authority inside of your company, the sign-in engine and the portal must know it. For an application with an address for back-channel logout, only the engine must. Copy the certificate of the authority, not of the server, to `secrets/authority.pem`, and make it readable: `chmod 644 secrets/authority.pem`. Add this to `compose.override.yaml` and run `docker compose up --detach --wait`:
 
 ```yaml
 services:

@@ -81,6 +81,15 @@ const oidcValues = computed<Value[]>(() => [
     values: application.redirectUris,
     help: t("applications.connect.redirectsHelp"),
   },
+  ...(application.logoutUrl
+    ? [
+        {
+          label: t("applications.connect.logout"),
+          values: [application.logoutUrl],
+          help: t("applications.connect.logoutHelp"),
+        },
+      ]
+    : []),
   {
     label: t("applications.connect.scopes"),
     values: ["openid profile email"],

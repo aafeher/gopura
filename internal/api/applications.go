@@ -96,6 +96,7 @@ type ApplicationDetails struct {
 	Owner              *PersonName `json:"owner,omitempty" doc:"Missing if the application has none"`
 	EntityID           string      `json:"entityId,omitempty" doc:"The name with which the application introduces itself. Only with saml."`
 	RedirectURIs       []string    `json:"redirectUris" nullable:"false"`
+	LogoutURL          string      `json:"logoutUrl,omitempty" doc:"Where the application hears that a session has ended (back-channel logout). Only with oidc. Missing if it has no such address."`
 	PKCE               bool        `json:"pkce" doc:"Counts only with oidc"`
 	SignatureAlgorithm string      `json:"signatureAlgorithm" enum:"ES256,RS256" doc:"Counts only with oidc. With saml it is always RSA with SHA-256."`
 	Issuer             string      `json:"issuer" doc:"The address of the service for signing in, which the application needs"`
@@ -156,6 +157,7 @@ type ApplicationSettings struct {
 	OwnerID            string   `json:"ownerId,omitempty" pattern:"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" doc:"Missing if the application has none"`
 	EntityID           string   `json:"entityId,omitempty" maxLength:"255" pattern:"^[!-~]+$" doc:"The name with which the application introduces itself. Required with saml, and only there."`
 	RedirectURIs       []string `json:"redirectUris" nullable:"false" maxItems:"20" uniqueItems:"true" doc:"Where people come back to after the sign-in. They match exactly. HTTPS, except on the own computer. None for a manual connection, and otherwise at least one. With saml the first one counts if the application does not say where."`
+	LogoutURL          string   `json:"logoutUrl,omitempty" maxLength:"255" doc:"Where the application hears that a session has ended (back-channel logout). Only with oidc. The sign-in engine calls it, so it is always HTTPS. Missing if the application has no such address."`
 	PKCE               *bool    `json:"pkce,omitempty" default:"true" doc:"Whether a sign-in without PKCE is refused. Only for old applications it is not. Counts only with oidc."`
 	SignatureAlgorithm string   `json:"signatureAlgorithm,omitempty" default:"ES256" enum:"ES256,RS256" doc:"Only old applications need RS256. Counts only with oidc."`
 	ReviewMonths       *int32   `json:"reviewMonths,omitempty" enum:"3,6,12" doc:"The time from one review of the access to the next. Missing for no reviews. The first one counts from today."`
@@ -325,7 +327,7 @@ func (a *Applications) get(ctx context.Context, id string) (*applicationOutput, 
 	}
 	details := ApplicationDetails{
 		Application: describeApplication(application.ApplicationEntry), Description: application.Description, EntityID: application.EntityID,
-		RedirectURIs: application.RedirectURIs, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
+		RedirectURIs: application.RedirectURIs, LogoutURL: application.LogoutURL, PKCE: application.PKCE, SignatureAlgorithm: application.SignatureAlgorithm,
 		Issuer: a.engine.Issuer(), Roles: make([]Role, len(application.Roles)), Version: application.Version,
 	}
 	if application.Owner != nil {
@@ -359,6 +361,9 @@ func (a *Applications) add(ctx context.Context, wanted NewApplication, actorID s
 	}
 	if (wanted.Connection == store.ConnectionSAML) != (wanted.EntityID != "") {
 		wrong = append(wrong, "body.entityId")
+	}
+	if wanted.Connection != store.ConnectionOIDC && wanted.LogoutURL != "" {
+		wrong = append(wrong, "body.logoutUrl")
 	}
 	var keys []string
 	for i, role := range wanted.Roles {
@@ -459,7 +464,7 @@ func (a *Applications) clientSecret(ctx context.Context, id string, renew bool, 
 func (a *Applications) settingsOf(wanted ApplicationSettings, now time.Time) store.ApplicationSettings {
 	settings := store.ApplicationSettings{
 		Name: wanted.Name, Description: wanted.Description, URL: wanted.URL, EntityID: wanted.EntityID, RedirectURIs: wanted.RedirectURIs,
-		PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm,
+		LogoutURL: wanted.LogoutURL, PKCE: *wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm,
 		ReviewMonths: wanted.ReviewMonths, Today: access.Today(now, a.zone),
 	}
 	if wanted.OwnerID != "" {
@@ -500,6 +505,8 @@ func applicationProblem(err error) error {
 		return fail(codeApplicationChanged)
 	case errors.Is(err, store.ErrRedirects):
 		return invalid("body.redirectUris")
+	case errors.Is(err, store.ErrLogoutURL):
+		return invalid("body.logoutUrl")
 	case errors.Is(err, store.ErrNoOwner):
 		return invalid("body.ownerId")
 	}
@@ -532,6 +539,9 @@ func (a *Applications) wrongSettings(wanted ApplicationSettings) []string {
 	wrong := a.wrongTexts("body.", wanted.Name, wanted.Description)
 	if !isWebAddress(wanted.URL) {
 		wrong = append(wrong, "body.url")
+	}
+	if wanted.LogoutURL != "" && !isServerAddress(wanted.LogoutURL) {
+		wrong = append(wrong, "body.logoutUrl")
 	}
 	for i, address := range wanted.RedirectURIs {
 		if !isWebAddress(address) {
@@ -612,4 +622,10 @@ func isWebAddress(address string) bool {
 		}
 	}
 	return parsed.Scheme == "https" || parsed.Hostname() == "localhost" || parsed.Hostname() == "127.0.0.1"
+}
+
+// isServerAddress says whether the sign-in engine may send a message there. The own computer would be that of the engine.
+func isServerAddress(address string) bool {
+	parsed, err := url.Parse(address)
+	return err == nil && isWebAddress(address) && parsed.Scheme == "https" && parsed.Hostname() != "localhost" && parsed.Hostname() != "127.0.0.1"
 }

@@ -23,8 +23,9 @@ For any application that supports OIDC. With SAML, read [its differences](#with-
 4. **Copy the values** from "What to set in the application" into the application. The log notes who looks at the client secret. Never send it by e-mail or chat.
 5. **Map the roles.** The claim is `roles`, a list of keys. If the application can ignore the claim, or gives people without it a default role, switch that off.
 6. **Refuse people without a role**, and set the session of the application as short as its users can bear: a change of access arrives only at the next sign-in.
-7. **Keep one account in the application** that works without single sign-on, with a long password in a safe place.
-8. **Test it** as below, before you tell people about it. You need a role for that too: request it, and somebody else approves it.
+7. **Enter the address for back-channel logout** in the portal, if the documentation of the application names one. Then the application hears at once when somebody signs out or loses access, as long as their session in the sign-in engine is open. [It does not replace a short session](../decisions.md#d-41-a-message-about-an-ended-session-is-an-extra). The message comes from the sign-in engine, so the server of Gopura must reach that address. If its certificate comes from [an authority of your own](../operations.md#an-authority-of-your-own), the engine must know that too.
+8. **Keep one account in the application** that works without single sign-on, with a long password in a safe place.
+9. **Test it** as below, before you tell people about it. You need a role for that too: request it, and somebody else approves it.
 
 ### With SAML
 

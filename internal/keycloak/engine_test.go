@@ -34,6 +34,13 @@ var engine = sync.OnceValues(startEngine)
 var (
 	notifyURL string
 	messages  = make(chan string, 100)
+	// The same for an application, and an address that never answers.
+	applicationMessages = make(chan string, 100)
+)
+
+const (
+	applicationEndedPath = "/application/ended"
+	hangingPath          = "/hanging"
 )
 
 // listenForMessages serves the address of the portal that the engine calls, and returns its port.
@@ -46,6 +53,10 @@ func listenForMessages() (int, error) {
 	mux.HandleFunc("POST "+endedPath, func(_ http.ResponseWriter, r *http.Request) {
 		messages <- r.PostFormValue("logout_token")
 	})
+	mux.HandleFunc("POST "+applicationEndedPath, func(_ http.ResponseWriter, r *http.Request) {
+		applicationMessages <- r.PostFormValue("logout_token")
+	})
+	mux.HandleFunc("POST "+hangingPath, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(listener) }()
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -131,6 +142,9 @@ func startEngine() (string, error) {
 			"KC_HOSTNAME":       "https://gopura.test",
 			"KC_HTTP_ENABLED":   "true",
 			"KC_HEALTH_ENABLED": "true",
+			// The same as in compose.yaml.
+			"KC_SPI_CONNECTIONS_HTTP_CLIENT__DEFAULT__ESTABLISH_CONNECTION_TIMEOUT_MILLIS": "2000",
+			"KC_SPI_CONNECTIONS_HTTP_CLIENT__DEFAULT__SOCKET_TIMEOUT_MILLIS":               "2000",
 		}),
 		testcontainers.WithCmd("start-dev"),
 		testcontainers.WithHostPortAccess(port, mailPort),

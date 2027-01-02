@@ -10,10 +10,10 @@ import (
 
 const addApplication = `-- name: AddApplication :one
 insert into application (
-  key, name, description, url, owner_id, connection, entity_id, redirect_uris, pkce, signature_algorithm, created_at, updated_at
+  key, name, description, url, owner_id, connection, entity_id, redirect_uris, logout_url, pkce, signature_algorithm, created_at, updated_at
 )
 values (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12
 )
 returning id
 `
@@ -27,6 +27,7 @@ type AddApplicationParams struct {
 	Connection         string
 	EntityID           *string
 	RedirectUris       []string
+	LogoutUrl          *string
 	Pkce               bool
 	SignatureAlgorithm string
 	Now                time.Time
@@ -42,6 +43,7 @@ func (q *Queries) AddApplication(ctx context.Context, arg AddApplicationParams) 
 		arg.Connection,
 		arg.EntityID,
 		arg.RedirectUris,
+		arg.LogoutUrl,
 		arg.Pkce,
 		arg.SignatureAlgorithm,
 		arg.Now,
@@ -109,7 +111,7 @@ func (q *Queries) AddRole(ctx context.Context, arg AddRoleParams) (string, error
 }
 
 const applicationByID = `-- name: ApplicationByID :one
-select a.id, a.key, a.name, a.description, a.url, a.connection, a.status, a.entity_id, a.redirect_uris, a.pkce, a.signature_algorithm, a.updated_at,
+select a.id, a.key, a.name, a.description, a.url, a.connection, a.status, a.entity_id, a.redirect_uris, a.logout_url, a.pkce, a.signature_algorithm, a.updated_at,
   (a.connection = 'manual' or coalesce(a.keycloak_version = a.updated_at, false))::boolean as ready, a.owner_id, p.display_name as owner_name, p.username as owner_username,
   a.review_months, a.next_review_on, v.id as review_id, v.due_on as review_due_on
 from application a left join person p on p.id = a.owner_id left join review v on v.application_id = a.id and v.closed_at is null
@@ -126,6 +128,7 @@ type ApplicationByIDRow struct {
 	Status             string
 	EntityID           *string
 	RedirectUris       []string
+	LogoutUrl          *string
 	Pkce               bool
 	SignatureAlgorithm string
 	UpdatedAt          time.Time
@@ -152,6 +155,7 @@ func (q *Queries) ApplicationByID(ctx context.Context, id string) (ApplicationBy
 		&i.Status,
 		&i.EntityID,
 		&i.RedirectUris,
+		&i.LogoutUrl,
 		&i.Pkce,
 		&i.SignatureAlgorithm,
 		&i.UpdatedAt,
@@ -308,9 +312,9 @@ func (q *Queries) ApprovalStepsOfApplication(ctx context.Context, applicationID 
 
 const editApplication = `-- name: EditApplication :exec
 update application set name = $1, description = $2, url = $3, owner_id = $4,
-  entity_id = $5, redirect_uris = $6, pkce = $7, signature_algorithm = $8,
-  updated_at = greatest($9, updated_at + interval '1 microsecond')
-where id = $10
+  entity_id = $5, redirect_uris = $6, logout_url = $7, pkce = $8, signature_algorithm = $9,
+  updated_at = greatest($10, updated_at + interval '1 microsecond')
+where id = $11
 `
 
 type EditApplicationParams struct {
@@ -320,6 +324,7 @@ type EditApplicationParams struct {
 	OwnerID            *string
 	EntityID           *string
 	RedirectUris       []string
+	LogoutUrl          *string
 	Pkce               bool
 	SignatureAlgorithm string
 	Now                time.Time
@@ -334,6 +339,7 @@ func (q *Queries) EditApplication(ctx context.Context, arg EditApplicationParams
 		arg.OwnerID,
 		arg.EntityID,
 		arg.RedirectUris,
+		arg.LogoutUrl,
 		arg.Pkce,
 		arg.SignatureAlgorithm,
 		arg.Now,
@@ -391,7 +397,7 @@ func (q *Queries) ForgetVersion(ctx context.Context, id string) error {
 }
 
 const lockApplication = `-- name: LockApplication :one
-select name, description, url, owner_id, connection, entity_id, redirect_uris, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
+select name, description, url, owner_id, connection, entity_id, redirect_uris, logout_url, pkce, signature_algorithm, status, review_months, next_review_on, updated_at
 from application where id = $1
 for update
 `
@@ -404,6 +410,7 @@ type LockApplicationRow struct {
 	Connection         string
 	EntityID           *string
 	RedirectUris       []string
+	LogoutUrl          *string
 	Pkce               bool
 	SignatureAlgorithm string
 	Status             string
@@ -424,6 +431,7 @@ func (q *Queries) LockApplication(ctx context.Context, id string) (LockApplicati
 		&i.Connection,
 		&i.EntityID,
 		&i.RedirectUris,
+		&i.LogoutUrl,
 		&i.Pkce,
 		&i.SignatureAlgorithm,
 		&i.Status,

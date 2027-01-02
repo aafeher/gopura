@@ -30,6 +30,8 @@ var (
 	ErrEntityID = errors.New("the entity ID does not fit the connection")
 	// ErrRedirects means that a manual application has an address to return to, or that another one has none.
 	ErrRedirects = errors.New("the addresses to return to do not fit the connection")
+	// ErrLogoutURL means that an application without OIDC has an address for ended sessions.
+	ErrLogoutURL = errors.New("the address for ended sessions does not fit the connection")
 	// ErrNoOwner means that nobody has the ID of the owner, or that they have left.
 	ErrNoOwner = errors.New("no such owner")
 	// ErrNoApprover means that nobody has the ID of the approver, or that they have left.
@@ -55,6 +57,8 @@ type ApplicationSettings struct {
 	EntityID string
 	// RedirectURIs are where people come back to. With SAML the first one counts if the application does not say where.
 	RedirectURIs []string
+	// LogoutURL is where the application wants to hear that a session has ended, or empty. Only ConnectionOIDC can have it.
+	LogoutURL string
 	// PKCE and SignatureAlgorithm count only for ConnectionOIDC.
 	PKCE               bool
 	SignatureAlgorithm string
@@ -120,6 +124,7 @@ type ApplicationDetail struct {
 	// EntityID is empty except for ConnectionSAML.
 	EntityID           string
 	RedirectURIs       []string
+	LogoutURL          string
 	PKCE               bool
 	SignatureAlgorithm string
 	// Roles are in the order in which they were added.
@@ -182,7 +187,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 		ApplicationEntry: ApplicationEntry{
 			ID: row.ID, Key: row.Key, Name: row.Name, URL: row.Url, Status: row.Status, Connection: row.Connection, Ready: row.Ready,
 		},
-		Description: row.Description, EntityID: text(row.EntityID), RedirectURIs: row.RedirectUris, PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
+		Description: row.Description, EntityID: text(row.EntityID), RedirectURIs: row.RedirectUris, LogoutURL: text(row.LogoutUrl), PKCE: row.Pkce, SignatureAlgorithm: row.SignatureAlgorithm,
 		ReviewMonths: row.ReviewMonths, NextReview: row.NextReviewOn, OpenReview: row.ReviewID, ReviewUntil: row.ReviewDueOn,
 		Roles: make([]Role, len(roles)), Version: row.UpdatedAt,
 	}
@@ -206,7 +211,7 @@ func (s *Store) Application(ctx context.Context, id string) (ApplicationDetail, 
 }
 
 // AddApplication saves an application with its roles, and returns the ID. A job then sets it up in the sign-in engine. The
-// errors are ErrKeyTaken, ErrEntityIDTaken, ErrNoOwner, ErrEntityID, ErrRedirects and NoApproverError.
+// errors are ErrKeyTaken, ErrEntityIDTaken, ErrNoOwner, ErrEntityID, ErrRedirects, ErrLogoutURL and NoApproverError.
 func (s *Store) AddApplication(ctx context.Context, application NewApplication, actorID string, now time.Time) (string, error) {
 	id := ""
 	application.Connection = cmp.Or(application.Connection, ConnectionOIDC)
@@ -221,7 +226,8 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 		}
 		if id, err = queries.AddApplication(ctx, generated.AddApplicationParams{
 			Key: application.Key, Name: application.Name, Description: orEmpty(application.Description), Url: application.URL,
-			OwnerID: application.OwnerID, Connection: application.Connection, EntityID: orNil(application.EntityID), RedirectUris: append([]string{}, application.RedirectURIs...), Pkce: application.PKCE,
+			OwnerID: application.OwnerID, Connection: application.Connection, EntityID: orNil(application.EntityID), RedirectUris: append([]string{}, application.RedirectURIs...),
+			LogoutUrl: orNil(application.LogoutURL), Pkce: application.PKCE,
 			SignatureAlgorithm: application.SignatureAlgorithm, Now: now,
 		}); err != nil {
 			return err
@@ -238,6 +244,9 @@ func (s *Store) AddApplication(ctx context.Context, application NewApplication, 
 			maps.Copy(entry.after, map[string]any{
 				"redirect_uris": application.RedirectURIs, "pkce": application.PKCE, "signature_algorithm": application.SignatureAlgorithm,
 			})
+			if application.LogoutURL != "" {
+				entry.after["logout_url"] = application.LogoutURL
+			}
 		case ConnectionSAML:
 			maps.Copy(entry.after, map[string]any{"entity_id": application.EntityID, "redirect_uris": application.RedirectURIs})
 		}
@@ -278,6 +287,9 @@ func checkConnection(connection string, settings ApplicationSettings) error {
 	}
 	if (connection == ConnectionManual) != (len(settings.RedirectURIs) == 0) {
 		return ErrRedirects
+	}
+	if connection != ConnectionOIDC && settings.LogoutURL != "" {
+		return ErrLogoutURL
 	}
 	return nil
 }
@@ -420,7 +432,7 @@ func (s *Store) setUp(ctx context.Context, tx pgx.Tx, id, connection string) err
 
 // EditApplication changes the settings of an application. Version is the one that whoever makes the change has seen. An
 // owner who has left may stay, but cannot be chosen. The errors are ErrNoApplication, ErrApplicationChanged,
-// ErrEntityID, ErrEntityIDTaken, ErrRedirects and ErrNoOwner.
+// ErrEntityID, ErrEntityIDTaken, ErrRedirects, ErrLogoutURL and ErrNoOwner.
 func (s *Store) EditApplication(
 	ctx context.Context, id string, version time.Time, wanted ApplicationSettings, actorID string, now time.Time,
 ) error {
@@ -440,6 +452,7 @@ func (s *Store) EditApplication(
 		note(newOwner, "owner_id", seen.OwnerID, wanted.OwnerID)
 		note(text(seen.EntityID) != wanted.EntityID, "entity_id", seen.EntityID, wanted.EntityID)
 		note(!slices.Equal(seen.RedirectUris, wanted.RedirectURIs), "redirect_uris", seen.RedirectUris, wanted.RedirectURIs)
+		note(text(seen.LogoutUrl) != wanted.LogoutURL, "logout_url", seen.LogoutUrl, orNil(wanted.LogoutURL))
 		note(seen.Pkce != wanted.PKCE, "pkce", seen.Pkce, wanted.PKCE)
 		note(seen.SignatureAlgorithm != wanted.SignatureAlgorithm, "signature_algorithm", seen.SignatureAlgorithm, wanted.SignatureAlgorithm)
 		newReviews := !equal(seen.ReviewMonths, wanted.ReviewMonths)
@@ -468,7 +481,8 @@ func (s *Store) EditApplication(
 		}
 		err := queries.EditApplication(ctx, generated.EditApplicationParams{
 			ID: id, Name: wanted.Name, Description: wanted.Description, Url: wanted.URL, OwnerID: wanted.OwnerID, EntityID: orNil(wanted.EntityID),
-			RedirectUris: append([]string{}, wanted.RedirectURIs...), Pkce: wanted.PKCE, SignatureAlgorithm: wanted.SignatureAlgorithm, Now: now,
+			RedirectUris: append([]string{}, wanted.RedirectURIs...), LogoutUrl: orNil(wanted.LogoutURL), Pkce: wanted.PKCE,
+			SignatureAlgorithm: wanted.SignatureAlgorithm, Now: now,
 		})
 		if violates(err, clientName) {
 			return false, ErrEntityIDTaken

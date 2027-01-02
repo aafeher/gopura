@@ -30,6 +30,10 @@ x-keycloak-environment: &keycloak-environment
   KC_CACHE: local
   # The password for the mail server. It is read whenever a mail is sent.
   KC_VAULT_DIR: /run/secrets
+  # Before a session ends, the engine tells the applications, one after the other. One that does not answer must not keep
+  # the others signed in, and without the first line the engine would wait for minutes.
+  KC_SPI_CONNECTIONS_HTTP_CLIENT__DEFAULT__ESTABLISH_CONNECTION_TIMEOUT_MILLIS: "2000"
+  KC_SPI_CONNECTIONS_HTTP_CLIENT__DEFAULT__SOCKET_TIMEOUT_MILLIS: "2000"
 
 services:
   # The only service that can be reached from outside.

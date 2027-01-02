@@ -1035,7 +1035,7 @@ test("an application and its roles are changed", async ({
   baseURL,
   problems,
 }) => {
-  problems.allow(/status of 409/);
+  problems.allow(/status of (409|422)/);
   const { id, name, key } = await added(page, baseURL);
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(
@@ -1048,6 +1048,13 @@ test("an application and its roles are changed", async ({
   await expect(field(page, "Key")).toHaveCount(0);
   await field(page, "Name (English)").fill(`${name} 2`);
   await field(page, "Description (English)").fill("Two\nlines");
+  // An address without encryption is refused, and then corrected.
+  const logout = field(page, "Back-channel logout address (optional)");
+  await logout.fill("http://wiki.test/ended");
+  await button(page, "Save").click();
+  await expect(logout).toBeFocused();
+  await expect(logout).toHaveAttribute("aria-invalid", "true");
+  await logout.fill("https://wiki.test/ended");
   await page.getByRole("button", { name: "Owner:" }).click();
   await page.getByRole("option", { name: "Béla Kiss" }).first().click();
   await page.getByText("For old applications").click();
@@ -1061,6 +1068,9 @@ test("an application and its roles are changed", async ({
     .poll(() => page.getByText(/^Two/).innerText())
     .toBe("Two\nlines");
   await expect(value(page, "PKCE")).toContainText("Not required");
+  await expect(value(page, "Back-channel logout address")).toContainText(
+    "https://wiki.test/ended",
+  );
   await expect(value(page, "Signature algorithm")).toContainText("RS256");
   await expect(rows(page).filter({ hasText: key })).toContainText(`${name} 2`);
 

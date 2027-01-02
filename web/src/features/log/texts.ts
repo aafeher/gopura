@@ -67,6 +67,7 @@ export function fieldText(field: Change["field"]): string {
     firstDay: t("settings.deputy.firstDay"),
     key: t("applications.form.key"),
     lastDay: t("request.lastDay"),
+    logoutUrl: t("applications.connect.logout"),
     manager: t("log.field.manager"),
     maxDays: t("log.field.maxDays"),
     otherRole: t("log.field.otherRole"),

@@ -151,7 +151,8 @@ func TestEditAnApplication(t *testing.T) {
 	}
 
 	wanted := ApplicationSettings{
-		Name: Texts{"en": "Handbook"}, URL: "https://book.test/", OwnerID: &other, RedirectURIs: []string{"https://book.test/in"}, SignatureAlgorithm: "RS256",
+		Name: Texts{"en": "Handbook"}, URL: "https://book.test/", OwnerID: &other, RedirectURIs: []string{"https://book.test/in"},
+		LogoutURL: "https://book.test/ended", SignatureAlgorithm: "RS256",
 	}
 	if err := s.EditApplication(t.Context(), id, seen.Version, wanted, admin, begin); err != nil {
 		t.Fatal(err)
@@ -159,6 +160,7 @@ func TestEditAnApplication(t *testing.T) {
 	got := applicationOf(t, s, id)
 	want := seen
 	want.Name, want.Description, want.URL, want.RedirectURIs = wanted.Name, Texts{}, wanted.URL, wanted.RedirectURIs
+	want.LogoutURL = wanted.LogoutURL
 	want.PKCE, want.SignatureAlgorithm, want.Owner, want.Version, want.Ready = false, "RS256", got.Owner, got.Version, false
 	if !reflect.DeepEqual(got, want) || got.Owner == nil || got.Owner.ID != other || !got.Version.After(seen.Version) {
 		t.Errorf("application = %+v, want %+v", got, want)
@@ -169,7 +171,7 @@ func TestEditAnApplication(t *testing.T) {
 	entry := list(t, db, lastEntry)
 	for _, part := range []string{
 		"application.changed application " + id + " " + admin, `"url": "https://wiki.test/"`, `"url": "https://book.test/"`, `"owner_id": null`,
-		`"owner_id": "` + other + `"`, `"pkce": true`, `"pkce": false`, `"RS256"`, `"https://wiki.test/a"`, `"https://book.test/in"`, `"fields": ["name", "description"]`,
+		`"owner_id": "` + other + `"`, `"pkce": true`, `"pkce": false`, `"RS256"`, `"logout_url": null`, `"logout_url": "https://book.test/ended"`, `"https://wiki.test/a"`, `"https://book.test/in"`, `"fields": ["name", "description"]`,
 	} {
 		if !strings.Contains(entry, part) {
 			t.Errorf("log = %s, want it to contain %s", entry, part)
@@ -440,21 +442,22 @@ func TestApplicationsThatCannotBeAdded(t *testing.T) {
 		change func(*NewApplication)
 		want   error // Nil means that the database refuses it.
 	}{
-		"the same key":            {func(*NewApplication) {}, ErrKeyTaken},
-		"an owner who has left":   {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &other }, ErrNoOwner},
-		"an owner nobody knows":   {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &nobody }, ErrNoOwner},
-		"two roles with one key":  {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "Viewer" }, nil},
-		"a role with a colon":     {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "a:b" }, nil},
-		"a key with a colon":      {func(a *NewApplication) { a.Key = "x:1" }, nil},
-		"no name":                 {func(a *NewApplication) { a.Key, a.Name = "x1", Texts{} }, nil},
-		"no redirect address":     {func(a *NewApplication) { a.Key, a.RedirectURIs = "x1", []string{} }, nil},
-		"SAML without a name":     {func(a *NewApplication) { a.Key, a.Connection = "x1", ConnectionSAML }, ErrEntityID},
-		"SAML without an address": {func(a *NewApplication) { *a = samlWiki(); a.RedirectURIs = nil }, ErrRedirects},
-		"a name without SAML":     {func(a *NewApplication) { a.Key, a.EntityID = "x1", "x1" }, ErrEntityID},
-		"a name with a space":     {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "a b" }, nil},
-		"a name too long":         {func(a *NewApplication) { *a = samlWiki(); a.EntityID = strings.Repeat("a", 256) }, nil},
-		"the name of another one": {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "wiki" }, ErrEntityIDTaken},
-		"a weak signature":        {func(a *NewApplication) { a.Key, a.SignatureAlgorithm = "x1", "HS256" }, nil},
+		"the same key":                  {func(*NewApplication) {}, ErrKeyTaken},
+		"an owner who has left":         {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &other }, ErrNoOwner},
+		"an owner nobody knows":         {func(a *NewApplication) { a.Key, a.OwnerID = "x1", &nobody }, ErrNoOwner},
+		"two roles with one key":        {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "Viewer" }, nil},
+		"a role with a colon":           {func(a *NewApplication) { a.Key, a.Roles[1].Key = "x1", "a:b" }, nil},
+		"a key with a colon":            {func(a *NewApplication) { a.Key = "x:1" }, nil},
+		"no name":                       {func(a *NewApplication) { a.Key, a.Name = "x1", Texts{} }, nil},
+		"no redirect address":           {func(a *NewApplication) { a.Key, a.RedirectURIs = "x1", []string{} }, nil},
+		"SAML without a name":           {func(a *NewApplication) { a.Key, a.Connection = "x1", ConnectionSAML }, ErrEntityID},
+		"SAML without an address":       {func(a *NewApplication) { *a = samlWiki(); a.RedirectURIs = nil }, ErrRedirects},
+		"a name without SAML":           {func(a *NewApplication) { a.Key, a.EntityID = "x1", "x1" }, ErrEntityID},
+		"a name with a space":           {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "a b" }, nil},
+		"a name too long":               {func(a *NewApplication) { *a = samlWiki(); a.EntityID = strings.Repeat("a", 256) }, nil},
+		"the name of another one":       {func(a *NewApplication) { *a = samlWiki(); a.EntityID = "wiki" }, ErrEntityIDTaken},
+		"no address for ended sessions": {func(a *NewApplication) { *a = samlWiki(); a.LogoutURL = "https://wiki.test/ended" }, ErrLogoutURL},
+		"a weak signature":              {func(a *NewApplication) { a.Key, a.SignatureAlgorithm = "x1", "HS256" }, nil},
 	} {
 		wanted := wiki()
 		test.change(&wanted)
@@ -536,6 +539,7 @@ func TestAnApplicationWithSAML(t *testing.T) {
 		"no name":                {edit(id, func(a *ApplicationSettings) { a.EntityID = "" }), ErrEntityID},
 		"no address":             {edit(id, func(a *ApplicationSettings) { a.RedirectURIs = nil }), ErrRedirects},
 		"a name for OIDC":        {edit(other, func(a *ApplicationSettings) { a.EntityID = "other" }), ErrEntityID},
+		"ended sessions":         {edit(id, func(a *ApplicationSettings) { a.LogoutURL = "https://archive.test/ended" }), ErrLogoutURL},
 		"the key of another one": {edit(id, func(a *ApplicationSettings) { a.EntityID = "wiki" }), ErrEntityIDTaken},
 		"another name":           {edit(id, func(a *ApplicationSettings) { a.EntityID = "late" }), nil},
 	} {

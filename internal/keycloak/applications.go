@@ -41,6 +41,8 @@ type Application struct {
 	// URL is where people open it.
 	URL          string
 	RedirectURIs []string
+	// LogoutURL is where the engine tells the application that a session has ended, or empty. Only for OIDC.
+	LogoutURL string
 	// PKCE says whether the engine refuses a sign-in without it. Only for OIDC.
 	PKCE bool
 	// SignatureAlgorithm is the one of its tokens. Only for OIDC.
@@ -167,6 +169,9 @@ func oidcKind(application Application) kind {
 			"id.token.signed.response.alg":     application.SignatureAlgorithm,
 			// After signing out: the same addresses, and the start page.
 			"post.logout.redirect.uris": "+##" + application.URL,
+			"backchannel.logout.url":    application.LogoutURL,
+			// The message names the session, because some applications know it only by that.
+			"backchannel.logout.session.required": "true",
 			// The other ways to a token.
 			"oauth2.device.authorization.grant.enabled": "false",
 			"oidc.ciba.grant.enabled":                   "false",
