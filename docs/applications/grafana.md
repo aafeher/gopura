@@ -65,7 +65,7 @@ Go through [the tests](README.md#test-it) with each role, without any, and with 
 
 ## How long an open session survives
 
-**At most 5 minutes.** Then Grafana asks the sign-in engine for a new token, does not get one, and signs the person out. Whoever keeps their access notices nothing.
+**At most 5 minutes.** Then Grafana asks the sign-in engine for a new token, does not get one, and signs the person out. Whoever keeps their access notices nothing while they work. They sign in again after 30 minutes without use, and after 10 hours at the latest.
 
 Without `use_refresh_token` Grafana never asks. A session then goes on for up to 30 days, whatever happens in Gopura.
 

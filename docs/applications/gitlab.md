@@ -59,6 +59,10 @@ Then run `sudo gitlab-ctl reconfigure`.
 
 When the certificate in the portal changes, replace the file and run the command again.
 
+**Then switch off passwords for these people.** Sign in as an administrator, open "Settings", "General", "Sign-in restrictions" in the admin area, and select "Disable password and passkey authentication for users with an SSO identity". Otherwise somebody can set a password in GitLab and still sign in with it after their access has ended.
+
+This counts for everybody who has signed in through Gopura once. An older account that is not connected keeps its password: connect it, or block it.
+
 ## 3. Roles
 
 | Role in Gopura | Right in GitLab                   |
@@ -83,7 +87,7 @@ Go through [the tests](README.md#test-it) with each role, without any, and with 
 
 Then a session lasts at most that long. In the test with 5 minutes it ended after 5 minutes.
 
-**Personal access tokens go on working,** because GitLab blocks an account only when somebody without a role tries to sign in. Treat SSH keys the same. So when an access ends, block the account by hand, in the admin area under "Users". If the person gets a role again later, unblock it.
+**Personal access tokens go on working,** because GitLab blocks an account only when somebody without a role tries to sign in. Treat SSH keys the same. So when an access ends, block the account by hand, in the admin area under "Users". If the person gets a role again later, unblock it. A block that GitLab has set itself goes away at the next sign-in with a role.
 
 ## What GitLab does not do
 
@@ -92,4 +96,4 @@ Then a session lasts at most that long. In the test with 5 minutes it ended afte
 
 ## If single sign-on fails
 
-Sign in with the local account `root` on the same page. Give it a long password and a second factor, and leave the sign-in with a password switched on for the web interface.
+Sign in with the local account `root` on the same page. Give it a long password and a second factor, do not connect it with Gopura, and leave the sign-in with a password switched on for the web interface.

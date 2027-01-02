@@ -1,6 +1,6 @@
 # Jenkins
 
-Tested on 2027-01-02 with Jenkins 2.580.3 LTS, its plugins OpenID Connect Authentication (`oic-auth`) 4.741, Matrix Authorization Strategy (`matrix-auth`) 3.3.1 and Configuration as Code, and Gopura shortly before 0.3.0. Nothing here needs a paid license.
+Tested on 2027-01-02 with Jenkins 2.580.3 LTS, its plugins OpenID Connect Authentication (`oic-auth`) 4.741, Matrix Authorization Strategy (`matrix-auth`) 3.3.1, Configuration as Code 2166.v72b_0b_61a_8482, and Gopura shortly before 0.3.0. Nothing here needs a paid license.
 
 ## 1. Add it in Gopura
 
@@ -59,6 +59,8 @@ The two secrets come from the files `/run/secrets/jenkins_client_secret` and `/r
 - **Ask only for these scopes.** Without `scopesOverride` Jenkins asks for all that the sign-in engine knows, and Gopura refuses that.
 - **Give no rights to "Authenticated Users" or "Anonymous".** This is what keeps people without a role out. The strategies "Logged-in users can do anything" and "Anyone can do anything" let everybody in who has an account.
 - **Add the roles as groups,** not as users.
+- **Remove every entry for a single user** before you switch, also in folders and jobs. Otherwise whoever has that user name in Gopura gets its rights, also without a role.
+- Choose a name for the escape hatch that nobody has in Gopura.
 
 ## 3. Roles
 
@@ -76,9 +78,9 @@ Go through [the tests](README.md#test-it) with each role, without any, and with 
 
 ## How long an open session survives
 
-**About 5 minutes,** 6 in the test. Then Jenkins asks the sign-in engine for a new token, does not get one, and sends the person to the sign-in. Whoever keeps their access notices nothing. Leave the check of the token switched on: `tokenExpirationCheckDisabled` would end this.
+**About 5 minutes,** 6 in the test. Then Jenkins asks the sign-in engine for a new token, does not get one, and sends the person to the sign-in. Whoever keeps their access notices nothing while they work. They sign in again after 30 minutes without use, and after 10 hours at the latest. Leave the check of the token switched on: `tokenExpirationCheckDisabled` would end this.
 
-**API tokens** of that person stop at the same time. Leave `allowTokenAccessWithoutOicSession` off, otherwise they go on working. They also stop when the person signs out, so do not use them for scripts that run unattended.
+**API tokens** of that person stop at the same time. Leave `allowTokenAccessWithoutOicSession` off, otherwise they go on working. They also stop whenever the session of the person ends, so do not use them for scripts that run unattended.
 
 ## What Jenkins does not do
 
