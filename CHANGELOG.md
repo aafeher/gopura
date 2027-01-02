@@ -4,12 +4,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+Applications with SAML can be connected too, and guides show how to do it with widely used ones.
+
+Nothing has to be done before the update. Applications that exist already stay as they are, with one exception:
+
+- **What somebody has changed by hand in the sign-in engine at an application is removed,** for example an address for back-channel logout or an additional role. Enter such an address again in the settings of the application in the portal.
+
 ### Added
 
-- **Applications with SAML** can be connected. [How to do it](docs/applications/README.md#with-saml).
-- **Applications with an address for back-channel logout** hear at once when somebody signs out or loses access while they are still signed in. Enter it in the settings of the application.
+- **Applications with SAML** can be connected. [How to do it](https://github.com/aafeher/gopura/blob/main/docs/applications/README.md#with-saml).
+- **Guides** for Grafana, Jenkins, GitLab, Gitea, Nextcloud and for web applications of your own. [They are here](https://github.com/aafeher/gopura/blob/main/docs/applications/README.md#guides). Each says how long somebody can stay in after their access has ended, and what has to be done by hand.
+- **Back-channel logout:** an application with OpenID Connect can have an address where it hears at once that somebody has signed out or lost access, as long as they are still signed in. If the application understands that, enter the address in its settings.
 - **The usual roles** of an application, such as viewer, editor and administrator, are filled in with one click when it is added.
-- Guides for [Grafana](docs/applications/grafana.md), [Jenkins](docs/applications/jenkins.md), [GitLab](docs/applications/gitlab.md), [Gitea](docs/applications/gitea.md), [Nextcloud](docs/applications/nextcloud.md) and for [web applications of your own](docs/applications/own.md).
+
+### Changed
+
+- **API:** the `connection` of an application can be `saml`, and then it needs an `entityId`. `logoutUrl` is new and optional: whoever writes an application without it removes the address. `GET /api/v1/saml-certificate` is new.
 
 ## [0.2.0] - 2027-01-02
 
@@ -67,6 +79,7 @@ There is no earlier release. Whoever has installed an earlier state of the repos
 - **Operation:** installation with two commands, certificates that renew themselves, an encrypted backup every night that is restored for a trial each time, a check that says what is wrong, metrics for a monitoring, and updates that go back by themselves if the new version does not work.
 - **Images** for amd64 and arm64, signed and with a list of their parts.
 
-[Unreleased]: https://github.com/aafeher/gopura/compare/v0.2.0...main
+[Unreleased]: https://github.com/aafeher/gopura/compare/v0.3.0...main
+[0.3.0]: https://github.com/aafeher/gopura/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/aafeher/gopura/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aafeher/gopura/releases/tag/v0.1.0
