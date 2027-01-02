@@ -58,6 +58,7 @@ Take OIDC if the application offers both. Otherwise choose SAML when you add the
 
 ## Guides
 
+- [GitLab](gitlab.md)
 - [Grafana](grafana.md)
 - [Jenkins](jenkins.md)
 - [Your own web application](own.md)
@@ -71,6 +72,7 @@ Yours is missing? [Ask for it](https://github.com/aafeher/gopura/issues/new?temp
 - Does it update roles at every sign-in, or only at the first?
 - Which of these work without a paid license?
 - Does it understand back-channel logout?
+- Do personal tokens, keys or app passwords outlive the access?
 
 Check every point against the current documentation of the application, not from memory.
 
