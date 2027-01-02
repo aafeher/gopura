@@ -160,7 +160,7 @@
       "key": "Kulcs",
       "logout": "Back-channel kijelentkezés címe (nem kötelező)",
       "logoutHelp": "Itt értesül az alkalmazás arról, hogy valaki kijelentkezett, vagy bejelentkezve elvesztette a hozzáférését. Csak akkor add meg, ha az alkalmazás leírása megnevez ilyen címet.",
-      "logoutInvalid": "Teljes címet adj meg, amely így kezdődik: https://. Ne legyen benne # vagy ékezetes betű, és legfeljebb 255 karakter legyen. Nem lehet localhost, mert a bejelentkező szolgáltatás hívja.",
+      "logoutInvalid": "Teljes címet adj meg, amely így kezdődik: https://. Ne legyen benne # vagy ékezetes betű, és legfeljebb 255 karakter legyen. A localhost és a 127.0.0.1 vagy 169.254.0.1 jellegű IP-cím nem jó, mert a címet a bejelentkező szolgáltatás hívja.",
       "name": "Név ({language})",
       "nameMissing": "Ezen a nyelven mindenképp adj meg egy nevet. Ez jelenik meg ott, ahol más nyelvű nincs.",
       "old": "Régi alkalmazásokhoz",
